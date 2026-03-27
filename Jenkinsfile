@@ -2,20 +2,14 @@ pipeline {
     agent any
 
     environment {
-        DOCKER_COMPOSE = 'docker-compose'
+        DOCKER_COMPOSE = 'docker compose'
     }
 
     stages {
-        stage('Checkout') {
-            steps {
-                checkout scm
-            }
-        }
-
         stage('Build Images') {
             steps {
                 script {
-                    echo "Building Docker images using docker-compose..."
+                    echo "Building Docker images using docker compose..."
                     sh "${DOCKER_COMPOSE} build"
                 }
             }
@@ -24,7 +18,7 @@ pipeline {
         stage('Deploy Services') {
             steps {
                 script {
-                    echo "Deploying services using docker-compose..."
+                    echo "Deploying services using docker compose..."
                     sh "${DOCKER_COMPOSE} up -d"
                 }
             }
