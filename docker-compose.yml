@@ -1,0 +1,26 @@
+version: '3.8'
+
+services:
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    image: estidama-api:latest
+    container_name: estidama_api
+    ports:
+      - "5000:5000"
+    restart: unless-stopped
+    environment:
+      - FLASK_ENV=production
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    image: estidama-web:latest
+    container_name: estidama_web
+    ports:
+      - "80:80"
+    restart: unless-stopped
+    depends_on:
+      - api
