@@ -1,11 +1,13 @@
 from fastapi import FastAPI
-from routes.agent import router as agent_router
+from api.routes.agent import router as agent_router, lifespan
+
 
 # Initialize the FastAPI application
 app = FastAPI(
     title="Botim AI Agent Platform",
     description="LangGraph Agent orchestration with Skills & Tracing",
-    version="1.0.0"
+    version="1.0.0",
+    lifespan=lifespan
 )
 
 # Include channel routers

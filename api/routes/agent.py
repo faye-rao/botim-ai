@@ -1,29 +1,34 @@
 import logging
-import json
-from typing import AsyncGenerator
-from fastapi import APIRouter, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, HTTPException, FastAPI
 from pydantic import BaseModel
 from langchain_core.messages import HumanMessage
+from contextlib import asynccontextmanager
 
 from ..agents.graph import create_graph
 from ..memory.checkpointer import get_async_checkpointer
 from ..tracing.langfuse_setup import get_langfuse_handler
 from ..skills.registry import registry
 
+import json
+from typing import AsyncGenerator
+from fastapi.responses import StreamingResponse
+
 router = APIRouter(prefix="/agent", tags=["agent"])
 logger = logging.getLogger(__name__)
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Scans local SKILL.md files on startup."""
+    logger.info("Scanning skills directory...")
+    registry.scan_skills()
+    yield
+    
+    
 class InvokeRequest(BaseModel):
     user_input: str
     user_id: str
     ticket_id: str
-
-@router.on_event("startup")
-async def startup_event():
-    """Hooks into FastAPIs startup to perform initial discovery of local SKILL.md specs."""
-    logger.info("Initializing Agent registry: scanning skills dictionary...")
-    registry.scan_skills()
 
 @router.post("/chat")
 async def chat_endpoint(request: InvokeRequest):
