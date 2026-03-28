@@ -42,7 +42,7 @@ class SkillRegistry:
                         print(f"Error: Missing 'name' or 'description' in {skill_md_path}")
                         continue
                         
-                    allowed_tools_str = metadata.get("allowed-tools", "")
+                    allowed_tools_str = metadata.get("allowed-tools") or ""
                     allowed_tools = [t.strip() for t in allowed_tools_str.split(" ") if t.strip()]
                     
                     skill_def = SkillDefinition(
