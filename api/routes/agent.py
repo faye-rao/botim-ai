@@ -51,13 +51,14 @@ async def chat_endpoint(request: InvokeRequest):
     langfuse_handler = get_langfuse_handler(
         user_id=request.user_id,
         session_id=request.user_id,
-        tags=["chat", f"ticket_{request.ticket_id}"]
+        tags=["chat", request.ticket_id]
     )
     
     config = {
         "configurable": {"thread_id": thread_id},
         "callbacks": [langfuse_handler],
         "metadata": {
+            "langfuse_user_id": request.user_id,
             "langfuse_session_id": request.user_id,
             "langfuse_tags": ["chat", request.ticket_id]
         }
@@ -82,6 +83,8 @@ async def chat_endpoint(request: InvokeRequest):
     except Exception as e:
         logger.error(f"Error invoking agent graph for thread {thread_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Agent execution fault encountered")
+
+
 
 @router.post("/chat/stream")
 async def chat_stream_endpoint(request: InvokeRequest):
@@ -109,13 +112,14 @@ async def chat_stream_endpoint(request: InvokeRequest):
         langfuse_handler = get_langfuse_handler(
             user_id=request.user_id,
             session_id=request.user_id,
-            tags=["chat_stream", f"ticket_{request.ticket_id}"]
+            tags=["chat_stream", request.ticket_id]
         )
         
         config = {
             "configurable": {"thread_id": thread_id},
             "callbacks": [langfuse_handler],
             "metadata": {
+                "langfuse_user_id": request.user_id,
                 "langfuse_session_id": request.user_id,
                 "langfuse_tags": ["chat_stream", request.ticket_id]
             }
