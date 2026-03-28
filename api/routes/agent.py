@@ -1,5 +1,8 @@
 import logging
+import json
+from typing import AsyncGenerator
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from langchain_core.messages import HumanMessage
 
@@ -26,11 +29,10 @@ async def startup_event():
 async def chat_endpoint(request: InvokeRequest):
     """
     Endpoint mapping strictly to the orchestration spec for the textual chat interface.
-    Accepts user_id, ticket_id and user_input, returning a Langgraph State Response.
+    Accepts user_id, ticket_id and user_input, returning a Langgraph State Response synchronously.
     """
     thread_id = f"{request.user_id}::{request.ticket_id}"
     
-    # Base input state mapped against AgentState signature
     input_state = {
         "messages": [HumanMessage(content=request.user_input)],
         "metadata": {
@@ -41,7 +43,6 @@ async def chat_endpoint(request: InvokeRequest):
         }
     }
     
-    # Setup Langfuse tracking for observability
     langfuse_handler = get_langfuse_handler(
         user_id=request.user_id,
         session_id=request.user_id,
@@ -58,7 +59,6 @@ async def chat_endpoint(request: InvokeRequest):
     }
     
     try:
-        # Load async connection pool from Postgres config
         async with get_async_checkpointer() as checkpointer:
             workflow = create_graph()
             agent_graph = workflow.compile(checkpointer=checkpointer)
@@ -77,3 +77,77 @@ async def chat_endpoint(request: InvokeRequest):
     except Exception as e:
         logger.error(f"Error invoking agent graph for thread {thread_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Agent execution fault encountered")
+
+@router.post("/chat/stream")
+async def chat_stream_endpoint(request: InvokeRequest):
+    """
+    SSE streaming endpoint for chat requests mapping to Text Channel Service design.
+    Yields status updates and the final response as asynchronous events.
+    """
+    thread_id = f"{request.user_id}::{request.ticket_id}"
+
+    async def event_generator() -> AsyncGenerator[str, None]:
+        # 1. Yield first status event immediately
+        started_event = {"step": "started", "user_id": request.user_id, "message": request.user_input}
+        yield f"event: status\ndata: {json.dumps(started_event)}\n\n"
+        
+        input_state = {
+            "messages": [HumanMessage(content=request.user_input)],
+            "metadata": {
+                "thread_id": thread_id,
+                "user_id": request.user_id,
+                "ticket_id": request.ticket_id,
+                "channel": "API_SSE"
+            }
+        }
+        
+        langfuse_handler = get_langfuse_handler(
+            user_id=request.user_id,
+            session_id=request.user_id,
+            tags=["chat_stream", f"ticket_{request.ticket_id}"]
+        )
+        
+        config = {
+            "configurable": {"thread_id": thread_id},
+            "callbacks": [langfuse_handler],
+            "metadata": {
+                "langfuse_session_id": request.user_id,
+                "langfuse_tags": ["chat_stream", request.ticket_id]
+            }
+        }
+        
+        # 2. Yield processing event just before Graph executes
+        process_event = {"step": "processing", "status": "graph invocation started"}
+        yield f"event: status\ndata: {json.dumps(process_event)}\n\n"
+        
+        try:
+            async with get_async_checkpointer() as checkpointer:
+                workflow = create_graph()
+                agent_graph = workflow.compile(checkpointer=checkpointer)
+                
+                # Execute graph logic
+                output_state = await agent_graph.ainvoke(input_state, config=config)
+                
+                messages = output_state.get("messages", [])
+                response_text = messages[-1].content if messages else "No response generated."
+                
+                guardrail = output_state.get("guardrail_result", {})
+                is_blocked = guardrail.get("result") == "blocked"
+
+                # 3. Yield done event providing parsed Graph state variables
+                done_data = {
+                    "response": response_text,
+                    "domain": output_state.get("current_domain", "general"),
+                    "user_id": request.user_id,
+                    "blocked": is_blocked
+                }
+                yield f"event: done\ndata: {json.dumps(done_data)}\n\n"
+                
+        except Exception as e:
+            logger.error(f"Error invoking agent graph stream for thread {thread_id}: {e}", exc_info=True)
+            # 4. Yield error event on failure
+            err_data = {"error": str(e), "user_id": request.user_id}
+            yield f"event: error\ndata: {json.dumps(err_data)}\n\n"
+
+    # Encapsulate the Generator entirely inside the FastAPI StreamingResponse
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
