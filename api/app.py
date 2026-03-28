@@ -1,14 +1,21 @@
-from flask import Flask
+from fastapi import FastAPI
+from routes.agent import router as agent_router
 
-# Initialize the Flask application
-app = Flask(__name__)
+# Initialize the FastAPI application
+app = FastAPI(
+    title="Botim AI Agent Platform",
+    description="LangGraph Agent orchestration with Skills & Tracing",
+    version="1.0.0"
+)
 
-# Define the route for the home page
-@app.route('/')
-def hello_world():
-    return '<h1>Hello, World!</h1>'
+# Include channel routers
+app.include_router(agent_router)
+
+@app.get("/")
+async def health_check():
+    return {"status": "ok", "message": "Botim AI API is running"}
 
 if __name__ == '__main__':
+    import uvicorn
     # Run the development server
-    app.run(debug=True)
-
+    uvicorn.run("app:app", host="0.0.0.0", port=5000, reload=True)

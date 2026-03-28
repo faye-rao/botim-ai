@@ -1,2 +1,11 @@
-Flask
+fastapi
+uvicorn
 gunicorn
+langgraph-checkpoint-postgres
+psycopg[binary,pool]
+langgraph
+langchain-openai
+langchain-core
+langfuse
+pyyaml
+pydantic
