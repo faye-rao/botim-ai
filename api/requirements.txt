@@ -9,3 +9,4 @@ langchain-core
 langfuse
 pyyaml
 pydantic
+dotenv
