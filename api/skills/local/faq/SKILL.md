@@ -1,11 +1,11 @@
 ---
 name: faq
 description: Answer product and service questions using the knowledge base. Topics include KYC, loans, cards, wallet, and mobile recharge.
+allowed-tools: query_knowledge_base
 metadata:
   author: botim-platform
   version: "1.0"
   domain: faq
-  allowed-tools: queryKnowledgeBase
 ---
 
 # FAQ Agent

@@ -16,7 +16,7 @@ def _load_kb() -> list[dict]:
         return json.load(f)
 
 
-def queryKnowledgeBase(user_query: str) -> list[str]:
+def query_knowledge_base(user_query: str) -> list[str]:
     """
     Search the Botim knowledge base and return the top 3 closest matching answers.
 
