@@ -1,43 +1,66 @@
 from langgraph.graph import StateGraph, END
-
 from .state import AgentState
 from .nodes.guardrails import guardrails_node
-from .nodes.routing import route_node, skill_resolver_node
-from .nodes.execution import skill_execution_node
+from .nodes.routing import route_node
+from .nodes.other_agents import (
+    other_agent_route_node,
+    skill_resolver_node,
+    skill_execution_node,
+)
+
 
 def route_after_guardrails(state: AgentState) -> str:
-    """Conditional edge from guardrails_node."""
     gr = state.get("guardrail_result", {})
     if gr and gr.get("result") == "blocked":
         return "blocked"
     return "passed"
 
+
+def route_after_intent(state: AgentState) -> str:
+    domain = state.get("current_domain", "other_agents")
+    if domain == "remittance_agent":
+        return "remittance_agent"
+    return "other_agents"
+
+
 def create_graph():
-    """Builds the skill-based, single-linear-path StateGraph."""
     workflow = StateGraph(AgentState)
-    
-    # 1. Add nodes
-    workflow.add_node("guardrails_node", guardrails_node)
-    workflow.add_node("route_node", route_node)
+
+    # Nodes
+    workflow.add_node("guardrails", guardrails_node)
+    workflow.add_node("router", route_node)
+    # workflow.add_node("remittance_agent", remittance_agent_node)  # TODO: implement
+    workflow.add_node("other_agent_route", other_agent_route_node)
     workflow.add_node("skill_resolver", skill_resolver_node)
-    workflow.add_node("skill_execution_node", skill_execution_node)
-    
-    # 2. Add edges
-    workflow.set_entry_point("guardrails_node")
-    
-    # Conditional edge after guardrails
+    workflow.add_node("skill_execution", skill_execution_node)
+
+    # Entry
+    workflow.set_entry_point("guardrails")
+
+    # Guardrails → blocked or passed
     workflow.add_conditional_edges(
-        "guardrails_node",
+        "guardrails",
         route_after_guardrails,
         {
             "blocked": END,
-            "passed": "route_node"
-        }
+            "passed": "router",
+        },
     )
-    
-    # Linear progressive flow
-    workflow.add_edge("route_node", "skill_resolver")
-    workflow.add_edge("skill_resolver", "skill_execution_node")
-    workflow.add_edge("skill_execution_node", END)
-    
+
+    # Router → remittance_agent or other_agents
+    workflow.add_conditional_edges(
+        "router",
+        route_after_intent,
+        {
+            # "remittance_agent": "remittance_agent",  # TODO: uncomment when ready
+            "remittance_agent": END,  # temporary: end until remittance is implemented
+            "other_agents": "other_agent_route",
+        },
+    )
+
+    # Other agents skill pipeline
+    workflow.add_edge("other_agent_route", "skill_resolver")
+    workflow.add_edge("skill_resolver", "skill_execution")
+    workflow.add_edge("skill_execution", END)
+
     return workflow

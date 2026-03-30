@@ -2,6 +2,8 @@ from langchain_openai import ChatOpenAI
 from langchain_core.messages import SystemMessage, HumanMessage
 from ..state import AgentState
 from ...skills.registry import registry
+import os 
+
 
 ROUTER_PROMPT = """You are the orchestration router. Analyze the user's intent and select the appropriate specialist skill.
 Available skills (Tier 1 Catalog):
@@ -23,7 +25,10 @@ async def route_node(state: AgentState) -> dict:
     tier1_catalog = registry.get_tier1_catalog()
     system_msg = SystemMessage(content=ROUTER_PROMPT.format(catalog=tier1_catalog))
     
-    llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)
+    llm = ChatOpenAI(model=os.getenv("BASE_MODEL_NAME"), 
+                     temperature=0,
+                     base_url=os.getenv("CORE42_BASE_URL"),
+                     api_key=os.getenv("CORE42_API_KEY"),)
     response = await llm.ainvoke([system_msg, last_message])
     
     domain = response.content.strip().lower()
