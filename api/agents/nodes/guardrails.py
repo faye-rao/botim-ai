@@ -70,7 +70,9 @@ async def run_layer2_llm_classifier(message: str) -> dict:
     llm = ChatOpenAI(
         model=LLM_CLASSIFIER_MODEL,
         temperature=0,
-        model_kwargs={"response_format": {"type": "json_object"}}
+        model_kwargs={"response_format": {"type": "json_object"}},
+        base_url=os.getenv("CORE42_BASE_URL", "https://api.core42.ai/v1/"),
+        api_key=os.getenv("CORE42_API_KEY"),
     )
     
     messages = [
