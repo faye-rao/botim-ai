@@ -20,8 +20,12 @@ async def other_agent_route_node(state: dict) -> dict:
         state["current_domain"] = state.get("current_domain", "general")
         return state
 
-    catalog_xml = registry.get_tier1_catalog()
+    # for multi turn process
+    current_domain = state.get("current_domain")
+    if current_domain and registry.get_skill(current_domain):
+        return state 
 
+    catalog_xml = registry.get_tier1_catalog()
     llm = ChatOpenAI(
         model="gpt-4o-mini",
         base_url=os.getenv("CORE42_BASE_URL", "https://api.core42.ai/v1/"),

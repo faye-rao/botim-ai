@@ -29,6 +29,7 @@ class InvokeRequest(BaseModel):
     user_input: str
     user_id: str
     ticket_id: str
+    is_admin: bool = False
 
 @router.post("/chat")
 async def chat_endpoint(request: InvokeRequest):
@@ -70,6 +71,8 @@ async def chat_endpoint(request: InvokeRequest):
             agent_graph = workflow.compile(checkpointer=checkpointer)
             
             output_state = await agent_graph.ainvoke(input_state, config=config)
+            langfuse_handler._langfuse_client.flush()
+
             
             messages = output_state.get("messages", [])
             response_text = messages[-1].content if messages else "No response generated."
@@ -90,15 +93,13 @@ async def chat_endpoint(request: InvokeRequest):
 async def chat_stream_endpoint(request: InvokeRequest):
     """
     SSE streaming endpoint for chat requests mapping to Text Channel Service design.
-    Yields status updates and the final response as asynchronous events.
+    Yields status updates, live node events, and the final response as asynchronous events.
+    Admin: full node trace + done. User: only done.
     """
     thread_id = f"{request.user_id}::{request.ticket_id}"
 
     async def event_generator() -> AsyncGenerator[str, None]:
-        # 1. Yield first status event immediately
-        started_event = {"step": "started", "user_id": request.user_id, "message": request.user_input}
-        yield f"event: status\ndata: {json.dumps(started_event)}\n\n"
-        
+
         input_state = {
             "messages": [HumanMessage(content=request.user_input)],
             "metadata": {
@@ -108,13 +109,13 @@ async def chat_stream_endpoint(request: InvokeRequest):
                 "channel": "API_SSE"
             }
         }
-        
+
         langfuse_handler = get_langfuse_handler(
             user_id=request.user_id,
             session_id=request.user_id,
             tags=["chat_stream", request.ticket_id]
         )
-        
+
         config = {
             "configurable": {"thread_id": thread_id},
             "callbacks": [langfuse_handler],
@@ -124,39 +125,54 @@ async def chat_stream_endpoint(request: InvokeRequest):
                 "langfuse_tags": ["chat_stream", request.ticket_id]
             }
         }
-        
-        # 2. Yield processing event just before Graph executes
-        process_event = {"step": "processing", "status": "graph invocation started"}
-        yield f"event: status\ndata: {json.dumps(process_event)}\n\n"
-        
+
         try:
             async with get_async_checkpointer() as checkpointer:
                 workflow = create_graph()
                 agent_graph = workflow.compile(checkpointer=checkpointer)
-                
-                # Execute graph logic
-                output_state = await agent_graph.ainvoke(input_state, config=config)
-                
-                messages = output_state.get("messages", [])
-                response_text = messages[-1].content if messages else "No response generated."
-                
-                guardrail = output_state.get("guardrail_result", {})
-                is_blocked = guardrail.get("result") == "blocked"
 
-                # 3. Yield done event providing parsed Graph state variables
-                done_data = {
-                    "response": response_text,
-                    "domain": output_state.get("current_domain", "general"),
-                    "user_id": request.user_id,
-                    "blocked": is_blocked
-                }
-                yield f"event: done\ndata: {json.dumps(done_data)}\n\n"
-                
+                output_state = None
+
+                if request.is_admin:
+                    # Admin: stream all node events live
+                    async for event in agent_graph.astream_events(
+                        input_state, config=config, version="v2"
+                    ):
+                        kind = event["event"]
+                        name = event.get("name", "")
+
+                        if not name:
+                            continue
+
+                        if kind == "on_chain_start":
+                            yield f"event: node_start\ndata: {json.dumps({'node': name})}\n\n"
+                        elif kind == "on_chain_end":
+                            yield f"event: node_end\ndata: {json.dumps({'node': name})}\n\n"
+                            output_state = event["data"].get("output")
+                        elif kind == "on_chain_error":
+                            yield f"event: node_error\ndata: {json.dumps({'node': name, 'error': str(event['data'].get('error', ''))})}\n\n"
+                else:
+                    # User: ainvoke — sadece Langfuse callback çalışır, SSE'ye hiçbir şey düşmez
+                    output_state = await agent_graph.ainvoke(input_state, config=config)
+
+                langfuse_handler._langfuse_client.flush()
+
+                if output_state:
+                    messages = output_state.get("messages", [])
+                    response_text = messages[-1].content if messages else "No response generated."
+                    guardrail = output_state.get("guardrail_result", {})
+
+                    done_data = {
+                        "response": response_text,
+                        "domain": output_state.get("current_domain", "general"),
+                        "user_id": request.user_id,
+                        "blocked": guardrail.get("result") == "blocked"
+                    }
+                    yield f"event: done\ndata: {json.dumps(done_data)}\n\n"
+
         except Exception as e:
             logger.error(f"Error invoking agent graph stream for thread {thread_id}: {e}", exc_info=True)
-            # 4. Yield error event on failure
             err_data = {"error": str(e), "user_id": request.user_id}
             yield f"event: error\ndata: {json.dumps(err_data)}\n\n"
 
-    # Encapsulate the Generator entirely inside the FastAPI StreamingResponse
     return StreamingResponse(event_generator(), media_type="text/event-stream")
