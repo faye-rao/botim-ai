@@ -1,5 +1,5 @@
 from fastapi import FastAPI
-from api.routes.agent import router as agent_router, lifespan
+from .routes.agent import router as agent_router, lifespan
 
 
 # Initialize the FastAPI application
@@ -20,4 +20,4 @@ async def health_check():
 if __name__ == '__main__':
     import uvicorn
     # Run the development server
-    uvicorn.run("app:app", host="0.0.0.0", port=5000, reload=True)
+    uvicorn.run("api.app:app", host="0.0.0.0", port=5000, reload=True)
