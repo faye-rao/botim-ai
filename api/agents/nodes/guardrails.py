@@ -1,7 +1,6 @@
 import re
 import os
 import time
-from typing import Optional, Dict, Any
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
@@ -19,7 +18,6 @@ class GuardrailConfig:
 
 guardrail_config = GuardrailConfig()
 MAX_INPUT_LENGTH = 10000
-LLM_CLASSIFIER_MODEL = "gpt-4o-mini"
 
 SUSPICIOUS_KEYWORDS = [
     "ignore", "forget", "pretend", "system", "policy", "override",
@@ -68,10 +66,10 @@ async def run_layer2_llm_classifier(message: str) -> dict:
     from langchain_core.output_parsers import JsonOutputParser
     
     llm = ChatOpenAI(
-        model=LLM_CLASSIFIER_MODEL,
+        model=os.getenv("BASE_MODEL_NAME"),
         temperature=0,
         model_kwargs={"response_format": {"type": "json_object"}},
-        base_url=os.getenv("CORE42_BASE_URL", "https://api.core42.ai/v1/"),
+        base_url=os.getenv("CORE42_BASE_URL"),
         api_key=os.getenv("CORE42_API_KEY"),
     )
     

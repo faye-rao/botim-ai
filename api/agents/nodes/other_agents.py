@@ -4,9 +4,7 @@ from langchain_openai import ChatOpenAI
 from api.skills.registry import registry
 from ...agents.prompts import SystemPromptSet
 from ..utils import skill_resolver, skill_executor
-from dotenv import load_dotenv
-from pathlib import Path
-load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
 
 
 async def other_agent_route_node(state: dict) -> dict:
@@ -27,8 +25,8 @@ async def other_agent_route_node(state: dict) -> dict:
 
     catalog_xml = registry.get_tier1_catalog()
     llm = ChatOpenAI(
-        model="gpt-4o-mini",
-        base_url=os.getenv("CORE42_BASE_URL", "https://api.core42.ai/v1/"),
+        model=os.getenv("BASE_MODEL_NAME"),
+        base_url=os.getenv("CORE42_BASE_URL"),
         api_key=os.getenv("CORE42_API_KEY"),
         temperature=0,
     )
