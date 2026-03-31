@@ -94,7 +94,7 @@ async def chat_stream_endpoint(request: InvokeRequest):
     """
     SSE streaming endpoint for chat requests mapping to Text Channel Service design.
     Yields status updates, live node events, and the final response as asynchronous events.
-    Admin: full node trace + done. User: only done.
+    Admin: full node trace + token stream + done. User: token stream + done.
     """
     thread_id = f"{request.user_id}::{request.ticket_id}"
 
@@ -134,7 +134,6 @@ async def chat_stream_endpoint(request: InvokeRequest):
                 output_state = None
 
                 if request.is_admin:
-                    # Admin: stream all node events live
                     async for event in agent_graph.astream_events(
                         input_state, config=config, version="v2"
                     ):
@@ -146,14 +145,34 @@ async def chat_stream_endpoint(request: InvokeRequest):
 
                         if kind == "on_chain_start":
                             yield f"event: node_start\ndata: {json.dumps({'node': name})}\n\n"
+
                         elif kind == "on_chain_end":
                             yield f"event: node_end\ndata: {json.dumps({'node': name})}\n\n"
                             output_state = event["data"].get("output")
+
+                        # for token by token stream
+                        elif kind == "on_chat_model_stream":
+                            chunk = event["data"].get("chunk")
+                            if chunk and hasattr(chunk, "content") and chunk.content:
+                                yield f"event: token\ndata: {json.dumps({'token': chunk.content})}\n\n"
+
                         elif kind == "on_chain_error":
                             yield f"event: node_error\ndata: {json.dumps({'node': name, 'error': str(event['data'].get('error', ''))})}\n\n"
+
                 else:
-                    # User: ainvoke — sadece Langfuse callback çalışır, SSE'ye hiçbir şey düşmez
-                    output_state = await agent_graph.ainvoke(input_state, config=config)
+                    # User: only token stream + done (no node trace)
+                    async for event in agent_graph.astream_events(
+                        input_state, config=config, version="v2"
+                    ):
+                        kind = event["event"]
+
+                        if kind == "on_chat_model_stream":
+                            chunk = event["data"].get("chunk")
+                            if chunk and hasattr(chunk, "content") and chunk.content:
+                                yield f"event: token\ndata: {json.dumps({'token': chunk.content})}\n\n"
+
+                        elif kind == "on_chain_end":
+                            output_state = event["data"].get("output")
 
                 langfuse_handler._langfuse_client.flush()
 
