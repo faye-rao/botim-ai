@@ -2,7 +2,7 @@ import json
 import os
 import re
 
-KB_PATH = os.path.join(os.path.dirname(__file__), "..", "local", "faq", "botim-faqs.json")
+KB_PATH = os.path.join(os.path.dirname(__file__), "..", "local", "bottim_global_faq", "botim-faqs.json")
 
 STOP_WORDS = {
     "the", "a", "an", "is", "are", "was", "were", "be", "been", "being",

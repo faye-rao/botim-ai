@@ -43,7 +43,7 @@ class SkillRegistry:
                         continue
                         
                     allowed_tools_str = metadata.get("allowed-tools") or ""
-                    allowed_tools = [t.strip() for t in allowed_tools_str.split(" ") if t.strip()]
+                    allowed_tools = [t.strip() for t in allowed_tools_str.split(",") if t.strip()]
                     
                     skill_def = SkillDefinition(
                         name=name,

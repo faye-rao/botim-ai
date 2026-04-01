@@ -45,7 +45,8 @@ async def chat_endpoint(request: InvokeRequest):
             "thread_id": thread_id,
             "user_id": request.user_id,
             "ticket_id": request.ticket_id,
-            "channel": "API"
+            "channel": "API",
+            "is_admin": request.is_admin,
         }
     }
 
@@ -97,7 +98,8 @@ async def chat_stream_endpoint(request: InvokeRequest):
                 "thread_id": thread_id,
                 "user_id": request.user_id,
                 "ticket_id": request.ticket_id,
-                "channel": "API_SSE"
+                "channel": "API_SSE",
+                "is_admin": request.is_admin,
             }
         }
 
