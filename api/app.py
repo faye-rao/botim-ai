@@ -1,5 +1,5 @@
 from fastapi import FastAPI
-from routes.agent import router as agent_router, lifespan
+from .routes.agent import router as agent_router, lifespan
 
 # Initialize the FastAPI application
 app = FastAPI(
