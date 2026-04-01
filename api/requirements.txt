@@ -4,6 +4,7 @@ gunicorn
 langgraph-checkpoint-postgres
 psycopg[binary,pool]
 langgraph
+langchain
 langchain-openai
 langchain-core
 langfuse
