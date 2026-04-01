@@ -14,8 +14,6 @@ services:
       - ./api/.env
     environment:
       - FLASK_ENV=production
-    networks:
-      - database_default
 
   web:
     build:
@@ -28,7 +26,3 @@ services:
     restart: unless-stopped
     depends_on:
       - api
-
-networks:
-  database_default:
-    external: true
