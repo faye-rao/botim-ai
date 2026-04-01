@@ -79,9 +79,10 @@ async def skill_executor(state: dict) -> dict:
     skill_body = active_skill["body"]
     sys_msg = SystemMessage(content=skill_body)
 
-    # sadece son human mesajını gönder — tüm history değil
-    last_human_msg = next((m for m in reversed(messages) if isinstance(m, HumanMessage)), None)
-    current_messages = [sys_msg] + ([last_human_msg] if last_human_msg else [])
+    # sadece son human mesajı
+    #last_human_msg = next((m for m in reversed(messages) if isinstance(m, HumanMessage)), None)
+    #current_messages = [sys_msg] + ([last_human_msg] if last_human_msg else [])
+    current_messages = [sys_msg] + messages
 
     tools_used = []
 
