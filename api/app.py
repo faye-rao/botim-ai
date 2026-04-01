@@ -1,7 +1,6 @@
 from fastapi import FastAPI
 from .routes.agent import router as agent_router, lifespan
 
-
 # Initialize the FastAPI application
 app = FastAPI(
     title="Botim AI Agent Platform",

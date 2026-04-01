@@ -78,9 +78,7 @@ async def skill_executor(state: dict) -> dict:
     lc_tools = [t for t in (wrap_as_lc_tool(name) for name in allowed_tools) if t]
 
     llm = ChatOpenAI(
-        model=os.getenv("BASE_MODEL_NAME", "gpt-4o-mini"),
-        base_url=os.getenv("CORE42_BASE_URL"),
-        model=os.getenv("BASE_MODEL_NAME", "gpt-4o-mini"),
+        model=os.getenv("BASE_MODEL_NAME"),
         base_url=os.getenv("CORE42_BASE_URL"),
         api_key=os.getenv("CORE42_API_KEY"),
         temperature=0,
