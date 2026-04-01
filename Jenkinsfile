@@ -6,6 +6,14 @@ pipeline {
     }
 
     stages {
+        stage('Prepare Environment') {
+            steps {
+                withCredentials([file(credentialsId: 'botim-ai-env', variable: 'ENV_FILE')]) {
+                    sh "cp \$ENV_FILE ./api/.env"
+                }
+            }
+        }
+
         stage('Build Images') {
             steps {
                 script {
@@ -27,6 +35,8 @@ pipeline {
 
     post {
         always {
+            // Güvenlik: .env dosyasını temizle
+            sh "rm -f ./api/.env"
             echo 'Deployment Pipeline Completed.'
         }
         success {
