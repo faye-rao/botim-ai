@@ -8,7 +8,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from langchain_core.messages import HumanMessage
 
-from ..agents.graph import create_graph
+from ..agents.graph import *
 from ..memory.checkpointer import init_checkpointer, close_checkpointer, get_checkpointer
 from ..tracing.langfuse_setup import get_langfuse_handler
 from ..skills.registry import registry
@@ -123,6 +123,8 @@ async def chat_stream_endpoint(request: InvokeRequest):
             checkpointer = get_checkpointer()
             workflow = create_graph()
             agent_graph = workflow.compile(checkpointer=checkpointer)
+            mermaid_str = generate_mermaid_from_graph(compiled_graph=agent_graph)
+            yield f"event: graph\ndata: {json.dumps({'mermaid': mermaid_str})}\n\n"
 
             output_state = None
 
