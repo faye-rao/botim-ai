@@ -7,6 +7,8 @@ from fastapi import APIRouter, HTTPException, FastAPI
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from langchain_core.messages import HumanMessage
+from langgraph.errors import GraphInterrupt
+from langgraph.types import Command
 
 from ..agents.graph import *
 from ..memory.checkpointer import init_checkpointer, close_checkpointer, get_checkpointer
@@ -71,7 +73,19 @@ async def chat_endpoint(request: InvokeRequest):
         workflow = create_graph()
         agent_graph = workflow.compile(checkpointer=checkpointer)
 
-        output_state = await agent_graph.ainvoke(input_state, config=config)
+        # Check for pending interrupt (resume flow)
+        graph_state = await agent_graph.aget_state(config)
+        if graph_state and graph_state.next:
+            invoke_input = Command(resume=request.user_input)
+        else:
+            invoke_input = input_state
+
+        try:
+            output_state = await agent_graph.ainvoke(invoke_input, config=config)
+        except GraphInterrupt:
+            # Graph was interrupted — retrieve current state for the response
+            output_state = (await agent_graph.aget_state(config)).values
+
         langfuse_handler._langfuse_client.flush()
 
         messages = output_state.get("messages", [])
@@ -126,43 +140,59 @@ async def chat_stream_endpoint(request: InvokeRequest):
             mermaid_str = generate_mermaid_from_graph(compiled_graph=agent_graph)
             yield f"event: graph\ndata: {json.dumps({'mermaid': mermaid_str})}\n\n"
 
-            output_state = None
-
-            if request.is_admin:
-                async for event in agent_graph.astream_events(
-                    input_state, config=config, version="v2"
-                ):
-                    kind = event["event"]
-                    name = event.get("name", "")
-
-                    if not name:
-                        continue
-
-                    if kind == "on_chain_start":
-                        yield f"event: node_start\ndata: {json.dumps({'node': name})}\n\n"
-                    elif kind == "on_chain_end":
-                        yield f"event: node_end\ndata: {json.dumps({'node': name})}\n\n"
-                        output_state = event["data"].get("output")
-                    elif kind == "on_chat_model_stream":
-                        chunk = event["data"].get("chunk")
-                        if chunk and hasattr(chunk, "content") and chunk.content:
-                            yield f"event: token\ndata: {json.dumps({'token': chunk.content})}\n\n"
-                    elif kind == "on_chain_error":
-                        yield f"event: node_error\ndata: {json.dumps({'node': name, 'error': str(event['data'].get('error', ''))})}\n\n"
-
+            # Check for pending interrupt (resume flow)
+            graph_state = await agent_graph.aget_state(config)
+            if graph_state and graph_state.next:
+                invoke_input = Command(resume=request.user_input)
             else:
-                async for event in agent_graph.astream_events(
-                    input_state, config=config, version="v2"
-                ):
-                    kind = event["event"]
-                    if kind == "on_chat_model_stream":
-                        chunk = event["data"].get("chunk")
-                        if chunk and hasattr(chunk, "content") and chunk.content:
-                            yield f"event: token\ndata: {json.dumps({'token': chunk.content})}\n\n"
-                    elif kind == "on_chain_end":
-                        output_state = event["data"].get("output")
+                invoke_input = input_state
+
+            output_state = None
+            interrupted = False
+
+            try:
+                if request.is_admin:
+                    async for event in agent_graph.astream_events(
+                        invoke_input, config=config, version="v2"
+                    ):
+                        kind = event["event"]
+                        name = event.get("name", "")
+
+                        if not name:
+                            continue
+
+                        if kind == "on_chain_start":
+                            yield f"event: node_start\ndata: {json.dumps({'node': name})}\n\n"
+                        elif kind == "on_chain_end":
+                            yield f"event: node_end\ndata: {json.dumps({'node': name})}\n\n"
+                            output_state = event["data"].get("output")
+                        elif kind == "on_chat_model_stream":
+                            chunk = event["data"].get("chunk")
+                            if chunk and hasattr(chunk, "content") and chunk.content:
+                                yield f"event: token\ndata: {json.dumps({'token': chunk.content})}\n\n"
+                        elif kind == "on_chain_error":
+                            yield f"event: node_error\ndata: {json.dumps({'node': name, 'error': str(event['data'].get('error', ''))})}\n\n"
+
+                else:
+                    async for event in agent_graph.astream_events(
+                        invoke_input, config=config, version="v2"
+                    ):
+                        kind = event["event"]
+                        if kind == "on_chat_model_stream":
+                            chunk = event["data"].get("chunk")
+                            if chunk and hasattr(chunk, "content") and chunk.content:
+                                yield f"event: token\ndata: {json.dumps({'token': chunk.content})}\n\n"
+                        elif kind == "on_chain_end":
+                            output_state = event["data"].get("output")
+            except GraphInterrupt:
+                interrupted = True
 
             langfuse_handler._langfuse_client.flush()
+
+            # If interrupted or no output_state, retrieve state from checkpointer
+            if interrupted or not output_state:
+                current_state = await agent_graph.aget_state(config)
+                output_state = current_state.values if current_state else {}
 
             if output_state:
                 messages = output_state.get("messages", [])

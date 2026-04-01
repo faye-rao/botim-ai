@@ -1,0 +1,760 @@
+"""
+Remittance Agent — LangGraph subgraph (v2).
+
+Handles: status tracking, recipient name change, cancellation, failure check.
+Designed to be compiled independently and wired into the main graph as a node.
+
+Usage:
+    graph = create_remittance_graph().compile(checkpointer=...)
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from typing import Annotated, Any, Dict, List, Optional
+
+from langchain_core.messages import AIMessage, AnyMessage, SystemMessage
+from langchain_openai import ChatOpenAI
+from langgraph.graph import END, StateGraph
+from langgraph.graph.message import add_messages
+from langgraph.types import interrupt
+from typing_extensions import TypedDict
+
+from api.skills.local.remittance.assets.tools import (
+    append_case_note,
+    cancel_transfer,
+    change_name,
+    create_support_case,
+    failure_remittance,
+    get_recent_transactions,
+    get_transfer_status,
+    handoff_to_human,
+    route_to_main,
+    status_tracking,
+)
+
+# ────────────────────────────────────────────────────────────────────────────
+# Constants
+# ────────────────────────────────────────────────────────────────────────────
+
+MAX_INTENT_ATTEMPTS = 3
+MAX_TRANSFER_CONFIRM_ATTEMPTS = 3
+MAX_FOLLOW_UPS = 3
+MAX_TOOL_RETRIES = 3
+
+REMITTANCE_SCOPE = (
+    "You are a customer support agent for Botim's remittance service. "
+    "You help users with:\n"
+    "1. Transfer status tracking: Track the status of a previous transfer\n"
+    "2. Recipient name change: Check if a recipient name change is allowed and get relevant guidance\n"
+    "3. Transfer cancellation: Check if a cancellation is allowed and get relevant guidance\n"
+    "4. Transfer failure check: Inquire about the cause of a failed transfer and about its refund procedure\n"
+)
+
+LLM_GUIDELINES = (
+    "Rules:\n"
+    "- Never ask for OTP, passwords, or full bank card details.\n"
+    "- Never guarantee outcomes. Provide realistic timelines based on system information.\n"
+    "- Use simple, clear language. No internal terms (AML, partner system, etc.).\n"
+    "- Respond in the user's language. If the user appears to be an AR or HI speaker "
+    "struggling with English, provide a translated response alongside the EN response."
+)
+
+INTENT_TOOL_MAP = {
+    "status_tracking": status_tracking,
+    "change_name": change_name,
+    "cancellation": cancel_transfer,
+    "failure_check": failure_remittance,
+}
+
+VALID_INTENTS = {
+    "status_tracking",
+    "change_name",
+    "cancellation",
+    "failure_check",
+    "unsupported",
+    "ambiguous",
+}
+
+SUPPORTED_INTENTS = {"status_tracking", "change_name", "cancellation", "failure_check"}
+
+# Sentinel value used in error_message to signal cross-agent routing.
+_ROUTE_TO_MAIN = "__ROUTE_TO_MAIN__"
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# LLM helper
+# ────────────────────────────────────────────────────────────────────────────
+
+
+def _get_llm() -> ChatOpenAI:
+    return ChatOpenAI(
+        model=os.getenv("BASE_MODEL_NAME"),
+        temperature=0,
+        base_url=os.getenv("CORE42_BASE_URL"),
+        api_key=os.getenv("CORE42_API_KEY"),
+    )
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# State
+# ────────────────────────────────────────────────────────────────────────────
+
+
+class RemittanceState(TypedDict):
+    # --- shared with parent AgentState ---
+    messages: Annotated[list[AnyMessage], add_messages]
+    current_domain: str
+    active_skill: Optional[Dict[str, Any]]
+    tools_used: List[str]
+    guardrail_result: Optional[Dict[str, Any]]
+    metadata: Dict[str, Any]
+    user_profile: Optional[Dict[str, Any]]
+
+    # --- remittance-specific ---
+    intent: Optional[str]
+    intent_clarification_count: int
+    transfer_candidates: Optional[List[Dict[str, Any]]]
+    excluded_transfer_ids: List[str]
+    selected_transfer_id: Optional[str]
+    transfer_confirmation_count: int
+    ticket_id: Optional[str]
+    transfer_details: Optional[Dict[str, Any]]
+    intent_result: Optional[Dict[str, Any]]
+    follow_up_count: int
+    error_message: Optional[str]
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# Utility: retry wrapper for code-only tool calls
+# ────────────────────────────────────────────────────────────────────────────
+
+
+def _invoke_with_retries(tool_fn, args: dict, *, retries: int = MAX_TOOL_RETRIES):
+    """Call *tool_fn* up to *retries* times, returning the result or raising."""
+    last_exc: Exception | None = None
+    for _ in range(retries):
+        try:
+            return tool_fn.invoke(args)
+        except Exception as exc:  # noqa: BLE001
+            last_exc = exc
+    raise last_exc  # type: ignore[misc]
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# Utility: check whether the LLM chose to call route_to_main
+# ────────────────────────────────────────────────────────────────────────────
+
+
+def _check_route_to_main(response) -> bool:
+    """If the LLM response contains a route_to_main tool call, invoke it and return True."""
+    if not getattr(response, "tool_calls", None):
+        return False
+    for tc in response.tool_calls:
+        if tc["name"] == "route_to_main":
+            route_to_main.invoke(tc["args"])
+            return True
+    return False
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# Nodes
+# ────────────────────────────────────────────────────────────────────────────
+
+# Step 1 — Entry [Code] ──────────────────────────────────────────────────────
+
+
+async def entry_node(state: RemittanceState) -> dict:
+    """Initialize remittance-specific state fields."""
+    return {
+        "intent": None,
+        "intent_clarification_count": 0,
+        "transfer_candidates": None,
+        "excluded_transfer_ids": [],
+        "selected_transfer_id": None,
+        "transfer_confirmation_count": 0,
+        "ticket_id": None,
+        "transfer_details": None,
+        "intent_result": None,
+        "follow_up_count": 0,
+        "error_message": None,
+    }
+
+
+# Step 2.1 — Intent Classification [LLM] ─────────────────────────────────────
+
+
+async def intent_classification(state: RemittanceState) -> dict:
+    """Classify the user's intent from the conversation history."""
+    system_prompt = (
+        f"{REMITTANCE_SCOPE}\n\n"
+        "Classify the user's intent from the conversation into exactly one of:\n"
+        '- "status_tracking": user wants to check status of a previous transfer\n'
+        '- "change_name": user wants to change recipient name on a previous transfer\n'
+        '- "cancellation": user wants to cancel a previous transfer\n'
+        '- "failure_check": user wants to understand why a transfer failed or inquire about the refund of a filed transfer\n'
+        '- "unsupported": intent is clear but not one of the above\n'
+        '- "ambiguous": intent is unclear\n\n'
+        "Respond with ONLY the intent label, nothing else."
+    )
+
+    llm = _get_llm()
+    response = await llm.ainvoke(
+        [SystemMessage(content=system_prompt)] + state["messages"]
+    )
+
+    intent = response.content.strip().lower().strip('"')
+    if intent not in VALID_INTENTS:
+        intent = "ambiguous"
+
+    return {
+        "intent": intent,
+        "intent_clarification_count": state.get("intent_clarification_count", 0) + 1,
+    }
+
+
+# Step 2.2 — Intent Clarification [LLM + interrupt] ──────────────────────────
+
+
+async def intent_clarification(state: RemittanceState) -> dict:
+    """Ask the user to clarify their intent, then pause for their response."""
+    intent = state["intent"]
+    if intent == "ambiguous":
+        task = (
+            "The user's intent is unclear. Send a polite open-ended message asking "
+            "them to clarify what they need help with regarding their remittance transfer."
+        )
+    else:  # unsupported
+        task = (
+            "The user's request is not supported. Send a polite message listing what "
+            "you CAN help with (transfer status tracking, recipient name change, "
+            "transfer cancellation, transfer failure check) and ask them to choose one."
+        )
+
+    system = f"{REMITTANCE_SCOPE}\n{LLM_GUIDELINES}\n\n{task}"
+    llm = _get_llm()
+    response = await llm.ainvoke(
+        [SystemMessage(content=system)] + state["messages"]
+    )
+
+    # Pause — the API layer delivers response.content to the user and resumes
+    # with the user's next message added to state["messages"].
+    interrupt({"message": response.content, "type": "clarification"})
+
+    return {"messages": [response]}
+
+
+# Step 3.1 — Retrieve Transfer History [Code] ─────────────────────────────────
+
+
+async def fetch_transfers(state: RemittanceState) -> dict:
+    """Call get_recent_transactions with retries."""
+    user_id = state.get("metadata", {}).get("user_id", "")
+    try:
+        result = _invoke_with_retries(
+            get_recent_transactions,
+            {"user_id": user_id, "days_lookback": 30},
+        )
+        transfers = result.get("transfers", [])
+        if not transfers:
+            return {
+                "transfer_candidates": [],
+                "error_message": (
+                    "We could not find any recent transfers associated with your account. "
+                ),
+            }
+        return {"transfer_candidates": transfers}
+    except Exception:
+        return {
+            "error_message": (
+                "We were unable to retrieve your transfer history at this time. "
+                "Please try again later."
+            ),
+        }
+
+
+# Step 3.2 — Identify Candidate Transfer [LLM + interrupt] ───────────────────
+
+
+async def identify_transfer(state: RemittanceState) -> dict:
+    """Present the most relevant transfer to the user and ask for confirmation."""
+    candidates = state.get("transfer_candidates") or []
+    excluded = state.get("excluded_transfer_ids") or []
+    filtered = [t for t in candidates if t["transfer_id"] not in excluded]
+
+    if not filtered:
+        return {
+            "error_message": (
+                "We were unable to match your request to any of your recent transfers. "
+                "Please contact us again with more details."
+            ),
+        }
+
+    system = (
+        f"{REMITTANCE_SCOPE}\n{LLM_GUIDELINES}\n\n"
+        "Below are the user's recent transfers. Based on the conversation, identify "
+        "the ONE transfer most relevant to the user's request.\n"
+        "Present its details clearly (amount, recipient, date, destination country) "
+        'and ask: "Is this the transfer you are asking about?"\n\n'
+        f"Transfers:\n{json.dumps(filtered, indent=2, default=str)}"
+    )
+
+    llm = _get_llm().bind_tools([route_to_main])
+    response = await llm.ainvoke(
+        [SystemMessage(content=system)] + state["messages"]
+    )
+
+    if _check_route_to_main(response):
+        return {"messages": [response], "error_message": _ROUTE_TO_MAIN}
+
+    # Pause for user confirmation.
+    interrupt({"message": response.content, "type": "transfer_confirmation"})
+
+    return {
+        "messages": [response],
+        "transfer_confirmation_count": state.get("transfer_confirmation_count", 0) + 1,
+    }
+
+
+# Step 3.4 — Handle User Confirmation [LLM] ──────────────────────────────────
+
+
+async def handle_confirmation(state: RemittanceState) -> dict:
+    """Classify the user's response as confirmed / rejected / out_of_scope."""
+    system = (
+        "Analyze the user's latest message. Did they confirm or reject the "
+        "transfer that was just presented to them?\n"
+        "Respond with exactly one of:\n"
+        '- "confirmed" if the user agrees this is the correct transfer\n'
+        '- "rejected" if the user says this is NOT the correct transfer\n'
+        '- "out_of_scope" if the user is asking about something unrelated to remittance'
+    )
+
+    llm = _get_llm()
+    response = await llm.ainvoke(
+        [SystemMessage(content=system)] + state["messages"]
+    )
+    answer = response.content.strip().lower()
+
+    candidates = state.get("transfer_candidates") or []
+    excluded = state.get("excluded_transfer_ids") or []
+    filtered = [t for t in candidates if t["transfer_id"] not in excluded]
+
+    if "confirmed" in answer:
+        selected_id = filtered[0]["transfer_id"] if filtered else None
+        return {"selected_transfer_id": selected_id}
+
+    if "rejected" in answer:
+        newly_excluded = filtered[0]["transfer_id"] if filtered else None
+        new_excluded = list(excluded) + ([newly_excluded] if newly_excluded else [])
+        return {"excluded_transfer_ids": new_excluded, "selected_transfer_id": None}
+
+    # out_of_scope
+    return {"error_message": _ROUTE_TO_MAIN}
+
+
+# Step 4 — Create New Ticket [Code] ───────────────────────────────────────────
+
+
+async def create_ticket(state: RemittanceState) -> dict:
+    """Create a support case for this interaction."""
+    user_id = state.get("metadata", {}).get("user_id", "")
+    intent = state["intent"]
+    transfer_id = state["selected_transfer_id"]
+    try:
+        result = _invoke_with_retries(
+            create_support_case,
+            {
+                "user_id": user_id,
+                "category": intent,
+                "status": "in_progress",
+                "assignee": "ai_agent",
+                "description": f"User request: {intent} for transfer {transfer_id}",
+            },
+        )
+        return {"ticket_id": result["ticket_id"]}
+    except Exception:
+        return {
+            "error_message": (
+                "We were unable to create a support ticket at this time. "
+                "Please try again later."
+            ),
+        }
+
+
+# Step 5 — Load Transfer Details [Code] ───────────────────────────────────────
+
+
+async def load_transfer_details(state: RemittanceState) -> dict:
+    """Fetch full details for the selected transfer."""
+    transfer_id = state["selected_transfer_id"]
+    try:
+        result = _invoke_with_retries(
+            get_transfer_status,
+            {"transfer_id": transfer_id},
+        )
+        return {"transfer_details": result}
+    except Exception:
+        return {
+            "error_message": (
+                "We were unable to load the transfer details at this time. "
+                "Please try again later."
+            ),
+        }
+
+
+# Step 6 — Execute Intent Operation [Code] ────────────────────────────────────
+
+
+async def execute_intent(state: RemittanceState) -> dict:
+    """Dispatch to the intent-specific tool."""
+    intent = state["intent"]
+    tool_fn = INTENT_TOOL_MAP.get(intent)
+    if tool_fn is None:
+        return {"error_message": f"No operation available for intent: {intent}"}
+
+    transfer_id = state["selected_transfer_id"]
+    try:
+        result = _invoke_with_retries(tool_fn, {"transfer_id": transfer_id})
+        return {"intent_result": result}
+    except Exception:
+        return {
+            "error_message": (
+                "We were unable to process your request at this time. "
+                "Please try again later."
+            ),
+        }
+
+
+# Step 7 Case A — Escalate [Code] ─────────────────────────────────────────────
+
+
+async def escalate_node(state: RemittanceState) -> dict:
+    """Append a case note and hand off to a human agent."""
+    ticket_id = state["ticket_id"]
+    transfer_id = state["selected_transfer_id"]
+    instruction = (state.get("intent_result") or {}).get("agent_instruction", "")
+
+    append_case_note.invoke(
+        {
+            "ticket_id": ticket_id,
+            "status": "in_progress",
+            "notes": f"Escalating to human agent. Instruction: {instruction}",
+        }
+    )
+    handoff_to_human.invoke(
+        {
+            "ticket_id": ticket_id,
+            "transfer_id": transfer_id,
+            "reason": instruction,
+        }
+    )
+    return {
+        "messages": [
+            AIMessage(
+                content=(
+                    "I've escalated your case to a specialist who will follow up "
+                    "with you shortly. Your ticket reference is "
+                    f"{ticket_id}. Is there anything else I can note for the team?"
+                )
+            )
+        ]
+    }
+
+
+# Step 7 Case B — Respond to User [LLM + interrupt] ──────────────────────────
+
+
+async def respond_to_user(state: RemittanceState) -> dict:
+    """Compose a user-facing response and wait for a possible follow-up."""
+    intent_result = state.get("intent_result") or {}
+    transfer_details = state.get("transfer_details") or {}
+    follow_up_count = state.get("follow_up_count", 0)
+
+    if follow_up_count == 0:
+        context = (
+            f"Transfer details:\n{json.dumps(transfer_details, indent=2, default=str)}\n\n"
+            f"Operation result:\n{json.dumps(intent_result, indent=2, default=str)}"
+        )
+        task = (
+            "Based on the operation result below, compose a helpful response to the user. "
+            "Follow the agent_instruction from the operation result.\n"
+            'End with: "Is there anything else about this transfer I can help with?"\n\n'
+            f"{context}"
+        )
+    else:
+        task = (
+            "The user has a follow-up question about the previous operation result. "
+            "Answer ONLY clarification questions about the outcome (explain status, "
+            "clarify timeline, etc.). Do NOT re-run operations or start new ones. "
+            "If the user asks something out of scope, call the route_to_main tool."
+        )
+
+    system = f"{REMITTANCE_SCOPE}\n{LLM_GUIDELINES}\n\n{task}"
+    llm = _get_llm().bind_tools([route_to_main])
+    response = await llm.ainvoke(
+        [SystemMessage(content=system)] + state["messages"]
+    )
+
+    if _check_route_to_main(response):
+        return {"messages": [response], "error_message": _ROUTE_TO_MAIN}
+
+    # Pause for possible follow-up.
+    interrupt({"message": response.content, "type": "follow_up"})
+
+    return {
+        "messages": [response],
+        "follow_up_count": follow_up_count + 1,
+    }
+
+
+# Handle follow-up classification [LLM] ───────────────────────────────────────
+
+
+async def handle_followup(state: RemittanceState) -> dict:
+    """Classify the user's follow-up as a question, sign-off, or out-of-scope."""
+    system = (
+        "Analyze the user's latest message in the context of an ongoing remittance "
+        "support conversation. Classify as exactly one of:\n"
+        '- "follow_up": user has a clarification question about the transfer/operation\n'
+        '- "sign_off": user is done (e.g., "thank you", "bye", "that\'s all")\n'
+        '- "out_of_scope": user is asking about something unrelated or a different operation'
+    )
+
+    llm = _get_llm()
+    response = await llm.ainvoke(
+        [SystemMessage(content=system)] + state["messages"]
+    )
+    classification = response.content.strip().lower()
+
+    if "sign_off" in classification:
+        # Force the follow-up count to max so the routing edge sends to close_ticket.
+        return {"follow_up_count": MAX_FOLLOW_UPS}
+
+    if "out_of_scope" in classification:
+        return {"error_message": _ROUTE_TO_MAIN}
+
+    # It's a follow-up — routing edge will loop back to respond_to_user.
+    return {}
+
+
+# Close ticket [Code + LLM] ───────────────────────────────────────────────────
+
+
+async def close_ticket(state: RemittanceState) -> dict:
+    """Summarise the conversation into a ticket note and close."""
+    system = (
+        "Summarize this remittance support conversation in 2-3 sentences for a "
+        "support ticket note. Include the intent, transfer ID, and outcome."
+    )
+    llm = _get_llm()
+    summary_response = await llm.ainvoke(
+        [SystemMessage(content=system)] + state["messages"]
+    )
+
+    append_case_note.invoke(
+        {
+            "ticket_id": state["ticket_id"],
+            "status": "resolved",
+            "notes": summary_response.content,
+        }
+    )
+
+    return {
+        "messages": [
+            AIMessage(
+                content=(
+                    "Thank you for contacting Botim support. "
+                    "Your case has been noted. Have a great day!"
+                )
+            )
+        ]
+    }
+
+
+# Terminal nodes ───────────────────────────────────────────────────────────────
+
+
+async def terminate(state: RemittanceState) -> dict:
+    """End the conversation, optionally with an error/info message."""
+    error = state.get("error_message")
+    if error and error != _ROUTE_TO_MAIN:
+        return {"messages": [AIMessage(content=error)]}
+    return {}
+
+
+async def route_to_main_node(state: RemittanceState) -> dict:
+    """Marker node — the conversation will be handed back to the main router."""
+    return {}
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# Routing functions (pure, sync)
+# ────────────────────────────────────────────────────────────────────────────
+
+
+def route_after_intent_classification(state: RemittanceState) -> str:
+    if state.get("error_message"):
+        return "terminate"
+    intent = state.get("intent")
+    count = state.get("intent_clarification_count", 0)
+    if intent in ("ambiguous", "unsupported"):
+        if count >= MAX_INTENT_ATTEMPTS:
+            return "terminate"
+        return "intent_clarification"
+    return "fetch_transfers"
+
+
+def route_after_fetch(state: RemittanceState) -> str:
+    if state.get("error_message"):
+        return "terminate"
+    transfers = state.get("transfer_candidates") or []
+    if not transfers:
+        return "terminate"
+    return "identify_transfer"
+
+
+def route_after_confirmation(state: RemittanceState) -> str:
+    if state.get("error_message") == _ROUTE_TO_MAIN:
+        return "route_to_main_node"
+    if state.get("selected_transfer_id"):
+        return "create_ticket"
+    # Rejected — check retry budget.
+    count = state.get("transfer_confirmation_count", 0)
+    if count >= MAX_TRANSFER_CONFIRM_ATTEMPTS:
+        return "terminate"
+    return "identify_transfer"
+
+
+def route_after_execution(state: RemittanceState) -> str:
+    if state.get("error_message"):
+        return "terminate"
+    result = state.get("intent_result") or {}
+    if result.get("requires_escalation", False):
+        return "escalate_node"
+    return "respond_to_user"
+
+
+def route_after_followup(state: RemittanceState) -> str:
+    if state.get("error_message") == _ROUTE_TO_MAIN:
+        return "route_to_main_node"
+    if state.get("follow_up_count", 0) >= MAX_FOLLOW_UPS:
+        return "close_ticket"
+    return "respond_to_user"
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# Graph construction
+# ────────────────────────────────────────────────────────────────────────────
+
+
+def create_remittance_graph() -> StateGraph:
+    """Build and return the (uncompiled) remittance subgraph."""
+
+    workflow = StateGraph(RemittanceState)
+
+    # -- nodes --
+    workflow.add_node("entry", entry_node)
+    workflow.add_node("intent_classification", intent_classification)
+    workflow.add_node("intent_clarification", intent_clarification)
+    workflow.add_node("fetch_transfers", fetch_transfers)
+    workflow.add_node("identify_transfer", identify_transfer)
+    workflow.add_node("handle_confirmation", handle_confirmation)
+    workflow.add_node("create_ticket", create_ticket)
+    workflow.add_node("load_transfer_details", load_transfer_details)
+    workflow.add_node("execute_intent", execute_intent)
+    workflow.add_node("escalate_node", escalate_node)
+    workflow.add_node("respond_to_user", respond_to_user)
+    workflow.add_node("handle_followup", handle_followup)
+    workflow.add_node("close_ticket", close_ticket)
+    workflow.add_node("terminate", terminate)
+    workflow.add_node("route_to_main_node", route_to_main_node)
+
+    # -- entry point --
+    workflow.set_entry_point("entry")
+
+    # -- edges --
+
+    # Step 1 → Step 2.1
+    workflow.add_edge("entry", "intent_classification")
+
+    # Step 2.1 → Step 2.2 | Step 3.1 | END
+    workflow.add_conditional_edges(
+        "intent_classification",
+        route_after_intent_classification,
+        {
+            "intent_clarification": "intent_clarification",
+            "fetch_transfers": "fetch_transfers",
+            "terminate": "terminate",
+        },
+    )
+
+    # Step 2.2 (after interrupt + resume) → Step 2.1
+    workflow.add_edge("intent_clarification", "intent_classification")
+
+    # Step 3.1 → Step 3.2 | END
+    workflow.add_conditional_edges(
+        "fetch_transfers",
+        route_after_fetch,
+        {
+            "identify_transfer": "identify_transfer",
+            "terminate": "terminate",
+        },
+    )
+
+    # Step 3.2 (after interrupt + resume) → Step 3.4
+    workflow.add_edge("identify_transfer", "handle_confirmation")
+
+    # Step 3.4 → Step 4 | Step 3.2 (retry) | END | route_to_main
+    workflow.add_conditional_edges(
+        "handle_confirmation",
+        route_after_confirmation,
+        {
+            "create_ticket": "create_ticket",
+            "identify_transfer": "identify_transfer",
+            "terminate": "terminate",
+            "route_to_main_node": "route_to_main_node",
+        },
+    )
+
+    # Step 4 → Step 5
+    workflow.add_edge("create_ticket", "load_transfer_details")
+
+    # Step 5 → Step 6
+    workflow.add_edge("load_transfer_details", "execute_intent")
+
+    # Step 6 → Step 7A | Step 7B | END
+    workflow.add_conditional_edges(
+        "execute_intent",
+        route_after_execution,
+        {
+            "escalate_node": "escalate_node",
+            "respond_to_user": "respond_to_user",
+            "terminate": "terminate",
+        },
+    )
+
+    # Step 7A → END
+    workflow.add_edge("escalate_node", END)
+
+    # Step 7B (after interrupt + resume) → handle_followup
+    workflow.add_edge("respond_to_user", "handle_followup")
+
+    # handle_followup → respond_to_user (loop) | close_ticket | route_to_main
+    workflow.add_conditional_edges(
+        "handle_followup",
+        route_after_followup,
+        {
+            "respond_to_user": "respond_to_user",
+            "close_ticket": "close_ticket",
+            "route_to_main_node": "route_to_main_node",
+        },
+    )
+
+    # Terminal edges
+    workflow.add_edge("close_ticket", END)
+    workflow.add_edge("terminate", END)
+    workflow.add_edge("route_to_main_node", END)
+
+    return workflow

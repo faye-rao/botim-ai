@@ -7,6 +7,7 @@ from .nodes.other_agents import (
     skill_resolver_node,
     skill_execution_node,
 )
+from api.skills.local.remittance.graph import create_remittance_graph
 
 
 def route_after_guardrails(state: AgentState) -> str:
@@ -18,7 +19,7 @@ def route_after_guardrails(state: AgentState) -> str:
 
 def route_after_intent(state: AgentState) -> str:
     domain = state.get("current_domain", "other_agents")
-    if domain == "remittance_agent":
+    if domain == "remittance":
         return "remittance_agent"
     return "other_agents"
 
@@ -28,10 +29,13 @@ def generate_mermaid_from_graph(compiled_graph) -> str:
 def create_graph():
     workflow = StateGraph(AgentState)
 
+    # Compile remittance subgraph (checkpointer inherited from parent at compile time)
+    remittance_subgraph = create_remittance_graph().compile()
+
     # Nodes
     workflow.add_node("guardrails", guardrails_node)
     workflow.add_node("router", route_node)
-    # workflow.add_node("remittance_agent", remittance_agent_node)  # TODO: implement
+    workflow.add_node("remittance_agent", remittance_subgraph)
     workflow.add_node("other_agent_route", other_agent_route_node)
     workflow.add_node("skill_resolver", skill_resolver_node)
     workflow.add_node("skill_execution", skill_execution_node)
@@ -54,11 +58,13 @@ def create_graph():
         "router",
         route_after_intent,
         {
-            # "remittance_agent": "remittance_agent",  # TODO: uncomment when ready
-            "remittance_agent": END,  # temporary: end until remittance is implemented
+            "remittance_agent": "remittance_agent",
             "other_agents": "other_agent_route",
         },
     )
+
+    # Remittance subgraph → END
+    workflow.add_edge("remittance_agent", END)
 
     # Other agents skill pipeline
     workflow.add_edge("other_agent_route", "skill_resolver")
