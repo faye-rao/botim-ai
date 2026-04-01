@@ -58,16 +58,28 @@ async def skill_executor(state: dict) -> dict:
     Supports multi-step tool use (tool call → result → final response).
     """
     state = state.copy()
+    """
+    LLM tool calling executor.
+    LLM decides which tools to call and with what arguments.
+    Supports multi-step tool use (tool call → result → final response).
+    """
+    state = state.copy()
     active_skill = state.get("active_skill")
     messages = state.get("messages", [])
 
+
     if not active_skill:
+        return state
         return state
 
     allowed_tools = active_skill.get("allowed_tools", [])
     lc_tools = [t for t in (wrap_as_lc_tool(name) for name in allowed_tools) if t]
 
+    lc_tools = [t for t in (wrap_as_lc_tool(name) for name in allowed_tools) if t]
+
     llm = ChatOpenAI(
+        model=os.getenv("BASE_MODEL_NAME", "gpt-4o-mini"),
+        base_url=os.getenv("CORE42_BASE_URL"),
         model=os.getenv("BASE_MODEL_NAME", "gpt-4o-mini"),
         base_url=os.getenv("CORE42_BASE_URL"),
         api_key=os.getenv("CORE42_API_KEY"),
