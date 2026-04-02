@@ -148,6 +148,7 @@ async def chat_stream_endpoint(request: InvokeRequest):
                 config=config,
                 stream_mode=["updates", "messages", "custom"],
                 subgraphs=True,
+                version="v2"
             ):
                 chunk_type = chunk["type"]
 
