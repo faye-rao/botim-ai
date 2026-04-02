@@ -199,15 +199,15 @@ async def chat_stream_endpoint(request: InvokeRequest):
 
             langfuse_handler._langfuse_client.flush()
 
+            mermaid_str = generate_mermaid_from_graph(executed_nodes)
+            yield f"event: graph\ndata: {json.dumps({'mermaid': mermaid_str})}\n\n"
+
             if not interrupted:
                 final_state = await agent_graph.aget_state(config)
                 values = final_state.values or {}
                 messages = values.get("messages", [])
                 response_text = messages[-1].content if messages else "No response generated."
                 guardrail = values.get("guardrail_result") or {}
-                
-                mermaid_str = generate_mermaid_from_graph(executed_nodes)
-                yield f"event: graph\ndata: {json.dumps({'mermaid': mermaid_str})}\n\n"
 
                 done_data = {
                     "response": response_text,
