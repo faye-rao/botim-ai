@@ -5,7 +5,7 @@
 import { ChatRequest, ChatResponse, ChatStreamRequest } from './types';
 import { SSE, SSEvent } from 'sse.js';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || window.location.host;
 
 export async function sendMessage(message: string, sessionId?: string): Promise<ChatResponse> {
   const request: ChatRequest = { message };
