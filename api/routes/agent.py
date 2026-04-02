@@ -18,7 +18,6 @@ from ..skills.registry import registry
 router = APIRouter(prefix="/agent", tags=["agent"])
 logger = logging.getLogger(__name__)
 
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Starting up...")
@@ -177,6 +176,9 @@ async def chat_stream_endpoint(request: InvokeRequest):
                     data = chunk["data"]
                     if data.get("type") == "template_message":
                         yield f"event: token\ndata: {json.dumps({'token': data['content']})}\n\n"
+                    
+                    if data.get("type") == "domain":
+                        yield f"event: domain\ndata: {json.dumps({'domain': data['content']})}\n\n"
 
                 elif chunk_type == "updates":
                     data = chunk["data"]
