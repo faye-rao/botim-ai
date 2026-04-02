@@ -28,16 +28,53 @@ def generate_mermaid_from_graph(executed_nodes: list) -> str:
         return "graph TD\n  __start__:::first\n  __end__:::last\n  __start__ --> __end__\n  classDef first fill-opacity:0\n  classDef last fill:#bfb6fc"
 
     lines = ["graph TD", "  __start__:::first"]
-    for node in executed_nodes:
-        lines.append(f"  {node}")
+
+    subgraphs_map = {}
+    main_nodes = []
+
+    def get_node_id(ns, node):
+        return "_".join(list(ns) + [node]).replace("-", "_")
+
+    for item in executed_nodes:
+        if isinstance(item, str):
+            node = item
+            ns = ()
+        else:
+            node = item["node"]
+            ns = item["ns"]
+
+        node_id = get_node_id(ns, node)
+
+        if ns:
+            sg_name = ns[0]
+            if sg_name not in subgraphs_map:
+                subgraphs_map[sg_name] = []
+            subgraphs_map[sg_name].append((node_id, node))
+        else:
+            main_nodes.append((node_id, node))
+
+    for node_id, node in main_nodes:
+        lines.append(f"  {node_id}[{node}]")
+
+    for sg_name, nodes in subgraphs_map.items():
+        lines.append(f"  subgraph {sg_name}")
+        for node_id, node in nodes:
+            lines.append(f"    {node_id}[{node}]")
+        lines.append("  end")
+
     lines.append("  __end__:::last")
 
-    prev = "__start__"
-    for node in executed_nodes:
-        lines.append(f"  {prev} --> {node}")
-        prev = node
+    prev_id = "__start__"
+    for item in executed_nodes:
+        if isinstance(item, str):
+            node_id = item.replace("-", "_")
+        else:
+            node_id = get_node_id(item["ns"], item["node"])
 
-    lines.append(f"  {prev} --> __end__")
+        lines.append(f"  {prev_id} --> {node_id}")
+        prev_id = node_id
+
+    lines.append(f"  {prev_id} --> __end__")
 
     lines.append("  classDef default fill:#f2f0ff,line-height:1.2")
     lines.append("  classDef first fill-opacity:0")

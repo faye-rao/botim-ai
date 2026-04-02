@@ -158,6 +158,7 @@ async def chat_stream_endpoint(request: InvokeRequest):
                 stream_mode=["updates", "messages", "custom", "tasks"],
                 subgraphs=True,
             ):
+                ns = ()
                 if isinstance(chunk, tuple) and len(chunk) == 3:
                     ns, chunk_type, data = chunk
                     chunk = {"type": chunk_type, "data": data}
@@ -189,28 +190,29 @@ async def chat_stream_endpoint(request: InvokeRequest):
                         duration_ms = round((now - last_node_end) * 1000)
                         last_node_end = now
                         for node_name in data:
-                            executed_nodes.append(node_name)
-                            yield f"event: node_end\ndata: {json.dumps({'node': node_name, 'duration_ms': duration_ms})}\n\n"
+                            executed_nodes.append({"ns": ns, "node": node_name})
+                            display_node = f"{ns[-1]}:{node_name}" if ns else node_name
+                            yield f"event: node_end\ndata: {json.dumps({'node': display_node, 'duration_ms': duration_ms})}\n\n"
 
             langfuse_handler._langfuse_client.flush()
 
-            if not interrupted:
-                final_state = await agent_graph.aget_state(config)
-                values = final_state.values or {}
-                messages = values.get("messages", [])
-                response_text = messages[-1].content if messages else "No response generated."
-                guardrail = values.get("guardrail_result") or {}
-                
-                mermaid_str = generate_mermaid_from_graph(executed_nodes)
-                yield f"event: graph\ndata: {json.dumps({'mermaid': mermaid_str})}\n\n"
+            mermaid_str = generate_mermaid_from_graph(executed_nodes)
+            yield f"event: graph\ndata: {json.dumps({'mermaid': mermaid_str})}\n\n"
 
-                done_data = {
-                    "response": response_text,
-                    "domain": values.get("current_domain", "general"),
-                    "user_id": request.user_id,
-                    "blocked": guardrail.get("result") == "blocked"
-                }
-                yield f"event: done\ndata: {json.dumps(done_data)}\n\n"
+            final_state = await agent_graph.aget_state(config)
+            values = final_state.values or {}
+            messages = values.get("messages", [])
+            response_text = messages[-1].content if messages else "No response generated."
+            guardrail = values.get("guardrail_result") or {}
+            
+            done_data = {
+                "response": response_text,
+                "domain": values.get("current_domain", "general"),
+                "user_id": request.user_id,
+                "blocked": guardrail.get("result") == "blocked",
+                "interrupted": interrupted
+            }
+            yield f"event: done\ndata: {json.dumps(done_data)}\n\n"
 
         except Exception as e:
             logger.error(f"Error invoking agent graph stream for thread {thread_id}: {e}", exc_info=True)
