@@ -175,11 +175,11 @@ export default function Chat({ onVoiceClick, sessionId, onSessionIdChange, setEv
           );
         }
       },
-      onNodeStart: (node) => {
-        setEvents(p => [...p, { type: `${node}_started`, data: { ...(node === 'LangGraph' ? { message: text } : {}) } }])
+      onNodeStart: (payload) => {
+        setEvents(p => [...p, { type: `${payload.node}_started`, data: { latency_ms: payload.duration_ms } }])
       },
-      onNodeEnd: (node) => {
-        setEvents(p => [...p, { type: `${node}_complete`, data: {} }])
+      onNodeEnd: (payload) => {
+        setEvents(p => [...p, { type: `${payload.node}_complete`, data: { latency_ms: payload.duration_ms } }])
       },
       onDone: (payload) => {
         if (payload.session_id) onSessionIdChange(payload.session_id);

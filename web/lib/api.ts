@@ -56,8 +56,8 @@ export interface StreamCallbacks {
   onToken?: (text: string) => void;
   onDone?: (payload: StreamDonePayload) => void;
   onError?: (error: string, details?: string) => void;
-  onNodeStart?: (node: string) => void;
-  onNodeEnd?: (node: string) => void;
+  onNodeStart?: (payload: { node: string, duration_ms: number }) => void;
+  onNodeEnd?: (node: { node: string, duration_ms: number }) => void;
   onOpen?: () => void
   onGraph?: (mermaid: string) => void;
 }
@@ -96,10 +96,10 @@ export function sendMessageStream(
         callbacks.onStatus?.(payload as StreamStatus);
       }
       else if (event === 'node_start') {
-        callbacks.onNodeStart?.(payload.node as string);
+        callbacks.onNodeStart?.(payload);
       }
       else if (event === 'node_end') {
-        callbacks.onNodeEnd?.(payload.node as string);
+        callbacks.onNodeEnd?.(payload);
       }
       else if (event === 'token') {
         callbacks.onToken?.(payload.token as string);
