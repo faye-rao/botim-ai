@@ -194,12 +194,11 @@ async def chat_stream_endpoint(request: InvokeRequest):
                             clean_ns = ns[0].split(":")[0] if ns else ""
                             display_node = f"{clean_ns}:{node_name}" if clean_ns else node_name
                             
-                            node_output = data[node_name]
+                            # node_output = data[node_name]
                             
                             payload = {
                                 'node': display_node, 
-                                'duration_ms': duration_ms,
-                                'output': node_output
+                                'duration_ms': duration_ms                               
                             }
                             yield f"event: node_end\ndata: {json.dumps(payload, default=str)}\n\n"
 
