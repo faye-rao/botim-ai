@@ -198,7 +198,7 @@ export default function Chat({ onVoiceClick, sessionId, onSessionIdChange, setEv
             },
           ]);
         }
-        setEvents(p => [...p.slice(0, -1), { ...p.at(-1), data: { message: payload.response } }])
+        setEvents(p => [...p.slice(0, -1), { ...p.at(-1), data: { message: payload.response }, }])
         streamCancelRef.current = null;
         setConnected(false)
       },

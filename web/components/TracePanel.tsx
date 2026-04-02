@@ -16,9 +16,9 @@ import TraceFlow from './TraceFlow';
 import { Graph } from '@/app/page';
 
 export interface TraceEvent {
-  timestamp: string;
-  channel: 'text' | 'voice' | 'system' | 'pipeline';
-  type: string;
+  timestamp?: string;
+  channel?: 'text' | 'voice' | 'system' | 'pipeline';
+  type?: string;
   data: Record<string, any>;
 }
 
@@ -138,7 +138,7 @@ export default function TracePanel({ events, sessionId, connected, graph, setGra
         currentRun = {
           id: `run-${runCounter}-${event.timestamp}`,
           userMessage: typeof message === 'string' ? message : JSON.stringify(message),
-          timestamp: event.timestamp,
+          timestamp: event?.timestamp!,
           events: [event],
         };
       } else if (currentRun) {
@@ -146,7 +146,7 @@ export default function TracePanel({ events, sessionId, connected, graph, setGra
 
         if (event.type === 'response_ready' || event.type === 'voice_response_ready') {
           const startTime = new Date(currentRun.timestamp).getTime();
-          const endTime = new Date(event.timestamp).getTime();
+          const endTime = new Date(event?.timestamp!).getTime();
           currentRun.totalDuration = endTime - startTime;
           currentRun.responseText = event.data.response || event.data.message || '';
         }
@@ -154,7 +154,7 @@ export default function TracePanel({ events, sessionId, connected, graph, setGra
         result.push({
           id: `standalone-${idx}-${event.timestamp}`,
           userMessage: event.data.message || 'System Event',
-          timestamp: event.timestamp,
+          timestamp: event?.timestamp!,
           events: [event],
         });
       }
@@ -274,7 +274,7 @@ export default function TracePanel({ events, sessionId, connected, graph, setGra
       error: { label: 'Error', dotColor: 'bg-rose-500' },
       voice_error: { label: 'Voice Error', dotColor: 'bg-rose-500' },
     };
-    return displays[event.type] || { label: event.type.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()), dotColor: 'bg-gray-400' };
+    return displays[event?.type!] || { label: event?.type?.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()), dotColor: 'bg-gray-400' };
   };
 
   // Get ALL agent names from run events (for multi-agent requests)

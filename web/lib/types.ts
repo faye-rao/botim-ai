@@ -17,6 +17,10 @@ export interface ChatResponse {
 }
 
 export interface ChatRequest {
+  message: string;
+  session_id?: string
+}
+export interface ChatStreamRequest {
   user_input: string;
   user_id: string;
   ticket_id: string;

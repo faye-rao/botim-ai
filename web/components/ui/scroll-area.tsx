@@ -1,5 +1,4 @@
 import * as React from "react";
-import { cn } from "@/lib/utils";
 
 const ScrollArea = React.forwardRef<
   HTMLDivElement,
@@ -7,7 +6,7 @@ const ScrollArea = React.forwardRef<
 >(({ className, children, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn("relative overflow-auto", className)}
+    className={className}
     {...props}
   >
     {children}

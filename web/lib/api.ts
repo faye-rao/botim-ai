@@ -2,7 +2,7 @@
  * API integration layer for communicating with the Python backend
  */
 
-import { ChatRequest, ChatResponse } from './types';
+import { ChatRequest, ChatResponse, ChatStreamRequest } from './types';
 import { SSE, SSEvent } from 'sse.js';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
@@ -80,7 +80,7 @@ export function sendMessageStream(
   sessionId: string | undefined,
   callbacks: StreamCallbacks,
 ): () => void {
-  const request: ChatRequest = { user_input: message, user_id: "u1", ticket_id: "t1", is_admin: true };
+  const request: ChatStreamRequest = { user_input: message, user_id: "u1", ticket_id: "t1", is_admin: true };
   if (sessionId) request.session_id = sessionId;
 
   const source = new SSE(`${API_BASE_URL}/agent/chat/stream`, {
