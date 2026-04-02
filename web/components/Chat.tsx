@@ -183,7 +183,7 @@ export default function Chat({ onVoiceClick, sessionId, onSessionIdChange, setEv
       },
       onDone: (payload) => {
         if (payload.session_id) onSessionIdChange(payload.session_id);
-        if (payload.domain) setCurrentAgent(payload.domain);
+        // if (payload.domain) setCurrentAgent(payload.domain);
         // Blocked response (no chunks arrived)
         if (!agentMessageAdded) {
           setIsLoading(false);
