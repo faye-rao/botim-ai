@@ -3,9 +3,6 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 ENV PYTHONPATH=/app
-ENV POSTGRES_URI=postgresql://postgres:Huawei1234!.@host.docker.internal:15432/botim_ai
-ENV DATABASE_HOST=host.docker.internal:15432
-ENV LANGFUSE_HOST=http://host.docker.internal:3000
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . ./api/
