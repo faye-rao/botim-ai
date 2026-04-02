@@ -62,10 +62,9 @@ type Props = {
   sessionId: string | null
   connected: boolean
   graph: Graph[]
-  setGraph: Dispatch<SetStateAction<Graph[]>>
-  setEvents: Dispatch<SetStateAction<TraceEvent[]>>
+  handleClearTrace: () => void
 }
-export default function TracePanel({ events, sessionId, connected, graph, setGraph, setEvents }: Props) {
+export default function TracePanel({ events, sessionId, connected, graph, handleClearTrace }: Props) {
   // const [events, setEvents] = useState<TraceEvent[]>([]);
   // const [connected, setConnected] = useState(true);
   const [viewMode, setViewMode] = useState<ViewMode>('timeline');
@@ -91,7 +90,6 @@ export default function TracePanel({ events, sessionId, connected, graph, setGra
         try {
           const traceEvent = JSON.parse(event.data) as TraceEvent;
           if (traceEvent.type === 'ping') return;
-          setEvents((prev) => [...prev.slice(-100), traceEvent]);
         } catch (e) {
           console.error('Failed to parse trace event:', e);
         }
@@ -749,10 +747,7 @@ export default function TracePanel({ events, sessionId, connected, graph, setGra
           </Group>
 
           <UnstyledButton
-            onClick={() => {
-              setEvents([]);
-              setGraph([])
-            }}
+            onClick={handleClearTrace}
             style={{ fontSize: 10, color: '#9ca3af' }}
             onMouseEnter={(e) => ((e.currentTarget as HTMLButtonElement).style.color = '#4b5563')}
             onMouseLeave={(e) => ((e.currentTarget as HTMLButtonElement).style.color = '#9ca3af')}

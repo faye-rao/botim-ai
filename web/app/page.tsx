@@ -88,11 +88,17 @@ export default function Home() {
     }
   }, [playgroundTab, fetchSessions]);
 
+  const handleClearTrace = () => {
+    setEvents([]);
+    setGraph([])
+  }
+
   const handleNewSession = () => {
     setSessionKey(prev => prev + 1);
     setSessionId(null);
     setPlaygroundTab('playground');
     setSelectedSession(null);
+    handleClearTrace()
   };
 
   const fetchSessionDetail = async (sessionId: string) => {
@@ -484,11 +490,10 @@ export default function Home() {
             <Box style={{ width: '50%', borderLeft: '1px solid #e5e7eb', background: '#ffffff' }}>
               <TracePanel
                 events={events}
-                setEvents={setEvents}
                 sessionId={sessionId}
                 connected={connected}
                 graph={graph}
-                setGraph={setGraph}
+                handleClearTrace={handleClearTrace}
               />
             </Box>
           )}
@@ -509,11 +514,10 @@ export default function Home() {
           <Box style={{ height: '100%', background: '#ffffff' }}>
             <TracePanel
               events={events}
-              setEvents={setEvents}
               sessionId={sessionId}
               connected={connected}
               graph={graph}
-              setGraph={setGraph}
+              handleClearTrace={handleClearTrace}
             />
           </Box>
         </Box>
