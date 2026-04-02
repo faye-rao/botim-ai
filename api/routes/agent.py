@@ -1,5 +1,6 @@
 import logging
 import json
+import time
 from typing import AsyncGenerator
 from contextlib import asynccontextmanager
 
@@ -73,10 +74,13 @@ async def chat_endpoint(request: InvokeRequest):
         agent_graph = workflow.compile(checkpointer=checkpointer)
 
         # Check for pending interrupt — resume instead of starting fresh
-        state_snapshot = await agent_graph.aget_state(config)
-        if state_snapshot.next:
-            payload = Command(resume={"messages": [HumanMessage(content=request.user_input)]})
-        else:
+        try:
+            state_snapshot = await agent_graph.aget_state(config)
+            if state_snapshot.next:
+                payload = Command(resume={"messages": [HumanMessage(content=request.user_input)]})
+            else:
+                payload = input_state
+        except KeyError:
             payload = input_state
 
         output_state = await agent_graph.ainvoke(payload, config=config)
@@ -94,6 +98,7 @@ async def chat_endpoint(request: InvokeRequest):
     except Exception as e:
         logger.error(f"Error invoking agent graph for thread {thread_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Agent execution fault encountered")
+
 
 @router.post("/chat/stream")
 async def chat_stream_endpoint(request: InvokeRequest):
@@ -135,21 +140,30 @@ async def chat_stream_endpoint(request: InvokeRequest):
             yield f"event: graph\ndata: {json.dumps({'mermaid': mermaid_str})}\n\n"
 
             # Check for pending interrupt — resume instead of starting fresh
-            state_snapshot = await agent_graph.aget_state(config)
-            if state_snapshot.next:
-                payload = Command(resume={"messages": [HumanMessage(content=request.user_input)]})
-            else:
+            try:
+                state_snapshot = await agent_graph.aget_state(config)
+                if state_snapshot.next:
+                    payload = Command(resume={"messages": [HumanMessage(content=request.user_input)]})
+                else:
+                    payload = input_state
+            except KeyError:
                 payload = input_state
 
             interrupted = False
+            last_node_end = time.perf_counter()
 
             async for chunk in agent_graph.astream(
                 payload,
                 config=config,
                 stream_mode=["updates", "messages", "custom", "tasks"],
                 subgraphs=True,
-                version="v2"
             ):
+                if isinstance(chunk, tuple) and len(chunk) == 3:
+                    ns, chunk_type, data = chunk
+                    chunk = {"type": chunk_type, "data": data}
+                elif isinstance(chunk, tuple) and len(chunk) == 2:
+                    ns, chunk = chunk
+
                 chunk_type = chunk["type"]
 
                 if chunk_type == "messages":
@@ -164,26 +178,18 @@ async def chat_stream_endpoint(request: InvokeRequest):
                     if data.get("type") == "template_message":
                         yield f"event: token\ndata: {json.dumps({'token': data['content']})}\n\n"
 
-                elif chunk_type == "tasks" and request.is_admin:
-                    data = chunk["data"]
-                    ns = chunk.get("ns", ())
-                    node_name = data.get("name", "unknown")
-                    event_payload = {"node": node_name, "ns": list(ns)}
-
-                    if "input" in data and "result" not in data:
-                        yield f"event: node_start\ndata: {json.dumps(event_payload)}\n\n"
-                    elif data.get("error"):
-                        event_payload["error"] = data["error"]
-                        yield f"event: node_error\ndata: {json.dumps(event_payload)}\n\n"
-                    else:
-                        yield f"event: node_end\ndata: {json.dumps(event_payload)}\n\n"
-
                 elif chunk_type == "updates":
                     data = chunk["data"]
                     if "__interrupt__" in data:
                         interrupt_info = data["__interrupt__"][0].value
                         interrupted = True
                         yield f"event: interrupt\ndata: {json.dumps(interrupt_info)}\n\n"
+                    elif request.is_admin:
+                        now = time.perf_counter()
+                        duration_ms = round((now - last_node_end) * 1000)
+                        last_node_end = now
+                        for node_name in data:
+                            yield f"event: node_end\ndata: {json.dumps({'node': node_name, 'duration_ms': duration_ms})}\n\n"
 
             langfuse_handler._langfuse_client.flush()
 
