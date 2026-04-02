@@ -92,16 +92,24 @@ async def run_layer2_llm_classifier(message: str) -> dict:
             }
         return {"result": "passed"}
     except Exception as e:
-        # Fail open
-        return {"result": "passed"}
+        import logging
+        logging.getLogger(__name__).warning(f"Guardrail LLM exception (likely Azure Content Filter): {e}")
+        # Fail closed for exceptions like 400 BadRequest (content filter)
+        return {
+            "result": "blocked",
+            "layer": "API Filter",
+            "category": "policy_violation",
+            "reason": "Request blocked by Azure OpenAI Content Management Policy."
+        }
 
 def get_blocked_response(category: str) -> str:
     responses = {
-        "dos_prevention": "I'm sorry, but your message is too long.",
-        "prompt_injection": "I'm sorry, but I can't process that request.",
-        "profanity": "Let's keep our conversation respectful.",
-        "harmful_content": "I'm sorry, but I can't assist with that type of request.",
-        "unknown": "I'm sorry, but I can't process that request."
+        "dos_prevention": "I'm sorry, but your message is too long. How else can I help you?",
+        "prompt_injection": "I'm sorry, but I can't process that request. Is there anything else I can assist you with?",
+        "profanity": "Let's keep our conversation respectful. How can I help you today?",
+        "harmful_content": "I'm sorry, but I can't assist with that type of request. Is there another way I can help?",
+        "policy_violation": "I cannot process this request due to AI safety or content management policies. How else can I help you?",
+        "unknown": "I'm sorry, but I can't process that request. How else can I help you?"
     }
     return responses.get(category, responses["unknown"])
 
