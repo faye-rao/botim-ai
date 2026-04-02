@@ -10,8 +10,13 @@ services:
     ports:
       - "5000:5000"
     restart: unless-stopped
+    env_file:
+      - ./api/.env
     environment:
       - FLASK_ENV=production
+    networks:
+      - default
+      - database_default
 
   web:
     build:
@@ -24,3 +29,7 @@ services:
     restart: unless-stopped
     depends_on:
       - api
+
+networks:
+  database_default:
+    external: true
