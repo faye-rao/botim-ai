@@ -202,7 +202,8 @@ async def intent_classification(state: RemittanceState) -> dict:
 
     llm = _get_llm()
     response = await llm.ainvoke(
-        [SystemMessage(content=system_prompt)] + state["messages"]
+        [SystemMessage(content=system_prompt)] + state["messages"],
+        config={"tags": ["internal"]},
     )
 
     intent = response.content.strip().lower().strip('"')
@@ -351,7 +352,8 @@ async def handle_confirmation(state: RemittanceState) -> dict:
 
     llm = _get_llm()
     response = await llm.ainvoke(
-        [SystemMessage(content=system)] + state["messages"]
+        [SystemMessage(content=system)] + state["messages"],
+        config={"tags": ["internal"]},
     )
     answer = response.content.strip().lower()
 
@@ -544,7 +546,8 @@ async def handle_followup(state: RemittanceState) -> dict:
 
     llm = _get_llm()
     response = await llm.ainvoke(
-        [SystemMessage(content=system)] + state["messages"]
+        [SystemMessage(content=system)] + state["messages"],
+        config={"tags": ["internal"]},
     )
     classification = response.content.strip().lower()
 
@@ -571,7 +574,8 @@ async def close_ticket(state: RemittanceState) -> dict:
     )
     llm = _get_llm()
     summary_response = await llm.ainvoke(
-        [SystemMessage(content=system)] + state["messages"]
+        [SystemMessage(content=system)] + state["messages"],
+        config={"tags": ["internal"]},
     )
 
     append_case_note.invoke(
