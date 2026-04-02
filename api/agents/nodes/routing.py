@@ -29,7 +29,7 @@ async def route_node(state: AgentState) -> dict:
                      temperature=0,
                      base_url=os.getenv("CORE42_BASE_URL"),
                      api_key=os.getenv("CORE42_API_KEY"),)
-    response = await llm.ainvoke([system_msg, last_message])
+    response = await llm.ainvoke([system_msg, last_message], config={"tags": ["internal"]})
     
     domain = response.content.strip().lower()
     # Basic normalization (fallback if registry doesn't recognize)

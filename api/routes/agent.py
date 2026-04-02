@@ -6,7 +6,8 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, HTTPException, FastAPI
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import HumanMessage, AIMessageChunk
+from langgraph.types import Command
 
 from ..agents.graph import *
 from ..memory.checkpointer import init_checkpointer, close_checkpointer, get_checkpointer
@@ -71,7 +72,14 @@ async def chat_endpoint(request: InvokeRequest):
         workflow = create_graph()
         agent_graph = workflow.compile(checkpointer=checkpointer)
 
-        output_state = await agent_graph.ainvoke(input_state, config=config)
+        # Check for pending interrupt — resume instead of starting fresh
+        state_snapshot = await agent_graph.aget_state(config)
+        if state_snapshot.next:
+            payload = Command(resume={"messages": [HumanMessage(content=request.user_input)]})
+        else:
+            payload = input_state
+
+        output_state = await agent_graph.ainvoke(payload, config=config)
         langfuse_handler._langfuse_client.flush()
 
         messages = output_state.get("messages", [])
@@ -126,51 +134,57 @@ async def chat_stream_endpoint(request: InvokeRequest):
             mermaid_str = generate_mermaid_from_graph(compiled_graph=agent_graph)
             yield f"event: graph\ndata: {json.dumps({'mermaid': mermaid_str})}\n\n"
 
-            output_state = None
-
-            if request.is_admin:
-                async for event in agent_graph.astream_events(
-                    input_state, config=config, version="v2"
-                ):
-                    kind = event["event"]
-                    name = event.get("name", "")
-
-                    if not name:
-                        continue
-
-                    if kind == "on_chain_start":
-                        yield f"event: node_start\ndata: {json.dumps({'node': name})}\n\n"
-                    elif kind == "on_chain_end":
-                        yield f"event: node_end\ndata: {json.dumps({'node': name})}\n\n"
-                        output_state = event["data"].get("output")
-                    elif kind == "on_chat_model_stream":
-                        chunk = event["data"].get("chunk")
-                        if chunk and hasattr(chunk, "content") and chunk.content:
-                            yield f"event: token\ndata: {json.dumps({'token': chunk.content})}\n\n"
-                    elif kind == "on_chain_error":
-                        yield f"event: node_error\ndata: {json.dumps({'node': name, 'error': str(event['data'].get('error', ''))})}\n\n"
-
+            # Check for pending interrupt — resume instead of starting fresh
+            state_snapshot = await agent_graph.aget_state(config)
+            if state_snapshot.next:
+                payload = Command(resume={"messages": [HumanMessage(content=request.user_input)]})
             else:
-                async for event in agent_graph.astream_events(
-                    input_state, config=config, version="v2"
-                ):
-                    kind = event["event"]
-                    if kind == "on_chat_model_stream":
-                        chunk = event["data"].get("chunk")
-                        if chunk and hasattr(chunk, "content") and chunk.content:
-                            yield f"event: token\ndata: {json.dumps({'token': chunk.content})}\n\n"
-                    elif kind == "on_chain_end":
-                        output_state = event["data"].get("output")
+                payload = input_state
+
+            interrupted = False
+
+            async for chunk in agent_graph.astream(
+                payload,
+                config=config,
+                stream_mode=["updates", "messages", "custom"],
+                subgraphs=True,
+                version="v2"
+            ):
+                chunk_type = chunk["type"]
+
+                if chunk_type == "messages":
+                    msg, metadata = chunk["data"]
+                    if isinstance(msg, AIMessageChunk) and msg.content:
+                        tags = metadata.get("tags", [])
+                        if "internal" not in tags:
+                            yield f"event: token\ndata: {json.dumps({'token': msg.content})}\n\n"
+
+                elif chunk_type == "custom":
+                    data = chunk["data"]
+                    if data.get("type") == "template_message":
+                        yield f"event: token\ndata: {json.dumps({'token': data['content']})}\n\n"
+
+                elif chunk_type == "updates":
+                    data = chunk["data"]
+                    if "__interrupt__" in data:
+                        interrupt_info = data["__interrupt__"][0].value
+                        interrupted = True
+                        yield f"event: interrupt\ndata: {json.dumps(interrupt_info)}\n\n"
+                    elif request.is_admin:
+                        for node_name in data:
+                            yield f"event: node_end\ndata: {json.dumps({'node': node_name})}\n\n"
 
             langfuse_handler._langfuse_client.flush()
 
-            if output_state:
-                messages = output_state.get("messages", [])
+            if not interrupted:
+                final_state = await agent_graph.aget_state(config)
+                values = final_state.values or {}
+                messages = values.get("messages", [])
                 response_text = messages[-1].content if messages else "No response generated."
-                guardrail = output_state.get("guardrail_result", {})
+                guardrail = values.get("guardrail_result") or {}
                 done_data = {
                     "response": response_text,
-                    "domain": output_state.get("current_domain", "general"),
+                    "domain": values.get("current_domain", "general"),
                     "user_id": request.user_id,
                     "blocked": guardrail.get("result") == "blocked"
                 }

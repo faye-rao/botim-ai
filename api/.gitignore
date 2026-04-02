@@ -16,3 +16,5 @@ env/
 !.vscode/extensions.json
 
 .env
+
+scratch.ipynb
