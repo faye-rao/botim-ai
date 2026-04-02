@@ -146,7 +146,7 @@ async def chat_stream_endpoint(request: InvokeRequest):
             async for chunk in agent_graph.astream(
                 payload,
                 config=config,
-                stream_mode=["updates", "messages", "custom"],
+                stream_mode=["updates", "messages", "custom", "tasks"],
                 subgraphs=True,
                 version="v2"
             ):
@@ -164,15 +164,26 @@ async def chat_stream_endpoint(request: InvokeRequest):
                     if data.get("type") == "template_message":
                         yield f"event: token\ndata: {json.dumps({'token': data['content']})}\n\n"
 
+                elif chunk_type == "tasks" and request.is_admin:
+                    data = chunk["data"]
+                    ns = chunk.get("ns", ())
+                    node_name = data.get("name", "unknown")
+                    event_payload = {"node": node_name, "ns": list(ns)}
+
+                    if "input" in data and "result" not in data:
+                        yield f"event: node_start\ndata: {json.dumps(event_payload)}\n\n"
+                    elif data.get("error"):
+                        event_payload["error"] = data["error"]
+                        yield f"event: node_error\ndata: {json.dumps(event_payload)}\n\n"
+                    else:
+                        yield f"event: node_end\ndata: {json.dumps(event_payload)}\n\n"
+
                 elif chunk_type == "updates":
                     data = chunk["data"]
                     if "__interrupt__" in data:
                         interrupt_info = data["__interrupt__"][0].value
                         interrupted = True
                         yield f"event: interrupt\ndata: {json.dumps(interrupt_info)}\n\n"
-                    elif request.is_admin:
-                        for node_name in data:
-                            yield f"event: node_end\ndata: {json.dumps({'node': node_name})}\n\n"
 
             langfuse_handler._langfuse_client.flush()
 
