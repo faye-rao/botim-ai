@@ -181,7 +181,7 @@ export default function Chat({ onVoiceClick, sessionId, onSessionIdChange, setEv
         setEvents(p => [...p, { type: `${payload.node}_started`, data: { latency_ms: payload.duration_ms } }])
       },
       onNodeEnd: (payload) => {
-        setEvents(p => [...p, { type: `${payload.node}_complete`, data: { latency_ms: payload.duration_ms } }])
+        setEvents(p => [...p, { type: `${payload.node}_complete`, data: { latency_ms: payload.duration_ms, output: payload?.output } }])
       },
       onDone: (payload) => {
         if (payload.session_id) onSessionIdChange(payload.session_id);
@@ -200,7 +200,7 @@ export default function Chat({ onVoiceClick, sessionId, onSessionIdChange, setEv
             },
           ]);
         }
-        setEvents(p => [...p.slice(0, -1), { ...p.at(-1), data: { message: payload.response, domain: payload.domain }, }])
+        setEvents(p => [...p.slice(0, -1), { ...p.at(-1), data: { ...p.at(-1)?.data, message: payload.response, domain: payload.domain }, }])
         streamCancelRef.current = null;
         setConnected(false)
       },
@@ -221,6 +221,12 @@ export default function Chat({ onVoiceClick, sessionId, onSessionIdChange, setEv
         }
         streamCancelRef.current = null;
       },
+      onDomain: (domain) => {
+        setEvents(p => [...p.slice(0, -1), { ...p.at(-1), data: { ...p.at(-1)?.data, domain }, }])
+      },
+      onClose: () => {
+        setConnected(false)
+      }
     });
 
     streamCancelRef.current = cancel;
