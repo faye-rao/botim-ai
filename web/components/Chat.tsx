@@ -144,9 +144,9 @@ export default function Chat({ onVoiceClick, sessionId, onSessionIdChange, setEv
     const agentMsgId = generateId();
     let agentMessageAdded = false;
 
-    const cancel = sendMessageStream(text, sessionId || undefined, {
+    if (!sessionId) onSessionIdChange(agentMsgId);
+    const cancel = sendMessageStream(text, sessionId || agentMsgId, {
       onOpen: () => {
-        if (!sessionId) onSessionIdChange(window.crypto.randomUUID());
         setEvents(p => [...p, { type: `LangGraph_started`, data: { message: text } }])
         setConnected(true)
       },
