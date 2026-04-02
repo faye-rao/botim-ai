@@ -102,7 +102,7 @@ async def chat_endpoint(request: InvokeRequest):
 
 @router.post("/chat/stream")
 async def chat_stream_endpoint(request: InvokeRequest):
-    thread_id = f"{request.user_id}::{request.ticket_id}"
+    thread_id = f"{request.user_id}::{request.ticket_id}::{request.session_id}"
 
     async def event_generator() -> AsyncGenerator[str, None]:
         input_state = {
