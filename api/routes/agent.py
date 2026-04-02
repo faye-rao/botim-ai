@@ -18,7 +18,6 @@ from ..skills.registry import registry
 router = APIRouter(prefix="/agent", tags=["agent"])
 logger = logging.getLogger(__name__)
 
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Starting up...")
@@ -151,6 +150,7 @@ async def chat_stream_endpoint(request: InvokeRequest):
             interrupted = False
             last_node_end = time.perf_counter()
             executed_nodes = []
+            node_outputs = {}
 
             async for chunk in agent_graph.astream(
                 payload,
@@ -179,6 +179,12 @@ async def chat_stream_endpoint(request: InvokeRequest):
                     if data.get("type") == "template_message":
                         yield f"event: token\ndata: {json.dumps({'token': data['content']})}\n\n"
 
+                    elif data.get("type") == "domain":
+                        yield f"event: domain\ndata: {json.dumps({'domain': data['content']})}\n\n"
+
+                    elif data.get("type") == "node_output":
+                        node_outputs[data["node"]] = data["content"]
+
                 elif chunk_type == "updates":
                     data = chunk["data"]
                     if "__interrupt__" in data:
@@ -193,34 +199,32 @@ async def chat_stream_endpoint(request: InvokeRequest):
                             executed_nodes.append({"ns": ns, "node": node_name})
                             clean_ns = ns[0].split(":")[0] if ns else ""
                             display_node = f"{clean_ns}:{node_name}" if clean_ns else node_name
-                            
-                            # node_output = data[node_name]
-                            
-                            payload = {
-                                'node': display_node, 
-                                'duration_ms': duration_ms                               
-                            }
-                            yield f"event: node_end\ndata: {json.dumps(payload, default=str)}\n\n"
+                            node_end_data = {'node': display_node, 'duration_ms': duration_ms}
+                            output = node_outputs.pop(node_name, None)
+                            if output is not None:
+                                node_end_data['output'] = output  
+                            yield f"event: node_end\ndata: {json.dumps(node_end_data)}\n\n"
+
 
             langfuse_handler._langfuse_client.flush()
 
             mermaid_str = generate_mermaid_from_graph(executed_nodes)
             yield f"event: graph\ndata: {json.dumps({'mermaid': mermaid_str})}\n\n"
 
-            final_state = await agent_graph.aget_state(config)
-            values = final_state.values or {}
-            messages = values.get("messages", [])
-            response_text = messages[-1].content if messages else "No response generated."
-            guardrail = values.get("guardrail_result") or {}
-            
-            done_data = {
-                "response": response_text,
-                "domain": values.get("current_domain", "general"),
-                "user_id": request.user_id,
-                "blocked": guardrail.get("result") == "blocked",
-                "interrupted": interrupted
-            }
-            yield f"event: done\ndata: {json.dumps(done_data)}\n\n"
+            if not interrupted:
+                final_state = await agent_graph.aget_state(config)
+                values = final_state.values or {}
+                messages = values.get("messages", [])
+                response_text = messages[-1].content if messages else "No response generated."
+                guardrail = values.get("guardrail_result") or {}
+
+                done_data = {
+                    "response": response_text,
+                    "domain": values.get("current_domain", "general"),
+                    "user_id": request.user_id,
+                    "blocked": guardrail.get("result") == "blocked"
+                }
+                yield f"event: done\ndata: {json.dumps(done_data)}\n\n"
 
         except Exception as e:
             logger.error(f"Error invoking agent graph stream for thread {thread_id}: {e}", exc_info=True)

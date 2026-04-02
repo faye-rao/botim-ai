@@ -2,6 +2,7 @@ from langchain_openai import ChatOpenAI
 from langchain_core.messages import SystemMessage, HumanMessage
 from ..state import AgentState
 from ...skills.registry import registry
+from langgraph.config import get_stream_writer
 import os 
 
 
@@ -35,7 +36,9 @@ async def route_node(state: AgentState) -> dict:
     # Basic normalization (fallback if registry doesn't recognize)
     if not registry.get_skill(domain):
         domain = "general"
-        
+    
+    writer = get_stream_writer()
+    writer({"type": "domain", "content": domain})
     return {"current_domain": domain}
 
 async def skill_resolver_node(state: AgentState) -> dict:

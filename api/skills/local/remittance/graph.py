@@ -210,6 +210,9 @@ async def intent_classification(state: RemittanceState) -> dict:
     if intent not in VALID_INTENTS:
         intent = "ambiguous"
 
+    writer = get_stream_writer()
+    writer({"type": "node_output", "node": "intent_classification", "content": f"User intent identified as {intent}"})
+
     return {
         "intent": intent,
         "intent_clarification_count": state.get("intent_clarification_count", 0) + 1,
@@ -259,6 +262,7 @@ async def intent_clarification_wait(state: RemittanceState) -> dict:
 
 async def fetch_transfers(state: RemittanceState) -> dict:
     """Call get_recent_transactions with retries."""
+    writer = get_stream_writer()
     user_id = state.get("metadata", {}).get("user_id", "")
     try:
         result = _invoke_with_retries(
@@ -267,14 +271,17 @@ async def fetch_transfers(state: RemittanceState) -> dict:
         )
         transfers = result.get("transfers", [])
         if not transfers:
+            writer({"type": "node_output", "node": "fetch_transfers", "content": "No recent transfers found"})
             return {
                 "transfer_candidates": [],
                 "error_message": (
                     "We could not find any recent transfers associated with your account. "
                 ),
             }
+        writer({"type": "node_output", "node": "fetch_transfers", "content": f"Retrieved {len(transfers)} recent transfer(s)"})
         return {"transfer_candidates": transfers}
     except Exception:
+        writer({"type": "node_output", "node": "fetch_transfers", "content": "Failed to retrieve transfer history"})
         return {
             "error_message": (
                 "We were unable to retrieve your transfer history at this time. "
@@ -292,13 +299,18 @@ async def identify_transfer_respond(state: RemittanceState) -> dict:
     excluded = state.get("excluded_transfer_ids") or []
     filtered = [t for t in candidates if t["transfer_id"] not in excluded]
 
+    writer = get_stream_writer()
+
     if not filtered:
+        writer({"type": "node_output", "node": "identify_transfer_respond", "content": "No matching transfers found after exclusions"})
         return {
             "error_message": (
                 "We were unable to match your request to any of your recent transfers. "
                 "Please contact us again with more details."
             ),
         }
+
+    writer({"type": "node_output", "node": "identify_transfer_respond", "content": f"Presenting transfer to user ({len(filtered)} candidate(s) remaining)"})
 
     system = (
         f"{REMITTANCE_SCOPE}\n{LLM_GUIDELINES}\n\n"
@@ -361,16 +373,21 @@ async def handle_confirmation(state: RemittanceState) -> dict:
     excluded = state.get("excluded_transfer_ids") or []
     filtered = [t for t in candidates if t["transfer_id"] not in excluded]
 
+    writer = get_stream_writer()
+
     if "confirmed" in answer:
         selected_id = filtered[0]["transfer_id"] if filtered else None
+        writer({"type": "node_output", "node": "handle_confirmation", "content": "User confirmed the transfer"})
         return {"selected_transfer_id": selected_id}
 
     if "rejected" in answer:
         newly_excluded = filtered[0]["transfer_id"] if filtered else None
         new_excluded = list(excluded) + ([newly_excluded] if newly_excluded else [])
+        writer({"type": "node_output", "node": "handle_confirmation", "content": "User rejected the presented transfer"})
         return {"excluded_transfer_ids": new_excluded, "selected_transfer_id": None}
 
     # out_of_scope
+    writer({"type": "node_output", "node": "handle_confirmation", "content": "User request is out of scope"})
     return {"error_message": _ROUTE_TO_MAIN}
 
 
@@ -379,6 +396,7 @@ async def handle_confirmation(state: RemittanceState) -> dict:
 
 async def create_ticket(state: RemittanceState) -> dict:
     """Create a support case for this interaction."""
+    writer = get_stream_writer()
     user_id = state.get("metadata", {}).get("user_id", "")
     intent = state["intent"]
     transfer_id = state["selected_transfer_id"]
@@ -393,8 +411,10 @@ async def create_ticket(state: RemittanceState) -> dict:
                 "description": f"User request: {intent} for transfer {transfer_id}",
             },
         )
+        writer({"type": "node_output", "node": "create_ticket", "content": f"Support ticket created: {result['ticket_id']}"})
         return {"ticket_id": result["ticket_id"]}
     except Exception:
+        writer({"type": "node_output", "node": "create_ticket", "content": "Failed to create support ticket"})
         return {
             "error_message": (
                 "We were unable to create a support ticket at this time. "
@@ -408,14 +428,17 @@ async def create_ticket(state: RemittanceState) -> dict:
 
 async def load_transfer_details(state: RemittanceState) -> dict:
     """Fetch full details for the selected transfer."""
+    writer = get_stream_writer()
     transfer_id = state["selected_transfer_id"]
     try:
         result = _invoke_with_retries(
             get_transfer_status,
             {"transfer_id": transfer_id},
         )
+        writer({"type": "node_output", "node": "load_transfer_details", "content": "Transfer details loaded"})
         return {"transfer_details": result}
     except Exception:
+        writer({"type": "node_output", "node": "load_transfer_details", "content": "Failed to load transfer details"})
         return {
             "error_message": (
                 "We were unable to load the transfer details at this time. "
@@ -429,16 +452,21 @@ async def load_transfer_details(state: RemittanceState) -> dict:
 
 async def execute_intent(state: RemittanceState) -> dict:
     """Dispatch to the intent-specific tool."""
+    writer = get_stream_writer()
     intent = state["intent"]
     tool_fn = INTENT_TOOL_MAP.get(intent)
     if tool_fn is None:
+        writer({"type": "node_output", "node": "execute_intent", "content": f"No operation available for intent: {intent}"})
         return {"error_message": f"No operation available for intent: {intent}"}
 
     transfer_id = state["selected_transfer_id"]
     try:
         result = _invoke_with_retries(tool_fn, {"transfer_id": transfer_id})
+        escalation = " — requires escalation" if result.get("requires_escalation") else ""
+        writer({"type": "node_output", "node": "execute_intent", "content": f"{intent} operation completed{escalation}"})
         return {"intent_result": result}
     except Exception:
+        writer({"type": "node_output", "node": "execute_intent", "content": f"Failed to execute {intent} operation"})
         return {
             "error_message": (
                 "We were unable to process your request at this time. "
@@ -464,6 +492,7 @@ async def escalate_node(state: RemittanceState) -> dict:
             "notes": f"Escalating to human agent. Instruction: {instruction}",
         }
     )
+    writer({"type": "node_output", "node": "escalate_node", "content": "Case escalated to human agent"})
     handoff_to_human.invoke(
         {
             "ticket_id": ticket_id,
@@ -586,6 +615,7 @@ async def close_ticket(state: RemittanceState) -> dict:
         }
     )
 
+    writer({"type": "node_output", "node": "close_ticket", "content": "Support ticket resolved and closed"})
     content = (
         "Thank you for contacting Botim support. "
         "Your case has been noted. Have a great day!"
