@@ -211,7 +211,7 @@ async def intent_classification(state: RemittanceState) -> dict:
         intent = "ambiguous"
 
     writer = get_stream_writer()
-    writer({"type": "node_output", "content": f"User intent identified as {intent}"})
+    writer({"type": "node_output", "node": "intent_classification", "content": f"User intent identified as {intent}"})
 
     return {
         "intent": intent,

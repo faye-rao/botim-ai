@@ -182,8 +182,7 @@ async def chat_stream_endpoint(request: InvokeRequest):
                         yield f"event: domain\ndata: {json.dumps({'domain': data['content']})}\n\n"
 
                     elif data.get("type") == "node_output":
-                        node_name = ns[-1].split(":")[0] if ns else "unknown"
-                        node_outputs[node_name] = data["content"]
+                        node_outputs[data["node"]] = data["content"]
 
                 elif chunk_type == "updates":
                     data = chunk["data"]
