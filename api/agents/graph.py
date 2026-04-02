@@ -23,8 +23,27 @@ def route_after_intent(state: AgentState) -> str:
         return "remittance_agent"
     return "other_agents"
 
-def generate_mermaid_from_graph(compiled_graph) -> str:
-    return compiled_graph.get_graph().draw_mermaid()
+def generate_mermaid_from_graph(executed_nodes: list) -> str:
+    if not executed_nodes:
+        return "graph TD\n  __start__:::first\n  __end__:::last\n  __start__ --> __end__\n  classDef first fill-opacity:0\n  classDef last fill:#bfb6fc"
+
+    lines = ["graph TD", "  __start__:::first"]
+    for node in executed_nodes:
+        lines.append(f"  {node}")
+    lines.append("  __end__:::last")
+
+    prev = "__start__"
+    for node in executed_nodes:
+        lines.append(f"  {prev} --> {node}")
+        prev = node
+
+    lines.append(f"  {prev} --> __end__")
+
+    lines.append("  classDef default fill:#f2f0ff,line-height:1.2")
+    lines.append("  classDef first fill-opacity:0")
+    lines.append("  classDef last fill:#bfb6fc")
+
+    return "\n".join(lines)
 
 def create_graph():
     workflow = StateGraph(AgentState)

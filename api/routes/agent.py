@@ -137,8 +137,6 @@ async def chat_stream_endpoint(request: InvokeRequest):
             checkpointer = get_checkpointer()
             workflow = create_graph()
             agent_graph = workflow.compile(checkpointer=checkpointer)
-            mermaid_str = generate_mermaid_from_graph(compiled_graph=agent_graph)
-            yield f"event: graph\ndata: {json.dumps({'mermaid': mermaid_str})}\n\n"
 
             # Check for pending interrupt — resume instead of starting fresh
             try:
@@ -152,6 +150,7 @@ async def chat_stream_endpoint(request: InvokeRequest):
 
             interrupted = False
             last_node_end = time.perf_counter()
+            executed_nodes = []
 
             async for chunk in agent_graph.astream(
                 payload,
@@ -190,6 +189,7 @@ async def chat_stream_endpoint(request: InvokeRequest):
                         duration_ms = round((now - last_node_end) * 1000)
                         last_node_end = now
                         for node_name in data:
+                            executed_nodes.append(node_name)
                             yield f"event: node_end\ndata: {json.dumps({'node': node_name, 'duration_ms': duration_ms})}\n\n"
 
             langfuse_handler._langfuse_client.flush()
@@ -200,6 +200,10 @@ async def chat_stream_endpoint(request: InvokeRequest):
                 messages = values.get("messages", [])
                 response_text = messages[-1].content if messages else "No response generated."
                 guardrail = values.get("guardrail_result") or {}
+                
+                mermaid_str = generate_mermaid_from_graph(executed_nodes)
+                yield f"event: graph\ndata: {json.dumps({'mermaid': mermaid_str})}\n\n"
+
                 done_data = {
                     "response": response_text,
                     "domain": values.get("current_domain", "general"),
