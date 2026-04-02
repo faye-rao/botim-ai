@@ -158,6 +158,7 @@ async def chat_stream_endpoint(request: InvokeRequest):
                 stream_mode=["updates", "messages", "custom", "tasks"],
                 subgraphs=True,
             ):
+                ns = ()
                 if isinstance(chunk, tuple) and len(chunk) == 3:
                     ns, chunk_type, data = chunk
                     chunk = {"type": chunk_type, "data": data}
@@ -195,12 +196,15 @@ async def chat_stream_endpoint(request: InvokeRequest):
                         duration_ms = round((now - last_node_end) * 1000)
                         last_node_end = now
                         for node_name in data:
-                            executed_nodes.append(node_name)
-                            node_end_data = {'node': node_name, 'duration_ms': duration_ms}
+                            executed_nodes.append({"ns": ns, "node": node_name})
+                            clean_ns = ns[0].split(":")[0] if ns else ""
+                            display_node = f"{clean_ns}:{node_name}" if clean_ns else node_name
+                            node_end_data = {'node': display_node, 'duration_ms': duration_ms}
                             output = node_outputs.pop(node_name, None)
                             if output is not None:
-                                node_end_data['output'] = output
+                                node_end_data['output'] = output  
                             yield f"event: node_end\ndata: {json.dumps(node_end_data)}\n\n"
+
 
             langfuse_handler._langfuse_client.flush()
 

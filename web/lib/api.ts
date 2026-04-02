@@ -57,9 +57,11 @@ export interface StreamCallbacks {
   onDone?: (payload: StreamDonePayload) => void;
   onError?: (error: string, details?: string) => void;
   onNodeStart?: (payload: { node: string, duration_ms: number }) => void;
-  onNodeEnd?: (node: { node: string, duration_ms: number }) => void;
+  onNodeEnd?: (node: { node: string, duration_ms: number, output?: string }) => void;
   onOpen?: () => void
+  onClose?: () => void
   onGraph?: (mermaid: string) => void;
+  onDomain?: (domain: string) => void;
 }
 
 /**
@@ -116,11 +118,18 @@ export function sendMessageStream(
       else if (event === 'error') {
         callbacks.onError?.(payload.error as string, payload.details as string);
       }
+      else if (event === 'domain') {
+        callbacks.onDomain?.(payload.domain as string);
+      }
+      else if (event === 'close') {
+        callbacks.onClose?.();
+      }
     } catch {
       // malformed JSON — skip frame
     }
   };
 
+  source.close = () => parseAndDispatch('close')
   source.addEventListener('open', () => parseAndDispatch('open'))
   source.addEventListener('graph', (e: SSEvent) => parseAndDispatch('graph', e.data))
   source.addEventListener('node_start', (e: SSEvent) => parseAndDispatch('node_start', e.data));
@@ -129,6 +138,7 @@ export function sendMessageStream(
   source.addEventListener('token', (e: SSEvent) => parseAndDispatch('token', e.data));
   source.addEventListener('done', (e: SSEvent) => parseAndDispatch('done', e.data));
   source.addEventListener('error', (e: SSEvent) => parseAndDispatch('error', e.data));
+  source.addEventListener('domain', (e: SSEvent) => parseAndDispatch('domain', e.data));
 
   source.stream();
 

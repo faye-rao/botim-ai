@@ -54,8 +54,11 @@ const DOT_COLOR_MAP: Record<string, string> = {
 };
 
 function resolveDotColor(twClass: string): string {
-  return DOT_COLOR_MAP[twClass] ?? '#9ca3af';
+  return DOT_COLOR_MAP[twClass] ?? twClass;
 }
+
+const randomColor = () =>
+  `#${Math.floor(Math.random() * 16777215).toString(16)}`;
 
 type Props = {
   events: TraceEvent[]
@@ -272,7 +275,7 @@ export default function TracePanel({ events, sessionId, connected, graph, handle
       error: { label: 'Error', dotColor: 'bg-rose-500' },
       voice_error: { label: 'Voice Error', dotColor: 'bg-rose-500' },
     };
-    return displays[event?.type!] || { label: event?.type?.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()), dotColor: 'bg-gray-400' };
+    return displays[event?.type!] || { label: event?.type?.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()), dotColor: randomColor() };
   };
 
   // Get ALL agent names from run events (for multi-agent requests)
@@ -573,10 +576,10 @@ export default function TracePanel({ events, sessionId, connected, graph, handle
                                         </Badge>
                                       )}
 
-                                      {/* Show intent classification result */}
-                                      {event.type === 'intent_classification_complete' && event.data.intent && (
+                                      {/* Show output classification result */}
+                                      {event.data.output && (
                                         <Badge size="xs" variant="light" color="yellow">
-                                          {event.data.intent}
+                                          {event.data.output}
                                         </Badge>
                                       )}
 
