@@ -191,7 +191,7 @@ async def chat_stream_endpoint(request: InvokeRequest):
                         last_node_end = now
                         for node_name in data:
                             executed_nodes.append({"ns": ns, "node": node_name})
-                            display_node = f"{ns[-1]}:{node_name}" if ns else node_name
+                            display_node = f"{ns[-1]}" if ns else node_name
                             yield f"event: node_end\ndata: {json.dumps({'node': display_node, 'duration_ms': duration_ms})}\n\n"
 
             langfuse_handler._langfuse_client.flush()
