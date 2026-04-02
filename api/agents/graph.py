@@ -46,7 +46,7 @@ def generate_mermaid_from_graph(executed_nodes: list) -> str:
         node_id = get_node_id(ns, node)
 
         if ns:
-            sg_name = ns[0]
+            sg_name = ns[0].split(":")[0]
             if sg_name not in subgraphs_map:
                 subgraphs_map[sg_name] = []
             subgraphs_map[sg_name].append((node_id, node))
