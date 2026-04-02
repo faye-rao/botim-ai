@@ -150,6 +150,7 @@ async def chat_stream_endpoint(request: InvokeRequest):
             interrupted = False
             last_node_end = time.perf_counter()
             executed_nodes = []
+            node_outputs = {}
 
             async for chunk in agent_graph.astream(
                 payload,
@@ -176,12 +177,13 @@ async def chat_stream_endpoint(request: InvokeRequest):
                     data = chunk["data"]
                     if data.get("type") == "template_message":
                         yield f"event: token\ndata: {json.dumps({'token': data['content']})}\n\n"
-                    
+
                     elif data.get("type") == "domain":
                         yield f"event: domain\ndata: {json.dumps({'domain': data['content']})}\n\n"
 
                     elif data.get("type") == "node_output":
-                        yield f"event: node_output\ndata: {json.dumps({'output': data['content']})}\n\n"
+                        node_name = ns[-1].split(":")[0] if ns else "unknown"
+                        node_outputs[node_name] = data["content"]
 
                 elif chunk_type == "updates":
                     data = chunk["data"]
@@ -195,7 +197,11 @@ async def chat_stream_endpoint(request: InvokeRequest):
                         last_node_end = now
                         for node_name in data:
                             executed_nodes.append(node_name)
-                            yield f"event: node_end\ndata: {json.dumps({'node': node_name, 'duration_ms': duration_ms})}\n\n"
+                            node_end_data = {'node': node_name, 'duration_ms': duration_ms}
+                            output = node_outputs.pop(node_name, None)
+                            if output is not None:
+                                node_end_data['output'] = output
+                            yield f"event: node_end\ndata: {json.dumps(node_end_data)}\n\n"
 
             langfuse_handler._langfuse_client.flush()
 
