@@ -75,7 +75,7 @@ async def run_until_pause(graph, payload, config):
     terminal_parts = []
     streaming_started = False
 
-    async for chunk in graph.astream(payload, config=config, stream_mode=["updates", "messages", "custom"], subgraphs=True, version="v2"):
+    async for chunk in graph.astream(payload, config=config, stream_mode=["updates", "messages", "custom", "tasks"], subgraphs=True, version="v2"):
         if chunk["type"] == "messages":
             msg, metadata = chunk["data"]
             if isinstance(msg, AIMessageChunk) and msg.content and "chat" in metadata.get("tags", []):
@@ -90,6 +90,9 @@ async def run_until_pause(graph, payload, config):
         elif chunk["type"] == "custom" and chunk["data"].get("type", "")=="template_message":
             print("\nAgent: ", end="", flush=True)
             print(chunk["data"]["content"])
+        elif chunk["type"] == "tasks":
+            print("TASK DATA:")
+            print(chunk["data"])
 
 
     if streaming_started:
