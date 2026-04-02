@@ -1,7 +1,7 @@
 import logging
 import json
 import time
-from typing import AsyncGenerator
+from typing import AsyncGenerator, Optional
 from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, HTTPException, FastAPI
@@ -34,6 +34,7 @@ class InvokeRequest(BaseModel):
     user_input: str
     user_id: str
     ticket_id: str
+    session_id: Optional[str] = None
     is_admin: bool = False
 
 
