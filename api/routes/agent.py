@@ -177,8 +177,11 @@ async def chat_stream_endpoint(request: InvokeRequest):
                     if data.get("type") == "template_message":
                         yield f"event: token\ndata: {json.dumps({'token': data['content']})}\n\n"
                     
-                    if data.get("type") == "domain":
+                    elif data.get("type") == "domain":
                         yield f"event: domain\ndata: {json.dumps({'domain': data['content']})}\n\n"
+
+                    elif data.get("type") == "node_output":
+                        yield f"event: node_output\ndata: {json.dumps({'output': data['content']})}\n\n"
 
                 elif chunk_type == "updates":
                     data = chunk["data"]

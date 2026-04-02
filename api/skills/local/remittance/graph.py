@@ -210,6 +210,9 @@ async def intent_classification(state: RemittanceState) -> dict:
     if intent not in VALID_INTENTS:
         intent = "ambiguous"
 
+    writer = get_stream_writer()
+    writer({"type": "node_output", "content": f"User intent identified as {intent}"})
+
     return {
         "intent": intent,
         "intent_clarification_count": state.get("intent_clarification_count", 0) + 1,
