@@ -78,9 +78,10 @@ export interface StreamCallbacks {
 export function sendMessageStream(
   message: string,
   sessionId: string | undefined,
+  user_id: string,
   callbacks: StreamCallbacks,
 ): () => void {
-  const request: ChatStreamRequest = { user_input: message, user_id: "u1", ticket_id: "t1", is_admin: true };
+  const request: ChatStreamRequest = { user_input: message, user_id, ticket_id: "t1", is_admin: true };
   if (sessionId) request.session_id = sessionId;
 
   const source = new SSE(`${API_BASE_URL}/agent/chat/stream`, {

@@ -21,9 +21,9 @@ import { TraceEvent } from './TracePanel';
 import { Graph } from '@/app/page';
 
 const QUICK_ACTIONS = [
-  { label: 'Scenario 1', message: 'What is the current exchange rate for sending money to India?' },
-  { label: 'Scenario 2', message: "I transferred some money a few days ago, but the receiver hasn't got it. What's going on?" },
-  { label: 'Scenario 3', message: 'I wrote the wrong name for my transfer to India yeterday. Can I change it?' },
+  { label: 'Scenario 1', message: 'What is the current exchange rate for sending money to India?', user_id: 'u1' },
+  { label: 'Scenario 2', message: "I transferred some money a few days ago, but the receiver hasn't got it. What's going on?", user_id: 'u2' },
+  { label: 'Scenario 3', message: 'I wrote the wrong name for my transfer to India yeterday. Can I change it?', user_id: 'u3' },
 ];
 
 interface ChatProps {
@@ -52,6 +52,7 @@ export default function Chat({ onVoiceClick, sessionId, onSessionIdChange, setEv
   const [isRecording, setIsRecording] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
   const [audioLevel, setAudioLevel] = useState(0);
+  const [userId, setuserId] = useState("su")
   const scrollRef = useRef<HTMLDivElement>(null);
   const streamCancelRef = useRef<(() => void) | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -122,8 +123,9 @@ export default function Chat({ onVoiceClick, sessionId, onSessionIdChange, setEv
     }
   };
 
-  const handleSendMessageStream = (messageText?: string) => {
+  const handleSendMessageStream = (messageText?: string, user_id?: string) => {
     const text = messageText || input.trim();
+    setuserId(user_id!)
     if (!text || isLoading) return;
 
     // Cancel any in-flight stream
@@ -145,7 +147,7 @@ export default function Chat({ onVoiceClick, sessionId, onSessionIdChange, setEv
     let agentMessageAdded = false;
 
     if (!sessionId) onSessionIdChange(agentMsgId);
-    const cancel = sendMessageStream(text, sessionId || agentMsgId, {
+    const cancel = sendMessageStream(text, sessionId || agentMsgId, user_id!, {
       onOpen: () => {
         setEvents(p => [...p, { type: `LangGraph_started`, data: { message: text } }])
         setConnected(true)
@@ -198,7 +200,7 @@ export default function Chat({ onVoiceClick, sessionId, onSessionIdChange, setEv
             },
           ]);
         }
-        setEvents(p => [...p.slice(0, -1), { ...p.at(-1), data: { message: payload.response }, }])
+        setEvents(p => [...p.slice(0, -1), { ...p.at(-1), data: { message: payload.response, domain: payload.domain }, }])
         streamCancelRef.current = null;
         setConnected(false)
       },
@@ -227,7 +229,7 @@ export default function Chat({ onVoiceClick, sessionId, onSessionIdChange, setEv
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      handleSendMessageStream();
+      handleSendMessageStream(undefined, userId);
     }
   };
 
@@ -671,7 +673,7 @@ export default function Chat({ onVoiceClick, sessionId, onSessionIdChange, setEv
             {QUICK_ACTIONS.map((action) => (
               <UnstyledButton
                 key={action.label}
-                onClick={() => handleSendMessageStream(action.message)}
+                onClick={() => handleSendMessageStream(action.message, action.user_id)}
                 disabled={isLoading}
                 style={{ fontSize: 10, background: 'white', color: '#4b5563', padding: '4px 8px', borderRadius: 999, border: '1px solid #e5e7eb', opacity: isLoading ? 0.5 : 1 }}
               >
@@ -724,7 +726,7 @@ export default function Chat({ onVoiceClick, sessionId, onSessionIdChange, setEv
             color="violet"
             variant="filled"
             disabled={!input.trim() || isLoading}
-            onClick={() => handleSendMessageStream()}
+            onClick={() => handleSendMessageStream(undefined, userId)}
           >
             <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
