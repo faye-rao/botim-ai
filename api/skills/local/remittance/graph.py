@@ -235,22 +235,23 @@ async def intent_classification(state: RemittanceState) -> dict:
     """Classify the user's intent from the conversation history."""
     conversation = _format_conversation(state["messages"])
 
+    system = (
+        "You are an expert intent classifier for a remittance support system.\n\n"
+        f"Here is the conversation so far:\n<conversation>\n{conversation}\n</conversation>\n\n"
+        "Based on the conversation above, classify the user's intent into exactly one of:\n"
+        '- "status_tracking": user wants to check status of a previous transfer\n'
+        '- "change_name": user wants to change recipient name on a previous transfer\n'
+        '- "cancellation": user wants to cancel a previous transfer\n'
+        '- "failure_check": user wants to understand why a transfer failed or inquire about the refund of a failed transfer\n'
+        '- "unsupported": intent is clear but not one of the above\n'
+        '- "ambiguous": intent is unclear\n'
+    )
+
     llm = _get_llm()
     response = await llm.ainvoke(
         [
-            SystemMessage(content="You are an expert intent classifier for a remittance support system."),
-            HumanMessage(content=(
-                f"Here is the conversation so far:\n<conversation>\n{conversation}\n</conversation>\n\n"
-                f"{REMITTANCE_SCOPE}\n\n"
-                "Based on the conversation above, classify the user's intent into exactly one of:\n"
-                '- "status_tracking": user wants to check status of a previous transfer\n'
-                '- "change_name": user wants to change recipient name on a previous transfer\n'
-                '- "cancellation": user wants to cancel a previous transfer\n'
-                '- "failure_check": user wants to understand why a transfer failed or inquire about the refund of a failed transfer\n'
-                '- "unsupported": intent is clear but not one of the above\n'
-                '- "ambiguous": intent is unclear\n\n'
-                "Respond with ONLY the intent label, nothing else."
-            )),
+            SystemMessage(content=system),
+            HumanMessage(content="Classify the user's intent. Respond with ONLY the intent label, nothing else."),
         ],
         config={"tags": ["internal"]},
     )
@@ -406,19 +407,21 @@ async def handle_confirmation(state: RemittanceState) -> dict:
     """Classify the user's response as confirmed / rejected / out_of_scope."""
     conversation = _format_conversation(state["messages"], last_n=4)
 
+    system = (
+        "You are an expert classifier for a remittance support system.\n\n"
+        f"Here is the recent conversation:\n<conversation>\n{conversation}\n</conversation>\n\n"
+        "The assistant presented a transfer to the user and asked for confirmation. "
+        "Based on the user's latest message, classify their response into one of:\n"
+        '- "confirmed": the user agrees this is the correct transfer or chooses one of the listed transfers\n'
+        '- "rejected": the user says this is NOT the correct transfer or does not identify a transfer\n'
+        '- "out_of_scope": the user is asking about something unrelated to remittance\n'
+    )
+
     llm = _get_llm()
     response = await llm.ainvoke(
         [
-            SystemMessage(content="You are an expert classifier for a remittance support system."),
-            HumanMessage(content=(
-                f"Here is the recent conversation:\n<conversation>\n{conversation}\n</conversation>\n\n"
-                "The assistant presented a transfer to the user and asked for confirmation. "
-                "Based on the user's latest message, classify their response into one of:\n"
-                '- "confirmed": the user agrees this is the correct transfer or chooses one of the listed transfers\n'
-                '- "rejected": the user says this is NOT the correct transfer or does not identify a transfer\n'
-                '- "out_of_scope": the user is asking about something unrelated to remittance\n\n'
-                "Respond with ONLY the label, nothing else."
-            )),
+            SystemMessage(content=system),
+            HumanMessage(content="Classify the user's response. Respond with ONLY the label, nothing else."),
         ],
         config={"tags": ["internal"]},
     )
@@ -623,19 +626,21 @@ async def handle_followup(state: RemittanceState) -> dict:
     """Classify the user's follow-up as a question, sign-off, or out-of-scope."""
     conversation = _format_conversation(state["messages"], last_n=4)
 
+    system = (
+        "You are an expert classifier for a remittance support system.\n\n"
+        f"Here is the recent conversation:\n<conversation>\n{conversation}\n</conversation>\n\n"
+        "The user is in an ongoing remittance support conversation. "
+        "Based on the user's latest message, classify it as exactly one of:\n"
+        '- "follow_up": user has a clarification question about the transfer/operation\n'
+        '- "sign_off": user is done (e.g., "thank you", "bye", "that\'s all")\n'
+        '- "out_of_scope": user is asking about something unrelated or a different operation\n'
+    )
+
     llm = _get_llm()
     response = await llm.ainvoke(
         [
-            SystemMessage(content="You are an expert classifier for a remittance support system."),
-            HumanMessage(content=(
-                f"Here is the recent conversation:\n<conversation>\n{conversation}\n</conversation>\n\n"
-                "The user is in an ongoing remittance support conversation. "
-                "Based on the user's latest message, classify it as exactly one of:\n"
-                '- "follow_up": user has a clarification question about the transfer/operation\n'
-                '- "sign_off": user is done (e.g., "thank you", "bye", "that\'s all")\n'
-                '- "out_of_scope": user is asking about something unrelated or a different operation\n\n'
-                "Respond with ONLY the label, nothing else."
-            )),
+            SystemMessage(content=system),
+            HumanMessage(content="Classify the user's latest message. Respond with ONLY the label, nothing else."),
         ],
         config={"tags": ["internal"]},
     )
