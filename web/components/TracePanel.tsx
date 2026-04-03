@@ -60,6 +60,32 @@ function resolveDotColor(twClass: string): string {
 const randomColor = () =>
   `#${Math.floor(Math.random() * 16777215).toString(16)}`;
 
+interface EventGroup {
+  key: string;
+  isGroup: boolean;
+  events: TraceEvent[];
+}
+
+function groupConsecutiveEvents(events: TraceEvent[]): EventGroup[] {
+  const result: EventGroup[] = [];
+  for (const event of events) {
+    const type = event.type || '';
+    const colonIdx = type.indexOf(':');
+    if (colonIdx !== -1) {
+      const groupKey = type.substring(0, colonIdx);
+      const last = result[result.length - 1];
+      if (last && last.isGroup && last.key === groupKey) {
+        last.events.push(event);
+        continue;
+      }
+      result.push({ key: groupKey, isGroup: true, events: [event] });
+    } else {
+      result.push({ key: type, isGroup: false, events: [event] });
+    }
+  }
+  return result.map(g => ({ ...g, isGroup: g.isGroup && g.events.length > 1 }));
+}
+
 type Props = {
   events: TraceEvent[]
   sessionId: string | null
@@ -456,15 +482,121 @@ export default function TracePanel({ events, sessionId, connected, graph, handle
                       <Box style={{ borderTop: '1px solid #f3f4f6' }}>
                         {/* Events */}
                         <Box style={{ paddingTop: 2, paddingBottom: 2 }}>
-                          {run.events.map((event, idx) => {
-                            const display = getEventDisplay(event);
-                            const dotHex = resolveDotColor(display.dotColor);
-                            const content = event.data.response || event.data.message || '';
+                          {groupConsecutiveEvents(run.events).map((group, gIdx, allGroups) => {
+                            const isLast = gIdx === allGroups.length - 1;
+
+                            if (!group.isGroup) {
+                              const event = group.events[0];
+                              const display = getEventDisplay(event);
+                              const dotHex = resolveDotColor(display.dotColor);
+                              const content = event.data.response || event.data.message || '';
+
+                              return (
+                                <Box key={gIdx} style={{ position: 'relative' }}>
+                                  {!isLast && (
+                                    <Box
+                                      style={{
+                                        position: 'absolute',
+                                        left: 18,
+                                        top: 16,
+                                        bottom: 0,
+                                        width: 1,
+                                        background: '#e5e7eb',
+                                      }}
+                                    />
+                                  )}
+                                  <Box
+                                    style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '4px 10px' }}
+                                    onMouseEnter={(e) => (e.currentTarget.style.background = '#f9fafb')}
+                                    onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                                  >
+                                    <Box
+                                      style={{
+                                        width: 8,
+                                        height: 8,
+                                        borderRadius: '50%',
+                                        background: dotHex,
+                                        outline: '2px solid white',
+                                        flexShrink: 0,
+                                        marginTop: 2,
+                                      }}
+                                    />
+                                    <Box style={{ flex: 1, minWidth: 0 }}>
+                                      <Group gap={6} style={{ flexWrap: 'wrap' }}>
+                                        <Text size="xs" fw={500} c="dark.3" style={{ fontSize: 11 }}>
+                                          {display.label}
+                                        </Text>
+                                        {event.type === 'routing_decision_complete' && event.data.first_tool && (
+                                          <Badge size="xs" variant="light" color="yellow">→ {event.data.first_tool}</Badge>
+                                        )}
+                                        {event.type === 'orchestrator_routing_complete' && event.data.agent_tool && (
+                                          <Badge size="xs" variant="light" color="yellow">→ {event.data.agent_tool}</Badge>
+                                        )}
+                                        {(event.type === 'agent_execution_started' || event.type === 'agent_execution_complete') && event.data.agent && (
+                                          <Badge size="xs" variant="light" color="indigo">{event.data.agent}</Badge>
+                                        )}
+                                        {(event.type === 'agent_tool_started' || event.type === 'agent_tool_complete') && event.data.agent && (
+                                          <Badge size="xs" variant="light" color={event.data.agent.includes('FAQ') || event.data.agent.includes('Remittance') ? 'cyan' : 'indigo'}>
+                                            {event.data.agent}
+                                          </Badge>
+                                        )}
+                                        {(event.type === 'mcp_tool_started' || event.type === 'mcp_tool_complete' || event.type === 'mcp_tool_error') && event.data.tool && (
+                                          <Badge size="xs" variant="light" color="cyan">{event.data.tool}</Badge>
+                                        )}
+                                        {event.type === 'azure_search_started' && event.data.query && (
+                                          <Badge size="xs" variant="light" color="blue" style={{ maxWidth: 150, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                            "{event.data.query.substring(0, 30)}{event.data.query.length > 30 ? '...' : ''}"
+                                          </Badge>
+                                        )}
+                                        {event.type === 'azure_search_complete' && event.data.results_count !== undefined && (
+                                          <Badge size="xs" variant="light" color="blue">{event.data.results_count} results</Badge>
+                                        )}
+                                        {event.type === 'domain_routing' && (event.data.routed_agent || event.data.domain) && (
+                                          <Badge size="xs" variant="light" color="orange">→ {event.data.routed_agent || `${event.data.domain} Agent`}</Badge>
+                                        )}
+                                        {event.data.output && (
+                                          <Badge size="xs" variant="light" color="yellow">{event.data.output}</Badge>
+                                        )}
+                                        {event.type === 'guardrails_complete' && event.data.result && (
+                                          <Badge size="xs" variant="light" color={event.data.result === 'allowed' ? 'green' : 'red'}>{event.data.result}</Badge>
+                                        )}
+                                        {event.type === 'orchestrator_complete' && event.data.domain && (
+                                          <Badge size="xs" variant="light" color="green">{event.data.domain}</Badge>
+                                        )}
+                                      </Group>
+                                      {content && typeof content === 'string' && content.length > 0 && (
+                                        <Text style={{ fontSize: 10, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical' } as any} c="dimmed" mt={2}>
+                                          {content.substring(0, 80)}{content.length > 80 ? '...' : ''}
+                                        </Text>
+                                      )}
+                                      {event.type === 'mcp_tool_complete' && event.data.timing_breakdown && (
+                                        <Group gap={8} mt={2}>
+                                          <Text style={{ fontSize: 8 }} c="dimmed">connect: {event.data.timing_breakdown.connect_ms}ms</Text>
+                                          <Text style={{ fontSize: 8 }} c="dimmed">init: {event.data.timing_breakdown.init_ms}ms</Text>
+                                          <Text style={{ fontSize: 8 }} c="dimmed">call: {event.data.timing_breakdown.call_ms}ms</Text>
+                                        </Group>
+                                      )}
+                                      {(event.type === 'mcp_tool_error' || event.type === 'azure_search_error') && event.data.error && (
+                                        <Text style={{ fontSize: 10 }} c="red" mt={2}>{event.data.error}</Text>
+                                      )}
+                                    </Box>
+                                    {(event.data.latency_ms || event.data.time_ms) && (
+                                      <Badge size="xs" variant="light" color="grape" style={{ flexShrink: 0, fontFamily: 'monospace' }}>
+                                        ⏱ {formatDuration(event.data.latency_ms || event.data.time_ms)}
+                                      </Badge>
+                                    )}
+                                  </Box>
+                                </Box>
+                              );
+                            }
+
+                            // Grouped events (type contains ':')
+                            const groupLabel = group.key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+                            const groupDotHex = resolveDotColor(getEventDisplay(group.events[0]).dotColor);
 
                             return (
-                              <Box key={idx} style={{ position: 'relative' }}>
-                                {/* Vertical connector */}
-                                {idx < run.events.length - 1 && (
+                              <Box key={gIdx} style={{ position: 'relative' }}>
+                                {!isLast && (
                                   <Box
                                     style={{
                                       position: 'absolute',
@@ -476,177 +608,80 @@ export default function TracePanel({ events, sessionId, connected, graph, handle
                                     }}
                                   />
                                 )}
-
                                 <Box
-                                  style={{
-                                    display: 'flex',
-                                    alignItems: 'flex-start',
-                                    gap: 8,
-                                    padding: '4px 10px',
-                                  }}
+                                  style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '4px 10px' }}
                                   onMouseEnter={(e) => (e.currentTarget.style.background = '#f9fafb')}
                                   onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                                 >
-                                  {/* Dot */}
                                   <Box
                                     style={{
                                       width: 8,
                                       height: 8,
                                       borderRadius: '50%',
-                                      background: dotHex,
+                                      background: groupDotHex,
                                       outline: '2px solid white',
                                       flexShrink: 0,
-                                      marginTop: 2,
+                                      marginTop: 6,
                                     }}
                                   />
-
-                                  {/* Content */}
                                   <Box style={{ flex: 1, minWidth: 0 }}>
-                                    <Group gap={6} style={{ flexWrap: 'wrap' }}>
-                                      <Text size="xs" fw={500} c="dark.3" style={{ fontSize: 11 }}>
-                                        {display.label}
-                                      </Text>
-
-                                      {/* Show routing decision timing with first tool */}
-                                      {event.type === 'routing_decision_complete' && event.data.first_tool && (
-                                        <Badge size="xs" variant="light" color="yellow">
-                                          → {event.data.first_tool}
-                                        </Badge>
-                                      )}
-
-                                      {/* Show agent-tool for orchestrator routing */}
-                                      {event.type === 'orchestrator_routing_complete' && event.data.agent_tool && (
-                                        <Badge size="xs" variant="light" color="yellow">
-                                          → {event.data.agent_tool}
-                                        </Badge>
-                                      )}
-
-                                      {/* Show agent name for agent execution */}
-                                      {(event.type === 'agent_execution_started' || event.type === 'agent_execution_complete') && event.data.agent && (
-                                        <Badge size="xs" variant="light" color="indigo">
-                                          {event.data.agent}
-                                        </Badge>
-                                      )}
-
-                                      {/* Show agent name for agent tool events (new) */}
-                                      {(event.type === 'agent_tool_started' || event.type === 'agent_tool_complete') && event.data.agent && (
-                                        <Badge
-                                          size="xs"
-                                          variant="light"
-                                          color={
-                                            event.data.agent.includes('FAQ') ? 'cyan' :
-                                              event.data.agent.includes('Remittance') ? 'cyan' :
-                                                'indigo'
-                                          }
-                                        >
-                                          {event.data.agent}
-                                        </Badge>
-                                      )}
-
-                                      {/* Show MCP tool name */}
-                                      {(event.type === 'mcp_tool_started' || event.type === 'mcp_tool_complete' || event.type === 'mcp_tool_error') && event.data.tool && (
-                                        <Badge size="xs" variant="light" color="cyan">
-                                          {event.data.tool}
-                                        </Badge>
-                                      )}
-
-                                      {/* Show Azure Search query */}
-                                      {event.type === 'azure_search_started' && event.data.query && (
-                                        <Badge
-                                          size="xs"
-                                          variant="light"
-                                          color="blue"
-                                          style={{ maxWidth: 150, overflow: 'hidden', textOverflow: 'ellipsis' }}
-                                        >
-                                          "{event.data.query.substring(0, 30)}{event.data.query.length > 30 ? '...' : ''}"
-                                        </Badge>
-                                      )}
-
-                                      {/* Show Azure Search results count */}
-                                      {event.type === 'azure_search_complete' && event.data.results_count !== undefined && (
-                                        <Badge size="xs" variant="light" color="blue">
-                                          {event.data.results_count} results
-                                        </Badge>
-                                      )}
-
-                                      {/* Show routed agent for domain routing */}
-                                      {event.type === 'domain_routing' && (event.data.routed_agent || event.data.domain) && (
-                                        <Badge size="xs" variant="light" color="orange">
-                                          → {event.data.routed_agent || `${event.data.domain} Agent`}
-                                        </Badge>
-                                      )}
-
-                                      {/* Show output classification result */}
-                                      {event.data.output && (
-                                        <Badge size="xs" variant="light" color="yellow">
-                                          {event.data.output}
-                                        </Badge>
-                                      )}
-
-                                      {/* Show guardrails result */}
-                                      {event.type === 'guardrails_complete' && event.data.result && (
-                                        <Badge
-                                          size="xs"
-                                          variant="light"
-                                          color={event.data.result === 'allowed' ? 'green' : 'red'}
-                                        >
-                                          {event.data.result}
-                                        </Badge>
-                                      )}
-
-                                      {/* Show domain for orchestrator complete */}
-                                      {event.type === 'orchestrator_complete' && event.data.domain && (
-                                        <Badge size="xs" variant="light" color="green">
-                                          {event.data.domain}
-                                        </Badge>
-                                      )}
-                                    </Group>
-
-                                    {/* Content preview */}
-                                    {content && typeof content === 'string' && content.length > 0 && (
-                                      <Text
-                                        style={{ fontSize: 10, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical' } as any}
-                                        c="dimmed"
-                                        mt={2}
-                                      >
-                                        {content.substring(0, 80)}{content.length > 80 ? '...' : ''}
-                                      </Text>
-                                    )}
-
-                                    {/* MCP Tool Timing Breakdown */}
-                                    {event.type === 'mcp_tool_complete' && event.data.timing_breakdown && (
-                                      <Group gap={8} mt={2}>
-                                        <Text style={{ fontSize: 8 }} c="dimmed">
-                                          connect: {event.data.timing_breakdown.connect_ms}ms
-                                        </Text>
-                                        <Text style={{ fontSize: 8 }} c="dimmed">
-                                          init: {event.data.timing_breakdown.init_ms}ms
-                                        </Text>
-                                        <Text style={{ fontSize: 8 }} c="dimmed">
-                                          call: {event.data.timing_breakdown.call_ms}ms
-                                        </Text>
-                                      </Group>
-                                    )}
-
-                                    {/* Error message */}
-                                    {(event.type === 'mcp_tool_error' || event.type === 'azure_search_error') && event.data.error && (
-                                      <Text style={{ fontSize: 10 }} c="red" mt={2}>
-                                        {event.data.error}
-                                      </Text>
-                                    )}
+                                    <Text size="xs" fw={600} c="dark.4" style={{ fontSize: 11 }}>
+                                      {groupLabel}
+                                    </Text>
+                                    {group.events.map((event, eIdx) => {
+                                      const suffix = (event.type || '').substring((event.type || '').indexOf(':') + 1)?.replace(/_/g, ' ')?.replace(/\b\w/g, c => c.toUpperCase());
+                                      const dotHex = resolveDotColor(getEventDisplay(event).dotColor);
+                                      const content = event.data.response || event.data.message || '';
+                                      return (
+                                        <Box key={eIdx} style={{ display: 'flex', alignItems: 'flex-start', gap: 5, paddingLeft: 4, marginTop: 3 }}>
+                                          <Box style={{ width: 6, height: 6, borderRadius: '50%', background: dotHex, flexShrink: 0, marginTop: 3 }} />
+                                          <Box style={{ flex: 1, minWidth: 0 }}>
+                                            <Group gap={5} style={{ flexWrap: 'wrap' }}>
+                                              <Text size="xs" c="dark.3" style={{ fontSize: 10 }}>
+                                                {suffix}
+                                              </Text>
+                                              {event.data.tool && <Badge size="xs" variant="light" color="cyan">{event.data.tool}</Badge>}
+                                              {event.data.agent && (
+                                                <Badge size="xs" variant="light" color={event.data.agent.includes('FAQ') || event.data.agent.includes('Remittance') ? 'cyan' : 'indigo'}>
+                                                  {event.data.agent}
+                                                </Badge>
+                                              )}
+                                              {event.data.query && (
+                                                <Badge size="xs" variant="light" color="blue" style={{ maxWidth: 150, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                                  "{event.data.query.substring(0, 30)}{event.data.query.length > 30 ? '...' : ''}"
+                                                </Badge>
+                                              )}
+                                              {event.data.results_count !== undefined && (
+                                                <Badge size="xs" variant="light" color="blue">{event.data.results_count} results</Badge>
+                                              )}
+                                              {event.data.result && (
+                                                <Badge size="xs" variant="light" color={event.data.result === 'allowed' ? 'green' : 'red'}>{event.data.result}</Badge>
+                                              )}
+                                              {event.data.output && <Badge size="xs" variant="light" color="yellow">{event.data.output}</Badge>}
+                                            </Group>
+                                            {event.data.timing_breakdown && (
+                                              <Group gap={8} mt={1}>
+                                                <Text style={{ fontSize: 8 }} c="dimmed">connect: {event.data.timing_breakdown.connect_ms}ms</Text>
+                                                <Text style={{ fontSize: 8 }} c="dimmed">init: {event.data.timing_breakdown.init_ms}ms</Text>
+                                                <Text style={{ fontSize: 8 }} c="dimmed">call: {event.data.timing_breakdown.call_ms}ms</Text>
+                                              </Group>
+                                            )}
+                                            {event.data.error && <Text style={{ fontSize: 10 }} c="red" mt={1}>{event.data.error}</Text>}
+                                            {content && typeof content === 'string' && content.length > 0 && (
+                                              <Text style={{ fontSize: 10, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical' } as any} c="dimmed">
+                                                {content.substring(0, 80)}{content.length > 80 ? '...' : ''}
+                                              </Text>
+                                            )}
+                                          </Box>
+                                          {(event.data.latency_ms || event.data.time_ms) && (
+                                            <Badge size="xs" variant="light" color="grape" style={{ flexShrink: 0, fontFamily: 'monospace' }}>
+                                              ⏱ {formatDuration(event.data.latency_ms || event.data.time_ms)}
+                                            </Badge>
+                                          )}
+                                        </Box>
+                                      );
+                                    })}
                                   </Box>
-
-                                  {/* Timing - support both latency_ms and time_ms */}
-                                  {(event.data.latency_ms || event.data.time_ms) && (
-                                    <Badge
-                                      size="xs"
-                                      variant="light"
-                                      color="grape"
-                                      style={{ flexShrink: 0, fontFamily: 'monospace' }}
-                                    >
-                                      ⏱ {formatDuration(event.data.latency_ms || event.data.time_ms)}
-                                    </Badge>
-                                  )}
                                 </Box>
                               </Box>
                             );
