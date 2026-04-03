@@ -56,25 +56,16 @@ async def skill_executor(state: dict) -> dict:
     LLM tool calling executor.
     LLM decides which tools to call and with what arguments.
     Supports multi-step tool use (tool call → result → final response).
-    """
-    state = state.copy()
-    """
-    LLM tool calling executor.
-    LLM decides which tools to call and with what arguments.
-    Supports multi-step tool use (tool call → result → final response).
+    All intermediate AIMessages and ToolMessages are persisted to state.
     """
     state = state.copy()
     active_skill = state.get("active_skill")
     messages = state.get("messages", [])
 
-
     if not active_skill:
-        return state
         return state
 
     allowed_tools = active_skill.get("allowed_tools", [])
-    lc_tools = [t for t in (wrap_as_lc_tool(name) for name in allowed_tools) if t]
-
     lc_tools = [t for t in (wrap_as_lc_tool(name) for name in allowed_tools) if t]
 
     llm = ChatOpenAI(
@@ -83,50 +74,42 @@ async def skill_executor(state: dict) -> dict:
         api_key=os.getenv("CORE42_API_KEY"),
         temperature=0,
     )
-
     llm_with_tools = llm.bind_tools(lc_tools) if lc_tools else llm
 
-    skill_body = active_skill["body"]
-    sys_msg = SystemMessage(content=skill_body)
-
-    # sadece son human mesajı
-    #last_human_msg = next((m for m in reversed(messages) if isinstance(m, HumanMessage)), None)
-    #current_messages = [sys_msg] + ([last_human_msg] if last_human_msg else [])
+    sys_msg = SystemMessage(content=active_skill["body"])
     current_messages = [sys_msg] + messages
-
     tools_used = []
 
     while True:
         response = await llm_with_tools.ainvoke(current_messages)
+        current_messages.append(response)
 
         if not response.tool_calls:
             break
 
-        tool_results = []
         for tc in response.tool_calls:
-            tool_name = tc["name"]
-            tool_args = tc["args"]
-            tool_id = tc["id"]
-
-            fn = resolve_tool(tool_name)
+            fn = resolve_tool(tc["name"])
             if fn:
-                if inspect.iscoroutinefunction(fn):
-                    result = await fn(**tool_args)
-                else:
-                    result = fn(**tool_args)
-                tools_used.append(tool_name)
+                result = (
+                    await fn(**tc["args"])
+                    if inspect.iscoroutinefunction(fn)
+                    else fn(**tc["args"])
+                )
+                tools_used.append(tc["name"])
             else:
-                result = {"error": f"Tool '{tool_name}' not found."}
+                result = {"error": f"Tool '{tc['name']}' not found."}
 
-            tool_results.append(
+            current_messages.append(
                 ToolMessage(
                     content=str(result),
-                    tool_call_id=tool_id,
+                    tool_call_id=tc["id"],
                 )
             )
 
-        current_messages = current_messages + [response] + tool_results
-
-    state["messages"] = messages + [response]
+    # Persist all new messages (AIMessage + ToolMessages + final response)
+    # Slice off sys_msg and original messages, keep only what was added
+    new_messages = current_messages[1 + len(messages):]
+    state["messages"] = messages + new_messages
     state["tools_used"] = tools_used
+
     return state
