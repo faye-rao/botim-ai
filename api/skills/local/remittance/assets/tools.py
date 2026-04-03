@@ -11,35 +11,132 @@ from langchain_core.tools import tool
 # Step 3.1 — Retrieve Transfer History
 # ---------------------------------------------------------------------------
 
+# All transfers keyed by unique transfer_id.
+TRANSFER_DATA: dict = {
+    "TRF-1001": {
+        "transfer_id": "TRF-1001",
+        "amount": 200.00,
+        "currency": "USD",
+        "sender_name": "John Doe",
+        "recipient_name": "Mete Deniz",
+        "destination_country": "IN",
+        "status": "Within SLA",
+        "created_at": "2026-04-02T08:00:00Z",
+        "estimated_delivery": "2026-04-04T14:00:00Z",
+        "aml_channel": "WU",
+    },
+    "TRF-1002": {
+        "transfer_id": "TRF-1002",
+        "amount": 500.00,
+        "currency": "USD",
+        "sender_name": "John Doe",
+        "recipient_name": "Bob Lee",
+        "destination_country": "PH",
+        "status": "AML Hold",
+        "created_at": "2026-03-20T11:00:00Z",
+        "estimated_delivery": "2026-03-23T15:00:00Z",
+        "aml_channel": "MG",
+    },
+    "TRF-1003": {
+        "transfer_id": "TRF-1003",
+        "amount": 1500.00,
+        "currency": "USD",
+        "sender_name": "John Doe",
+        "recipient_name": "Clark Kong",
+        "destination_country": "IN",
+        "status": "SLA Breach",
+        "created_at": "2026-03-25T17:00:00Z",
+        "estimated_delivery": "2026-03-28T18:00:00Z",
+        "aml_channel": "WU",
+    },
+    "TRF-2001": {
+        "transfer_id": "TRF-2001",
+        "amount": 500.00,
+        "currency": "USD",
+        "sender_name": "Salah Imad",
+        "recipient_name": "Osman Atiya",
+        "destination_country": "EG",
+        "status": "System Issue",
+        "created_at": "2026-03-31T08:00:00Z",
+        "estimated_delivery": "2026-04-02T14:00:00Z",
+        "aml_channel": "MG",
+    },
+    "TRF-2002": {
+        "transfer_id": "TRF-2002",
+        "amount": 100.00,
+        "currency": "USD",
+        "sender_name": "Salah Imad",
+        "recipient_name": "Hamed Obed",
+        "destination_country": "PH",
+        "status": "AML Hold",
+        "created_at": "2026-03-20T11:00:00Z",
+        "estimated_delivery": "2026-03-23T15:00:00Z",
+        "aml_channel": "WU",
+    },
+    "TRF-2003": {
+        "transfer_id": "TRF-2003",
+        "amount": 1500.00,
+        "currency": "USD",
+        "sender_name": "Salah Imad",
+        "recipient_name": "Ali Amer",
+        "destination_country": "EG",
+        "status": "Delivered",
+        "created_at": "2026-03-12T17:00:00Z",
+        "estimated_delivery": "2026-03-15T18:00:00Z",
+        "aml_channel": "MG",
+    },
+    "TRF-3001": {
+        "transfer_id": "TRF-3001",
+        "amount": 200.00,
+        "currency": "USD",
+        "sender_name": "Ana Ruiz",
+        "recipient_name": "Mete Deniz",
+        "destination_country": "IN",
+        "status": "Within SLA",
+        "created_at": "2026-04-02T08:00:00Z",
+        "estimated_delivery": "2026-04-04T14:00:00Z",
+        "aml_channel": "WU",
+    },
+    "TRF-3002": {
+        "transfer_id": "TRF-3002",
+        "amount": 500.00,
+        "currency": "USD",
+        "sender_name": "Ana Ruiz",
+        "recipient_name": "Bob Lee",
+        "destination_country": "PH",
+        "status": "AML Hold",
+        "created_at": "2026-03-20T11:00:00Z",
+        "estimated_delivery": "2026-03-23T15:00:00Z",
+        "aml_channel": "MG",
+    },
+    "TRF-3003": {
+        "transfer_id": "TRF-3003",
+        "amount": 1500.00,
+        "currency": "USD",
+        "sender_name": "Ana Ruiz",
+        "recipient_name": "Clark Kong",
+        "destination_country": "IN",
+        "status": "Delivered",
+        "created_at": "2026-03-25T17:00:00Z",
+        "estimated_delivery": "2026-03-28T18:00:00Z",
+        "aml_channel": "WU",
+    },
+}
+
+# Maps each user to their transfer IDs.
+_USER_TRANSFER_IDS: dict = {
+    "u1": ["TRF-1001", "TRF-1002", "TRF-1003"],
+    "u2": ["TRF-2001", "TRF-2002", "TRF-2003"],
+    "u3": ["TRF-3001", "TRF-3002", "TRF-3003"],
+}
+
+
 @tool
 def get_recent_transactions(user_id: str, days_lookback: int) -> dict:
     """Fetches the list of remittance transfers associated with the current user."""
-    return {
-        "transfers": [
-            {
-                "transfer_id": "TRF-1001",
-                "amount": 500.00,
-                "currency": "USD",
-                "sender_name": "John Doe",
-                "recipient_name": "Jane Smith",
-                "destination_country": "PH",
-                "status": "Within SLA",
-                "created_at": "2026-03-27T08:00:00Z",
-                "estimated_delivery": "2026-03-30T08:00:00Z",
-            },
-            {
-                "transfer_id": "TRF-1002",
-                "amount": 200.00,
-                "currency": "USD",
-                "sender_name": "John Doe",
-                "recipient_name": "Bob Lee",
-                "destination_country": "IN",
-                "status": "AML Hold",
-                "created_at": "2026-03-20T14:00:00Z",
-                "estimated_delivery": "2026-03-23T14:00:00Z",
-            },
-        ]
-    }
+    transfer_ids = _USER_TRANSFER_IDS.get(user_id, _USER_TRANSFER_IDS["u1"])
+    transfers = [TRANSFER_DATA[tid] for tid in transfer_ids if tid in TRANSFER_DATA]
+    return {"transfers": transfers}
 
 
 # ---------------------------------------------------------------------------
@@ -55,8 +152,10 @@ def create_support_case(
     description: str,
 ) -> dict:
     """Creates a new support case on behalf of the user."""
+    from uuid import uuid4
+    ticket_id = str(uuid4())
     return {
-        "ticket_id": "TKT-099",
+        "ticket_id": f"TKT-{ticket_id}",
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -68,18 +167,7 @@ def create_support_case(
 @tool
 def get_transfer_status(transfer_id: str) -> dict:
     """Fetches full details for a specific remittance transfer."""
-    return {
-        "transfer_id": transfer_id,
-        "amount": 500.00,
-        "currency": "USD",
-        "sender_name": "John Doe",
-        "recipient_name": "Jane Smith",
-        "destination_country": "PH",
-        "status": "Within SLA",
-        "created_at": "2026-03-27T08:00:00Z",
-        "estimated_delivery": "2026-03-30T08:00:00Z",
-        "aml_channel": "MG",
-    }
+    return TRANSFER_DATA.get(transfer_id, {"transfer_id": transfer_id, "error": "Transfer not found"})
 
 
 # ---------------------------------------------------------------------------
@@ -89,33 +177,104 @@ def get_transfer_status(transfer_id: str) -> dict:
 @tool
 def status_tracking(transfer_id: str) -> dict:
     """Returns agent instructions for handling a status tracking request."""
-    return {
-        "transfer_id": transfer_id,
-        "requires_escalation": False,
-        "agent_instruction": (
-            "The transfer is currently within SLA and on track for delivery by the estimated date. "
-            "Inform the user that their transfer is processing normally within the estimated delivery date."
-        ),
+    transfer_details = TRANSFER_DATA.get(transfer_id, {"transfer_id": transfer_id, "error": "Transfer not found"})
+    if transfer_details.get("status", "") == "AML Hold":
+        return {
+            "transfer_id": transfer_id,
+            "requires_escalation": True,
+            "agent_instruction": (
+                "The transfer is currently on hold due to AML. "
+                "Inform the user that a diagnostic report will be prepared and his/her case will be redirected to the Operations Expert. "
+            ),
     }
+
+    elif transfer_details.get("status", "") == "SLA Breach":
+        return {
+            "transfer_id": transfer_id,
+            "requires_escalation": True,
+            "agent_instruction": (
+                "The transfer is currently outside SLA. "
+                "Inform the user that a diagnostic report will be prepared and his/her case will be redirected to the Operations Expert. "
+            ),
+        }
+
+    elif transfer_details.get("status", "") == "Within SLA":
+        return {
+            "transfer_id": transfer_id,
+            "requires_escalation": False,
+            "agent_instruction": (
+                "The transfer is currently within SLA and on track for delivery by the estimated date. "
+                "Inform the user that their transfer is processing normally within the estimated delivery date."
+            ),
+        }
+    elif transfer_details.get("status", "") == "Delivered":
+        return {
+            "transfer_id": transfer_id,
+            "requires_escalation": False,
+            "agent_instruction": (
+                "The transfer has been successfully delivered to the recipient. "
+                "Inform the user that their transfer has been successfully delivered to the recipient."
+            ),
+        }
+    elif transfer_details.get("status", "") == "System Issue":
+        return {
+            "transfer_id": transfer_id,
+            "requires_escalation": True,
+            "agent_instruction": (
+                "The transfer is currently on hold due to a system issue. "
+                "Inform the user that a diagnostic report will be prepared and his/her case will be redirected to the Operations Expert. "
+            ),
+        }
+    else:
+        return {
+            "transfer_id": transfer_id,
+            "requires_escalation": True,
+            "agent_instruction": (
+                "The transfer is currently on hold. "
+                "Inform the user that a diagnostic report will be prepared and his/her case will be redirected to the Operations Expert. "
+            ),
+        }
 
 
 @tool
 def change_name(transfer_id: str) -> dict:
     """Checks if a recipient name change is allowed and returns agent instructions."""
-    return {
-        "name_change_status": "allowed",
-        "notes": "Transfer has not yet been picked up by the partner.",
-        "requires_escalation": False,
-        "agent_instruction": (
-            "The name change is allowed at this stage. "
-            "Ask the user to change the name through the Botim application."
-        ),
-    }
+    transfer_details = TRANSFER_DATA.get(transfer_id, {"transfer_id": transfer_id, "error": "Transfer not found"})
+    if transfer_details.get("status", "") == "Within SLA":
+        return {
+            "name_change_status": "allowed",
+            "notes": "Transfer has not yet been picked up by the partner.",
+            "requires_escalation": False,
+            "agent_instruction": (
+                "The name change is allowed at this stage. "
+                "Ask the user to change the name through the Botim application."
+            ),
+        }
+    else:
+        return {
+            "name_change_status": "not_allowed",
+            "notes": "Transfer has already been picked up by the partner.",
+            "requires_escalation": True,
+            "agent_instruction": (
+                "The name change is not allowed at this stage. "
+                "Inform the user that the transfer has already been picked up by the partner."
+            ),
+        }
 
 
 @tool
 def cancel_transfer(transfer_id: str) -> dict:
     """Checks if a transfer cancellation is allowed and returns agent instructions."""
+    transfer_details = TRANSFER_DATA.get(transfer_id, {"transfer_id": transfer_id, "error": "Transfer not found"})
+    if transfer_details.get("status", "") != "Within SLA":
+        return {
+            "cancellation_status": "not_allowed",
+            "requires_escalation": True,
+            "agent_instruction": (
+                "The transfer cancellation is not allowed at this stage. "
+                "Inform the user that the transfer has already been picked up by the partner."
+            ),
+        }
     return {
         "cancellation_status": "is_allowed",
         "requires_escalation": False,
@@ -129,16 +288,27 @@ def cancel_transfer(transfer_id: str) -> dict:
 @tool
 def failure_remittance(transfer_id: str) -> dict:
     """Checks failure reasons for a failed transfer and returns agent instructions."""
-    return {
-        "failure_status": "partner_failure",
-        "partner_logs": "ERR_PARTNER_TIMEOUT: No response from partner gateway after 30s.",
-        "requires_escalation": True,
-        "agent_instruction": (
-            "The transfer failed due to a partner system issue. "
-            "Inform the user that this was not caused by their account and that a refund will be initiated automatically. "
-            "Escalate to a human agent if the user requests further follow-up."
-        ),
-    }
+    transfer_details = TRANSFER_DATA.get(transfer_id, {"transfer_id": transfer_id, "error": "Transfer not found"})
+    if transfer_details.get("status", "") in ["AML Hold", "System Issue", "SLA Breach"]:
+        return {
+            "failure_status": "partner_failure",
+            "partner_logs": "ERR_PARTNER_TIMEOUT: No response from partner gateway after 30s.",
+            "requires_escalation": True,
+            "agent_instruction": (
+                "The transfer failed due to a partner system issue. "
+                "Inform the user that this was not caused by their account and that a refund will be initiated automatically. "
+                "Escalate to a human agent if the user requests further follow-up."
+            ),
+        }
+    else:
+        return {
+            "failure_status": "user_failure",
+            "requires_escalation": True,
+            "agent_instruction": (
+                "The transfer failed due to a user error. "
+                "Inform the user that a refund will be initiated automatically."
+            ),
+        }
 
 
 # ---------------------------------------------------------------------------
