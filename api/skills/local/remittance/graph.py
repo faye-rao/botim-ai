@@ -14,7 +14,7 @@ import json
 import os
 from typing import Annotated, Any, Dict, List, Optional
 
-from langchain_core.messages import AIMessage, AnyMessage, SystemMessage
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 from langgraph.graph import END, StateGraph
 from langgraph.graph.message import add_messages
@@ -58,8 +58,10 @@ LLM_GUIDELINES = (
     "- Never ask for OTP, passwords, or full bank card details.\n"
     "- Never guarantee outcomes. Provide realistic timelines based on system information.\n"
     "- Use simple, clear language. No internal terms (AML, partner system, etc.).\n"
+    "- Never provide information that is not supported by information provided to you in context.\n"
     "- Respond in the user's language. If the user appears to be an AR or HI speaker "
-    "struggling with English, provide a translated response alongside the EN response."
+    "struggling with English, provide a translated response alongside the EN response to help the user understand better.\n"
+    
 )
 
 INTENT_TOOL_MAP = {
@@ -132,6 +134,28 @@ class RemittanceState(TypedDict):
 # ────────────────────────────────────────────────────────────────────────────
 
 
+def _censor_transfer(transfer: Dict[str, Any]) -> Dict[str, Any]:
+    """Return a copy of *transfer* with sensitive fields masked."""
+    censored = dict(transfer)
+    tid = censored.get("transfer_id", "")
+    if len(tid) > 5:
+        censored["transfer_id"] = tid[:5] + "***"
+    elif tid:
+        censored["transfer_id"] = tid[0] + "***"
+    name = censored.get("recipient_name", "")
+    if name:
+        parts = name.split()
+        censored["recipient_name"] = " ".join(
+            p[0] + "*" * (len(p) - 1) for p in parts
+        )
+    return censored
+
+
+def _censor_transfers(transfers: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Censor a list of transfer dicts."""
+    return [_censor_transfer(t) for t in transfers]
+
+
 def _invoke_with_retries(tool_fn, args: dict, *, retries: int = MAX_TOOL_RETRIES):
     """Call *tool_fn* up to *retries* times, returning the result or raising."""
     last_exc: Exception | None = None
@@ -157,6 +181,27 @@ def _check_route_to_main(response) -> bool:
             route_to_main.invoke(tc["args"])
             return True
     return False
+
+
+def _format_conversation(messages: list[AnyMessage], last_n: int | None = None) -> str:
+    """Format messages as a readable transcript for embedding in a prompt.
+
+    Args:
+        messages: The conversation messages to format.
+        last_n: If set, only include the last *n* messages.
+    """
+    msgs = messages if last_n is None else messages[-last_n:]
+    lines: list[str] = []
+    for msg in msgs:
+        role = getattr(msg, "type", "unknown")
+        content = msg.content if isinstance(msg.content, str) else str(msg.content)
+        if role == "human":
+            lines.append(f"User: {content}")
+        elif role == "ai":
+            lines.append(f"Assistant: {content}")
+        else:
+            lines.append(f"{role.capitalize()}: {content}")
+    return "\n".join(lines)
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -188,21 +233,25 @@ async def entry_node(state: RemittanceState) -> dict:
 
 async def intent_classification(state: RemittanceState) -> dict:
     """Classify the user's intent from the conversation history."""
-    system_prompt = (
-        f"{REMITTANCE_SCOPE}\n\n"
-        "Classify the user's intent from the conversation into exactly one of:\n"
-        '- "status_tracking": user wants to check status of a previous transfer\n'
-        '- "change_name": user wants to change recipient name on a previous transfer\n'
-        '- "cancellation": user wants to cancel a previous transfer\n'
-        '- "failure_check": user wants to understand why a transfer failed or inquire about the refund of a filed transfer\n'
-        '- "unsupported": intent is clear but not one of the above\n'
-        '- "ambiguous": intent is unclear\n\n'
-        "Respond with ONLY the intent label, nothing else."
-    )
+    conversation = _format_conversation(state["messages"])
 
     llm = _get_llm()
     response = await llm.ainvoke(
-        [SystemMessage(content=system_prompt)] + state["messages"],
+        [
+            SystemMessage(content="You are an expert intent classifier for a remittance support system."),
+            HumanMessage(content=(
+                f"Here is the conversation so far:\n<conversation>\n{conversation}\n</conversation>\n\n"
+                f"{REMITTANCE_SCOPE}\n\n"
+                "Based on the conversation above, classify the user's intent into exactly one of:\n"
+                '- "status_tracking": user wants to check status of a previous transfer\n'
+                '- "change_name": user wants to change recipient name on a previous transfer\n'
+                '- "cancellation": user wants to cancel a previous transfer\n'
+                '- "failure_check": user wants to understand why a transfer failed or inquire about the refund of a failed transfer\n'
+                '- "unsupported": intent is clear but not one of the above\n'
+                '- "ambiguous": intent is unclear\n\n'
+                "Respond with ONLY the intent label, nothing else."
+            )),
+        ],
         config={"tags": ["internal"]},
     )
 
@@ -295,6 +344,8 @@ async def fetch_transfers(state: RemittanceState) -> dict:
 
 async def identify_transfer_respond(state: RemittanceState) -> dict:
     """Present the most relevant transfer to the user."""
+    from datetime import datetime
+
     candidates = state.get("transfer_candidates") or []
     excluded = state.get("excluded_transfer_ids") or []
     filtered = [t for t in candidates if t["transfer_id"] not in excluded]
@@ -314,12 +365,13 @@ async def identify_transfer_respond(state: RemittanceState) -> dict:
 
     system = (
         f"{REMITTANCE_SCOPE}\n{LLM_GUIDELINES}\n\n"
+        f"The current date is {datetime.now().strftime('%Y-%m-%d')}. \n\n"
         "Below are the user's recent transfers. Based on the conversation, identify "
         "the ONE transfer most relevant to the user's request.\n"
         "Present its details clearly (amount, recipient, date, destination country) "
         'and ask the user to confirm if this is the transfer they are looking for.n'
         'Show the user the most relevant transfer (ONE ONLY) and ask for confirmation.\n\n'
-        f"Transfers:\n{json.dumps(filtered, indent=2, default=str)}"
+        f"Transfers:\n{json.dumps(_censor_transfers(filtered), indent=2, default=str)}"
     )
 
     llm = _get_llm()
@@ -352,19 +404,22 @@ async def identify_transfer_wait(state: RemittanceState) -> dict:
 
 async def handle_confirmation(state: RemittanceState) -> dict:
     """Classify the user's response as confirmed / rejected / out_of_scope."""
-    system = (
-        "Analyze the user's latest message. Did they confirm or reject the "
-        "transfer that was just presented to them?\n"
-        "Respond with exactly one of:\n"
-        '- "confirmed" if the user agrees this is the correct transfer or chooses one of the listed transfers\n'
-        '- "rejected" if the user says this is NOT the correct transfer or does not identify a transfer\n'
-        '- "out_of_scope" if the user is asking about something unrelated to remittance\n'
-        "Respond with ONLY the label, nothing else."
-    )
+    conversation = _format_conversation(state["messages"], last_n=4)
 
     llm = _get_llm()
     response = await llm.ainvoke(
-        [SystemMessage(content=system)] + state["messages"],
+        [
+            SystemMessage(content="You are an expert classifier for a remittance support system."),
+            HumanMessage(content=(
+                f"Here is the recent conversation:\n<conversation>\n{conversation}\n</conversation>\n\n"
+                "The assistant presented a transfer to the user and asked for confirmation. "
+                "Based on the user's latest message, classify their response into one of:\n"
+                '- "confirmed": the user agrees this is the correct transfer or chooses one of the listed transfers\n'
+                '- "rejected": the user says this is NOT the correct transfer or does not identify a transfer\n'
+                '- "out_of_scope": the user is asking about something unrelated to remittance\n\n'
+                "Respond with ONLY the label, nothing else."
+            )),
+        ],
         config={"tags": ["internal"]},
     )
     answer = response.content.strip().lower()
@@ -503,7 +558,7 @@ async def escalate_node(state: RemittanceState) -> dict:
     content = (
         "I've escalated your case to a specialist who will follow up "
         "with you shortly. Your ticket reference is "
-        f"{ticket_id}. Is there anything else I can note for the team?"
+        f"{ticket_id}.\n\nPlease wait for your case to be resolved."
     )
     writer({"type": "template_message", "content": content})
     return {"messages": [AIMessage(content=content)]}
@@ -519,8 +574,9 @@ async def respond_to_user_respond(state: RemittanceState) -> dict:
     follow_up_count = state.get("follow_up_count", 0)
 
     if follow_up_count == 0:
+        censored_details = _censor_transfer(transfer_details) if transfer_details else {}
         context = (
-            f"Transfer details:\n{json.dumps(transfer_details, indent=2, default=str)}\n\n"
+            f"Transfer details:\n{json.dumps(censored_details, indent=2, default=str)}\n\n"
             f"Operation result:\n{json.dumps(intent_result, indent=2, default=str)}"
         )
         task = (
@@ -565,17 +621,22 @@ async def respond_to_user_wait(state: RemittanceState) -> dict:
 
 async def handle_followup(state: RemittanceState) -> dict:
     """Classify the user's follow-up as a question, sign-off, or out-of-scope."""
-    system = (
-        "Analyze the user's latest message in the context of an ongoing remittance "
-        "support conversation. Classify as exactly one of:\n"
-        '- "follow_up": user has a clarification question about the transfer/operation\n'
-        '- "sign_off": user is done (e.g., "thank you", "bye", "that\'s all")\n'
-        '- "out_of_scope": user is asking about something unrelated or a different operation'
-    )
+    conversation = _format_conversation(state["messages"], last_n=4)
 
     llm = _get_llm()
     response = await llm.ainvoke(
-        [SystemMessage(content=system)] + state["messages"],
+        [
+            SystemMessage(content="You are an expert classifier for a remittance support system."),
+            HumanMessage(content=(
+                f"Here is the recent conversation:\n<conversation>\n{conversation}\n</conversation>\n\n"
+                "The user is in an ongoing remittance support conversation. "
+                "Based on the user's latest message, classify it as exactly one of:\n"
+                '- "follow_up": user has a clarification question about the transfer/operation\n'
+                '- "sign_off": user is done (e.g., "thank you", "bye", "that\'s all")\n'
+                '- "out_of_scope": user is asking about something unrelated or a different operation\n\n'
+                "Respond with ONLY the label, nothing else."
+            )),
+        ],
         config={"tags": ["internal"]},
     )
     classification = response.content.strip().lower()
