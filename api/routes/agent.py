@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import json
 import time
@@ -11,6 +12,7 @@ from langchain_core.messages import HumanMessage, AIMessageChunk
 from langgraph.types import Command
 
 from ..agents.graph import *
+from ..agents.guardrails import check_user_message, get_blocked_response
 from ..memory.checkpointer import init_checkpointer, close_checkpointer, get_checkpointer
 from ..tracing.langfuse_setup import get_langfuse_handler
 from ..skills.registry import registry
@@ -39,6 +41,16 @@ class InvokeRequest(BaseModel):
 
 @router.post("/chat")
 async def chat_endpoint(request: InvokeRequest):
+    # ── API-boundary guardrail: catches ALL messages including resumes ─────
+    guard = await check_user_message(request.user_input)
+    if guard["result"] == "blocked":
+        return {
+            "response": get_blocked_response(guard.get("category", "unknown")),
+            "domain": None,
+            "guardrail": guard,
+            "thread_id": f"{request.user_id}::{request.ticket_id}",
+        }
+
     thread_id = f"{request.user_id}::{request.ticket_id}"
 
     input_state = {
@@ -84,7 +96,7 @@ async def chat_endpoint(request: InvokeRequest):
             payload = input_state
 
         output_state = await agent_graph.ainvoke(payload, config=config)
-        langfuse_handler._langfuse_client.flush()
+        asyncio.get_event_loop().run_in_executor(None, langfuse_handler._langfuse_client.flush)
 
         messages = output_state.get("messages", [])
         response_text = messages[-1].content if messages else "No response generated."
@@ -105,6 +117,42 @@ async def chat_stream_endpoint(request: InvokeRequest):
     thread_id = f"{request.user_id}::{request.ticket_id}::{request.session_id}"
 
     async def event_generator() -> AsyncGenerator[str, None]:
+        # ── API-boundary guardrail: catches ALL messages including resumes ─
+        guard_start = time.perf_counter()
+        guard = await check_user_message(request.user_input)
+        guard_ms = round((time.perf_counter() - guard_start) * 1000)
+
+        if guard["result"] == "blocked":
+            blocked_msg = get_blocked_response(guard.get("category", "unknown"))
+
+            # Trace events so admin panel and mermaid chart reflect the block
+            if request.is_admin:
+                node_end_data = {"node": "guardrails", "duration_ms": guard_ms, "output": f"Blocked: {guard.get('category', 'unknown')}"}
+                yield f"event: node_end\ndata: {json.dumps(node_end_data)}\n\n"
+
+            mermaid = (
+                "graph TD\n"
+                "  __start__:::first\n"
+                "  guardrails[guardrails]\n"
+                "  __end__:::last\n"
+                "  __start__ --> guardrails\n"
+                "  guardrails --> __end__\n"
+                "  classDef default fill:#f2f0ff,line-height:1.2\n"
+                "  classDef first fill-opacity:0\n"
+                "  classDef last fill:#bfb6fc"
+            )
+            yield f"event: graph\ndata: {json.dumps({'mermaid': mermaid})}\n\n"
+            yield f"event: token\ndata: {json.dumps({'token': blocked_msg})}\n\n"
+
+            done_data = {
+                "response": blocked_msg,
+                "domain": None,
+                "user_id": request.user_id,
+                "blocked": True,
+            }
+            yield f"event: done\ndata: {json.dumps(done_data)}\n\n"
+            return
+
         input_state = {
             "messages": [HumanMessage(content=request.user_input)],
             "metadata": {
@@ -151,6 +199,13 @@ async def chat_stream_endpoint(request: InvokeRequest):
             last_node_end = time.perf_counter()
             executed_nodes = []
             node_outputs = {}
+            current_domain = None
+
+            # Renames the generic skill_agent node to the active skill name
+            def _display_name(node_name: str) -> str:
+                if current_domain and node_name == "skill_agent":
+                    return f"{current_domain}_agent"
+                return node_name
 
             async for chunk in agent_graph.astream(
                 payload,
@@ -180,7 +235,8 @@ async def chat_stream_endpoint(request: InvokeRequest):
                         yield f"event: token\ndata: {json.dumps({'token': data['content']})}\n\n"
 
                     elif data.get("type") == "domain":
-                        yield f"event: domain\ndata: {json.dumps({'domain': data['content']})}\n\n"
+                        current_domain = data["content"]
+                        yield f"event: domain\ndata: {json.dumps({'domain': current_domain})}\n\n"
 
                     elif data.get("type") == "node_output":
                         node_outputs[data["node"]] = data["content"]
@@ -196,9 +252,10 @@ async def chat_stream_endpoint(request: InvokeRequest):
                         duration_ms = round((now - last_node_end) * 1000)
                         last_node_end = now
                         for node_name in data:
-                            executed_nodes.append({"ns": ns, "node": node_name})
+                            renamed = _display_name(node_name)
+                            executed_nodes.append({"ns": ns, "node": renamed})
                             clean_ns = ns[0].split(":")[0] if ns else ""
-                            display_node = f"{clean_ns}:{node_name}" if clean_ns else node_name
+                            display_node = f"{clean_ns}:{renamed}" if clean_ns else renamed
                             node_end_data = {'node': display_node, 'duration_ms': duration_ms}
                             output = node_outputs.pop(node_name, None)
                             if output is not None:
@@ -206,7 +263,7 @@ async def chat_stream_endpoint(request: InvokeRequest):
                             yield f"event: node_end\ndata: {json.dumps(node_end_data)}\n\n"
 
 
-            langfuse_handler._langfuse_client.flush()
+            asyncio.get_event_loop().run_in_executor(None, langfuse_handler._langfuse_client.flush)
 
             mermaid_str = generate_mermaid_from_graph(executed_nodes)
             yield f"event: graph\ndata: {json.dumps({'mermaid': mermaid_str})}\n\n"

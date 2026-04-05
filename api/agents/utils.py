@@ -1,71 +1,76 @@
 import os
 import inspect
-import importlib
+from jinja2 import Template, TemplateError
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import SystemMessage, ToolMessage, HumanMessage
 from langchain_core.tools import tool as lc_tool
 from api.skills.registry import registry
+from pathlib import Path
 from dotenv import load_dotenv
-load_dotenv()
-
-TOOLS_MODULE = "api.skills.tools"
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 
 def resolve_tool(tool_name: str):
     """
-    Dynamically imports a tool function by name from api/skills/tools/.
-    Tool name = module name = function name.
+    Resolves a tool function by name from registry.local_tools.
+    Tools are auto-registered from each skill's scripts/mock_tools.py at startup.
     """
-    try:
-        module = importlib.import_module(f"{TOOLS_MODULE}.{tool_name}")
-        return getattr(module, tool_name)
-    except (ModuleNotFoundError, AttributeError) as e:
-        print(f"Warning: Could not load tool '{tool_name}': {e}")
-        return None
+    fn = registry.local_tools.get(tool_name)
+    if fn is None:
+        print(f"Warning: Could not resolve tool '{tool_name}'")
+    return fn
+
 
 def wrap_as_lc_tool(tool_name: str):
-    """
-    Wraps a plain function as a LangChain tool.
-    Preserves original docstring and signature for LLM tool schema.
-    """
+    """Wraps a plain function as a LangChain tool, preserving docstring and signature."""
     fn = resolve_tool(tool_name)
     if fn is None:
         return None
     return lc_tool(fn)
 
-async def skill_resolver(state: dict) -> dict:
-    """Loads the Tier 2 skill definition into state based on current_domain."""
+
+def render_skill_body(body: str, context: dict) -> str:
+    """Render Jinja2 template variables in a skill body using runtime context."""
+    try:
+        return Template(body).render(**context)
+    except TemplateError:
+        return body
+
+
+async def skill_agent(state: dict) -> dict:
+    """
+    Combined skill resolver + executor for standard (non-subgraph) skills.
+
+    1. Loads the Tier 2 skill definition from the registry based on current_domain
+    2. Renders the skill body with Jinja2 (state.metadata context)
+    3. Binds allowed tools to the LLM
+    4. Runs the agentic tool-call loop until a final response
+    """
     state = state.copy()
     domain = state.get("current_domain", "general")
     skill_def = registry.get_skill(domain)
 
-    if skill_def:
-        state["active_skill"] = {
-            "name": getattr(skill_def, "name", domain),
-            "body": getattr(skill_def, "body", ""),
-            "allowed_tools": getattr(skill_def, "allowed_tools", []),
-        }
-    else:
-        state["active_skill"] = None
-
-    return state
-
-
-async def skill_executor(state: dict) -> dict:
-    """
-    LLM tool calling executor.
-    LLM decides which tools to call and with what arguments.
-    Supports multi-step tool use (tool call → result → final response).
-    All intermediate AIMessages and ToolMessages are persisted to state.
-    """
-    state = state.copy()
-    active_skill = state.get("active_skill")
-    messages = state.get("messages", [])
-
-    if not active_skill:
+    if not skill_def:
         return state
 
-    allowed_tools = active_skill.get("allowed_tools", [])
+    # ── Resolve skill definition ──────────────────────────────────────────────
+    context = state.get("metadata", {})
+    rendered_body = render_skill_body(skill_def.body, context)
+
+    state["metadata"] = {
+        **context,
+        "skill_name": skill_def.name,
+        "skill_version": skill_def.metadata.get("version", "unknown"),
+    }
+    state["active_skill"] = {
+        "name": skill_def.name,
+        "body": rendered_body,
+        "allowed_tools": skill_def.allowed_tools,
+    }
+
+    # ── Execute skill ─────────────────────────────────────────────────────────
+    messages = state.get("messages", [])
+    allowed_tools = skill_def.allowed_tools
     lc_tools = [t for t in (wrap_as_lc_tool(name) for name in allowed_tools) if t]
 
     llm = ChatOpenAI(
@@ -76,7 +81,7 @@ async def skill_executor(state: dict) -> dict:
     )
     llm_with_tools = llm.bind_tools(lc_tools) if lc_tools else llm
 
-    sys_msg = SystemMessage(content=active_skill["body"])
+    sys_msg = SystemMessage(content=rendered_body)
     current_messages = [sys_msg] + messages
     tools_used = []
 
@@ -106,8 +111,6 @@ async def skill_executor(state: dict) -> dict:
                 )
             )
 
-    # Persist all new messages (AIMessage + ToolMessages + final response)
-    # Slice off sys_msg and original messages, keep only what was added
     new_messages = current_messages[1 + len(messages):]
     state["messages"] = messages + new_messages
     state["tools_used"] = tools_used

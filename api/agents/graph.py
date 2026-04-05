@@ -2,12 +2,9 @@ from langgraph.graph import StateGraph, END
 from .state import AgentState
 from .nodes.guardrails import guardrails_node
 from .nodes.routing import route_node
-from .nodes.other_agents import (
-    other_agent_route_node,
-    skill_resolver_node,
-    skill_execution_node,
-)
-from api.skills.local.remittance.graph import create_remittance_graph
+from .utils import skill_agent
+from .routing import ROUTE_TO_MAIN
+from api.skills.registry import registry
 
 
 def route_after_guardrails(state: AgentState) -> str:
@@ -18,10 +15,18 @@ def route_after_guardrails(state: AgentState) -> str:
 
 
 def route_after_intent(state: AgentState) -> str:
-    domain = state.get("current_domain", "other_agents")
-    if domain == "remittance":
-        return "remittance_agent"
-    return "other_agents"
+    domain = state.get("current_domain", "general")
+    if domain in registry.get_subgraph_skills():
+        return domain
+    return "skill_agent"
+
+
+def route_after_to_main(state: AgentState) -> str:
+    """After a subgraph skill exits, check if it requested re-routing."""
+    if state.get("error_message") == ROUTE_TO_MAIN:
+        return "router"
+    return "__end__"
+
 
 def generate_mermaid_from_graph(executed_nodes: list) -> str:
     if not executed_nodes:
@@ -82,49 +87,45 @@ def generate_mermaid_from_graph(executed_nodes: list) -> str:
 
     return "\n".join(lines)
 
+
 def create_graph():
     workflow = StateGraph(AgentState)
 
-    # Compile remittance subgraph (checkpointer inherited from parent at compile time)
-    remittance_subgraph = create_remittance_graph().compile()
+    # ── Dynamic subgraph skill nodes from registry ────────────────────────────
+    subgraph_skills = registry.get_subgraph_skills()
+    for name, skill_def in subgraph_skills.items():
+        workflow.add_node(name, skill_def.subgraph)
 
-    # Nodes
+    # ── Core pipeline nodes ───────────────────────────────────────────────────
     workflow.add_node("guardrails", guardrails_node)
     workflow.add_node("router", route_node)
-    workflow.add_node("remittance_agent", remittance_subgraph)
-    workflow.add_node("other_agent_route", other_agent_route_node)
-    workflow.add_node("skill_resolver", skill_resolver_node)
-    workflow.add_node("skill_execution", skill_execution_node)
+    workflow.add_node("skill_agent", skill_agent)
 
-    # Entry
+    # ── Entry ─────────────────────────────────────────────────────────────────
     workflow.set_entry_point("guardrails")
 
-    # Guardrails → blocked or passed
+    # ── Guardrails → blocked | passed ────────────────────────────────────────
     workflow.add_conditional_edges(
         "guardrails",
         route_after_guardrails,
-        {
-            "blocked": END,
-            "passed": "router",
-        },
+        {"blocked": END, "passed": "router"},
     )
 
-    # Router → remittance_agent or other_agents
-    workflow.add_conditional_edges(
-        "router",
-        route_after_intent,
-        {
-            "remittance_agent": "remittance_agent",
-            "other_agents": "other_agent_route",
-        },
-    )
+    # ── Router → subgraph skill node | standard skill pipeline ───────────────
+    route_targets = {name: name for name in subgraph_skills}
+    route_targets["skill_agent"] = "skill_agent"
 
-    # Remittance subgraph → END
-    workflow.add_edge("remittance_agent", END)
+    workflow.add_conditional_edges("router", route_after_intent, route_targets)
 
-    # Other agents skill pipeline
-    workflow.add_edge("other_agent_route", "skill_resolver")
-    workflow.add_edge("skill_resolver", "skill_execution")
-    workflow.add_edge("skill_execution", END)
+    # ── Subgraph skills → re-route or END ────────────────────────────────────
+    for name in subgraph_skills:
+        workflow.add_conditional_edges(
+            name,
+            route_after_to_main,
+            {"router": "router", "__end__": END},
+        )
+
+    # ── Standard skill agent → END ──────────────────────────────────────────
+    workflow.add_edge("skill_agent", END)
 
     return workflow

@@ -22,7 +22,13 @@ from langgraph.config import get_stream_writer
 from langgraph.types import interrupt
 from typing_extensions import TypedDict
 
-from api.skills.local.remittance.assets.tools import (
+from api.agents.state import AgentState
+from api.agents.routing import (
+    ROUTE_TO_MAIN,
+    check_route_to_main,
+    route_to_main_node,
+)
+from api.skills.local.remittance.scripts.mock_tools import (
     append_case_note,
     cancel_transfer,
     change_name,
@@ -31,7 +37,6 @@ from api.skills.local.remittance.assets.tools import (
     get_recent_transactions,
     get_transfer_status,
     handoff_to_human,
-    route_to_main,
     status_tracking,
 )
 
@@ -82,8 +87,6 @@ VALID_INTENTS = {
 
 SUPPORTED_INTENTS = {"status_tracking", "change_name", "cancellation", "failure_check"}
 
-# Sentinel value used in error_message to signal cross-agent routing.
-_ROUTE_TO_MAIN = "__ROUTE_TO_MAIN__"
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -105,15 +108,8 @@ def _get_llm() -> ChatOpenAI:
 # ────────────────────────────────────────────────────────────────────────────
 
 
-class RemittanceState(TypedDict):
-    # --- shared with parent AgentState ---
-    messages: Annotated[list[AnyMessage], add_messages]
-    current_domain: str
-    active_skill: Optional[Dict[str, Any]]
-    tools_used: List[str]
-    guardrail_result: Optional[Dict[str, Any]]
-    metadata: Dict[str, Any]
-    user_profile: Optional[Dict[str, Any]]
+class RemittanceState(AgentState):
+    """Extends AgentState with remittance-specific fields."""
 
     # --- remittance-specific ---
     intent: Optional[str]
@@ -167,20 +163,6 @@ def _invoke_with_retries(tool_fn, args: dict, *, retries: int = MAX_TOOL_RETRIES
     raise last_exc  # type: ignore[misc]
 
 
-# ────────────────────────────────────────────────────────────────────────────
-# Utility: check whether the LLM chose to call route_to_main
-# ────────────────────────────────────────────────────────────────────────────
-
-
-def _check_route_to_main(response) -> bool:
-    """If the LLM response contains a route_to_main tool call, invoke it and return True."""
-    if not getattr(response, "tool_calls", None):
-        return False
-    for tc in response.tool_calls:
-        if tc["name"] == "route_to_main":
-            route_to_main.invoke(tc["args"])
-            return True
-    return False
 
 
 def _format_conversation(messages: list[AnyMessage], last_n: int | None = None) -> str:
@@ -381,8 +363,8 @@ async def identify_transfer_respond(state: RemittanceState) -> dict:
         config={"tags": ["chat"]},
     )
 
-    if _check_route_to_main(response):
-        return {"messages": [response], "error_message": _ROUTE_TO_MAIN}
+    if check_route_to_main(response):
+        return {"messages": [response], "error_message": ROUTE_TO_MAIN}
 
     return {"messages": [response]}
 
@@ -446,7 +428,7 @@ async def handle_confirmation(state: RemittanceState) -> dict:
 
     # out_of_scope
     writer({"type": "node_output", "node": "handle_confirmation", "content": "User request is out of scope"})
-    return {"error_message": _ROUTE_TO_MAIN}
+    return {"error_message": ROUTE_TO_MAIN}
 
 
 # Step 4 — Create New Ticket [Code] ───────────────────────────────────────────
@@ -603,8 +585,8 @@ async def respond_to_user_respond(state: RemittanceState) -> dict:
         config={"tags": ["chat"]},
     )
 
-    if _check_route_to_main(response):
-        return {"messages": [response], "error_message": _ROUTE_TO_MAIN}
+    if check_route_to_main(response):
+        return {"messages": [response], "error_message": ROUTE_TO_MAIN}
 
     return {"messages": [response], "follow_up_count": follow_up_count + 1}
 
@@ -651,7 +633,7 @@ async def handle_followup(state: RemittanceState) -> dict:
         return {"follow_up_count": MAX_FOLLOW_UPS}
 
     if "out_of_scope" in classification:
-        return {"error_message": _ROUTE_TO_MAIN}
+        return {"error_message": ROUTE_TO_MAIN}
 
     # It's a follow-up — routing edge will loop back to respond_to_user.
     return {}
@@ -697,15 +679,11 @@ async def terminate(state: RemittanceState) -> dict:
     """End the conversation, optionally with an error/info message."""
     writer = get_stream_writer()
     error = state.get("error_message")
-    if error and error != _ROUTE_TO_MAIN:
+    if error and error != ROUTE_TO_MAIN:
         writer({"type": "template_message", "content": error})
         return {"messages": [AIMessage(content=error)]}
     return {}
 
-
-async def route_to_main_node(state: RemittanceState) -> dict:
-    """Marker node — the conversation will be handed back to the main router."""
-    return {}
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -726,7 +704,7 @@ def route_after_intent_classification(state: RemittanceState) -> str:
 
 
 def route_after_identify_transfer_respond(state: RemittanceState) -> str:
-    if state.get("error_message") == _ROUTE_TO_MAIN:
+    if state.get("error_message") == ROUTE_TO_MAIN:
         return "route_to_main_node"
     if state.get("error_message"):
         return "terminate"
@@ -734,7 +712,7 @@ def route_after_identify_transfer_respond(state: RemittanceState) -> str:
 
 
 def route_after_respond_to_user(state: RemittanceState) -> str:
-    if state.get("error_message") == _ROUTE_TO_MAIN:
+    if state.get("error_message") == ROUTE_TO_MAIN:
         return "route_to_main_node"
     return "respond_to_user_wait"
 
@@ -749,7 +727,7 @@ def route_after_fetch(state: RemittanceState) -> str:
 
 
 def route_after_confirmation(state: RemittanceState) -> str:
-    if state.get("error_message") == _ROUTE_TO_MAIN:
+    if state.get("error_message") == ROUTE_TO_MAIN:
         return "route_to_main_node"
     if state.get("selected_transfer_id"):
         return "create_ticket"
@@ -770,7 +748,7 @@ def route_after_execution(state: RemittanceState) -> str:
 
 
 def route_after_followup(state: RemittanceState) -> str:
-    if state.get("error_message") == _ROUTE_TO_MAIN:
+    if state.get("error_message") == ROUTE_TO_MAIN:
         return "route_to_main_node"
     if state.get("follow_up_count", 0) >= MAX_FOLLOW_UPS:
         return "close_ticket"
@@ -779,7 +757,7 @@ def route_after_followup(state: RemittanceState) -> str:
 
 # ────────────────────────────────────────────────────────────────────────────
 # Graph construction
-# ────────────────────────────────────────────────────────────────────────────
+# ──────────────────────────────────────────────��─────────────────────────────
 
 
 def create_remittance_graph() -> StateGraph:

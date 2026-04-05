@@ -11,3 +11,5 @@ langfuse
 pyyaml
 pydantic
 dotenv
+
+jinja2
