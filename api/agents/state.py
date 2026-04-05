@@ -24,3 +24,6 @@ class AgentState(TypedDict):
     
     # User's cross-ticket profile logic
     user_profile: Optional[Dict[str, Any]]
+
+    # Set by subgraph skills to signal cross-skill routing (e.g. ROUTE_TO_MAIN)
+    error_message: Optional[str]
