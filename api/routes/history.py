@@ -1,7 +1,7 @@
 import logging
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from ..memory.checkpointer import get_checkpointer
@@ -77,11 +77,18 @@ def _derive_title_from_json(messages: list[dict]) -> str:
 
 
 def _is_valid_thread(thread_id: str, user_id: str) -> bool:
-    """Validates thread_id format: user_id::ticket_id::session_id"""
+    """Validates thread_id belongs to user. Supports both formats:
+    - 2-part: user_id::ticket_id        (from /chat)
+    - 3-part: user_id::ticket_id::session_id  (from /chat/stream)
+    """
     if not thread_id.startswith(f"{user_id}::"):
         return False
     parts = thread_id.split("::")
-    return len(parts) == 3 and parts[2] not in ("", "None")
+    if len(parts) == 2:
+        return True
+    if len(parts) == 3:
+        return parts[2] not in ("", "None")
+    return False
 
 
 # ── Dev/memory fallback ────────────────────────────────────────────────────────
@@ -120,13 +127,19 @@ async def list_sessions(user_id: str):
     try:
         checkpointer = get_checkpointer()
 
-        # AsyncPostgresSaver exposes the pool via .conn — absent in MemorySaver
-        pool = getattr(checkpointer, "conn", None)
-        if pool is None:
+        # Use isinstance for reliable checkpointer detection
+        try:
+            from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+            is_postgres = isinstance(checkpointer, AsyncPostgresSaver)
+        except ImportError:
+            is_postgres = False
+
+        if not is_postgres:
             return await _list_sessions_memory(user_id, checkpointer)
 
-        prefix = f"{user_id}::%::%"
-        exclude_pattern = f"{user_id}::%::None"
+        # Escape LIKE special characters in user_id
+        safe_uid = user_id.replace("%", "\\%").replace("_", "\\_")
+        prefix = f"{safe_uid}::%"
         query = """
             SELECT DISTINCT ON (thread_id)
                 thread_id,
@@ -135,13 +148,12 @@ async def list_sessions(user_id: str):
                 metadata
             FROM checkpoints
             WHERE thread_id LIKE %s
-              AND thread_id NOT LIKE %s
             ORDER BY thread_id, checkpoint_id DESC
         """
 
-        async with pool.connection() as conn:
+        async with checkpointer.conn.connection() as conn:
             async with conn.cursor() as cur:
-                await cur.execute(query, (prefix, exclude_pattern))
+                await cur.execute(query, (prefix,))
                 raw_rows = await cur.fetchall()
                 col_names = [desc.name for desc in cur.description]
                 rows = [dict(zip(col_names, row)) for row in raw_rows]
@@ -149,8 +161,7 @@ async def list_sessions(user_id: str):
         sessions: list[SessionSummary] = []
         for row in rows:
             thread_id = row["thread_id"]
-            parts = thread_id.split("::")
-            if len(parts) != 3 or parts[2] in ("", "None"):
+            if not _is_valid_thread(thread_id, user_id):
                 continue
             raw_messages = row["messages"] or []
             # Try to get timestamp from metadata, fall back to checkpoint_id
@@ -171,11 +182,15 @@ async def list_sessions(user_id: str):
 
 
 @router.get("/detail", response_model=SessionDetailResponse)
-async def get_session_detail(session_id: str):
+async def get_session_detail(session_id: str, user_id: str = Query(...)):
     """
     Returns the full message history for a specific session.
-    session_id is the full thread_id: user_id::ticket_id::session_id
+    session_id is the full thread_id (2-part or 3-part format).
+    Requires user_id query param for authorization.
     """
+    # Authorization: verify the session belongs to the requesting user
+    if not session_id.startswith(f"{user_id}::"):
+        raise HTTPException(status_code=403, detail="Access denied")
     try:
         checkpointer = get_checkpointer()
         config = {"configurable": {"thread_id": session_id}}
