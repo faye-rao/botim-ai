@@ -34,7 +34,11 @@ from langchain_core.messages import AIMessage, HumanMessage, AIMessageChunk
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import Command
 
+<<<<<<< Updated upstream
 from api.skills.local.remittance.graph import create_remittance_graph
+=======
+from .sub_graph import create_remittance_graph
+>>>>>>> Stashed changes
 
 # ── Config ────────────────────────────────────────────────────────────────────
 THREAD_ID = str(uuid4())
@@ -75,7 +79,11 @@ async def run_until_pause(graph, payload, config):
     terminal_parts = []
     streaming_started = False
 
+<<<<<<< Updated upstream
     async for chunk in graph.astream(payload, config=config, stream_mode=["updates", "messages", "custom", "tasks"], subgraphs=True, version="v2"):
+=======
+    async for chunk in graph.astream(payload, config=config, stream_mode=["updates", "messages", "custom", "tasks", "checkpoints"], subgraphs=True, version="v2"):
+>>>>>>> Stashed changes
         if chunk["type"] == "messages":
             msg, metadata = chunk["data"]
             if isinstance(msg, AIMessageChunk) and msg.content and "chat" in metadata.get("tags", []):
@@ -85,15 +93,35 @@ async def run_until_pause(graph, payload, config):
                 print(msg.content, end="", flush=True)
                 terminal_parts.append(msg.content)
         elif chunk["type"] == "updates":
+<<<<<<< Updated upstream
+=======
+            # print("UPDATES DATA:")
+            # print(chunk["data"])
+>>>>>>> Stashed changes
             if "__interrupt__" in chunk["data"]:
                 interrupt_value = chunk["data"]["__interrupt__"][0].value
         elif chunk["type"] == "custom" and chunk["data"].get("type", "")=="template_message":
             print("\nAgent: ", end="", flush=True)
             print(chunk["data"]["content"])
+<<<<<<< Updated upstream
         elif chunk["type"] == "tasks":
             print("TASK DATA:")
             print(chunk["data"])
 
+=======
+
+        elif chunk["type"] == "custom" and chunk["data"].get("type", "")=="node_output":
+            print(chunk)
+            
+        elif chunk["type"] == "tasks":
+            # print("TASK DATA:")
+            # print(chunk["data"])
+            pass
+        elif chunk["type"] == "checkpoints":
+            # print("CHECKPOINT DATA:")
+            # print(chunk["data"])
+            pass
+>>>>>>> Stashed changes
 
     if streaming_started:
         print("\n")  # newline after streamed output
