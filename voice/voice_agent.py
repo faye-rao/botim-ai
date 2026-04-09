@@ -55,9 +55,10 @@ LANGGRAPH_API_URL = os.getenv("LANGGRAPH_API_URL", "http://10.0.0.5:5000/agent/c
 class LangGraphLLM(llm.LLM):
     """Custom LLM that calls a deployed LangGraph /chat/stream/ endpoint."""
 
-    def __init__(self, api_url: str, participant_attributes: dict[str, str] | None = None):
+    def __init__(self, api_url: str, room: rtc.Room, participant_attributes: dict[str, str] | None = None):
         super().__init__()
         self._api_url = api_url.rstrip("/")
+        self._room = room
         self._participant_attributes = participant_attributes or {}
 
     @property
@@ -84,6 +85,7 @@ class LangGraphLLM(llm.LLM):
             chat_ctx=chat_ctx,
             tools=tools or [],
             conn_options=conn_options,
+            room=self._room,
             participant_attributes=self._participant_attributes,
         )
 
@@ -97,10 +99,12 @@ class LangGraphLLMStream(llm.LLMStream):
         chat_ctx: llm.ChatContext,
         tools: list[llm.Tool],
         conn_options: APIConnectOptions,
+        room: rtc.Room,
         participant_attributes: dict[str, str],
     ):
         super().__init__(owner, chat_ctx=chat_ctx, tools=tools, conn_options=conn_options)
         self._api_url = api_url
+        self._room = room
         self._participant_attributes = participant_attributes
 
     def _build_messages(self) -> list[dict]:
@@ -161,22 +165,15 @@ class LangGraphLLMStream(llm.LLMStream):
 
                         if current_event == "token":
                             token = data.get("token", "")
-                        elif current_event == "done":
-                            if data.get("blocked"):
-                                print("[blocked by guardrails]")
 
-                        elif current_event == "interrupt":
-                            pass
-                        elif current_event == "domain":
-                            domain = data.get("domain", "unknown")
-                        elif current_event == "error":
-                            error = data.get('error', raw)
-                        elif current_event == "graph":
-                            pass
-                        elif current_event == "node_start":
-                            pass
-                        elif current_event == "node_end":
-                            pass
+                        if current_event in ("domain", "graph", "node_start", "node_end", "done", "error", "interrupt"):
+                            event_payload = json.dumps({"event": current_event, **data})
+                            logger.debug(f"Publishing agent event: {event_payload}")
+                            await self._room.local_participant.publish_data(
+                                event_payload.encode(),
+                                reliable=True,
+                                topic="agent_events",
+                            )
 
                     if token:
                         self._event_ch.send_nowait(
@@ -208,7 +205,7 @@ async def entrypoint(ctx: JobContext):
 
     session = AgentSession(
         stt=azure.STT(language=["en-US", "tr-TR", "hi-IN", "ar-SA"]),
-        llm=LangGraphLLM(api_url=LANGGRAPH_API_URL, participant_attributes=participant_attributes),
+        llm=LangGraphLLM(api_url=LANGGRAPH_API_URL, room=ctx.room, participant_attributes=participant_attributes),
         tts=azure.TTS(),
         vad=ctx.proc.userdata["vad"],
         preemptive_generation=False,
@@ -216,7 +213,8 @@ async def entrypoint(ctx: JobContext):
             turn_detection=MultilingualModel(),
             # https://docs.livekit.io/reference/agents/turn-handling-options/#interruptionoptions
             interruption={"mode": "vad"},
-        )
+        ),
+        tts_text_transforms=["filter_emoji", "filter_markdown"]
     )
 
     current_tts_lang = "en"
@@ -241,6 +239,7 @@ async def entrypoint(ctx: JobContext):
             )
 
     session.on("user_input_transcribed", on_user_input_transcribed)
+
 
     await session.start(agent=Agent(instructions=""), room=ctx.room)
 
