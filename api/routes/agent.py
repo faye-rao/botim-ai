@@ -41,6 +41,8 @@ class InvokeRequest(BaseModel):
 
 @router.post("/chat")
 async def chat_endpoint(request: InvokeRequest):
+    thread_id = f"{request.user_id}::{request.ticket_id}::{request.session_id}"
+
     # ── API-boundary guardrail: catches ALL messages including resumes ─────
     guard = await check_user_message(request.user_input)
     if guard["result"] == "blocked":
@@ -48,10 +50,8 @@ async def chat_endpoint(request: InvokeRequest):
             "response": get_blocked_response(guard.get("category", "unknown")),
             "domain": None,
             "guardrail": guard,
-            "thread_id": f"{request.user_id}::{request.ticket_id}",
+            "thread_id": thread_id,
         }
-
-    thread_id = f"{request.user_id}::{request.ticket_id}"
 
     input_state = {
         "messages": [HumanMessage(content=request.user_input)],

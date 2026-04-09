@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .routes.agent import router as agent_router, lifespan
+from .routes.history import router as history_router
 
 app = FastAPI(
     title="Botim AI Agent Platform",
@@ -17,6 +18,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(history_router)
 app.include_router(agent_router)
 
 @app.get("/")
