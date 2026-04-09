@@ -2,6 +2,6 @@
 
 1. Ensure that there is a running LiveKit Server
 2. Update the .env file with the LiveKit Server details (See .env.example)
-3. Run `uv sync`
-4. Run `uv run voice_agent.py download-files`
-5. Run `uv run voice_agent.py dev`
+3. Run `pip install -r requirements.txt`
+4. Run `python voice_agent.py download-files`
+5. Run `python voice_agent.py dev`

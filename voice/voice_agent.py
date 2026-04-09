@@ -49,7 +49,7 @@ LANGUAGE_TTS_MAP: dict[str, dict[str, str]] = {
 
 
 
-LANGGRAPH_API_URL = "http://10.0.0.5:5000/agent/chat/stream/"
+LANGGRAPH_API_URL = os.getenv("LANGGRAPH_API_URL", "http://10.0.0.5:5000/agent/chat/stream/")
 
 
 class LangGraphLLM(llm.LLM):

@@ -1,0 +1,7 @@
+langchain-core>=1.2.26
+langchain-openai>=1.1.12
+langgraph>=1.1.6
+livekit-agents[azure,openai,silero,turn-detector]~=1.4
+livekit-plugins-langchain>=1.5.1
+livekit-plugins-noise-cancellation~=0.2
+python-dotenv

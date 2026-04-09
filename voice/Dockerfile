@@ -5,14 +5,12 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
-RUN pip install uv
+COPY requirements.txt ./
 
-COPY pyproject.toml uv.lock ./
-
-RUN uv sync --frozen --no-dev
+RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-RUN uv run voice_agent.py download-files
+RUN python voice_agent.py download-files
 
-CMD ["uv", "run", "voice_agent.py", "start"]
+CMD ["python", "voice_agent.py", "dev"]
