@@ -4,6 +4,8 @@ Skill-based agentic customer support platform. Routes user messages through a sa
 
 ## API Endpoints
 
+### Agent
+
 | Method | Path | Description |
 |--------|------|-------------|
 | `GET` | `/` | Health check |
@@ -21,6 +23,57 @@ Skill-based agentic customer support platform. Routes user messages through a sa
   "is_admin": false
 }
 ```
+
+### Session History
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/sessions` | List all sessions for a user — returns latest checkpoint per session |
+| `GET` | `/sessions/detail` | Get full message history for a specific session |
+
+**`GET /sessions`** — Query params:
+
+| Param | Type | Description |
+|-------|------|-------------|
+| `user_id` | `string` | Required. Returns sessions whose thread ID starts with this user ID |
+
+**Response:**
+```json
+{
+  "sessions": [
+    {
+      "session_id": "string",
+      "title": "string",
+      "created_at": "ISO-8601 string"
+    }
+  ]
+}
+```
+
+**`GET /sessions/detail`** — Query params:
+
+| Param | Type | Description |
+|-------|------|-------------|
+| `session_id` | `string` | Required. Full thread ID (2-part `user_id::ticket_id` or 3-part `user_id::ticket_id::session_id`) |
+| `user_id` | `string` | Required. Used to verify the session belongs to the requesting user |
+
+**Response:**
+```json
+{
+  "session_id": "string",
+  "messages": [
+    {
+      "type": "user | agent | system | tool",
+      "content": "string",
+      "timestamp": "ISO-8601 string"
+    }
+  ]
+}
+```
+
+> **Thread ID format:** Sessions use the thread ID as their identifier. Supported formats:
+> - 2-part: `user_id::ticket_id` (from `/agent/chat`)
+> - 3-part: `user_id::ticket_id::session_id` (from `/agent/chat/stream`)
 
 ## Running Locally
 

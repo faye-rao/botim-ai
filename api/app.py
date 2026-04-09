@@ -18,8 +18,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(history_router, prefix="/api/v1")
-app.include_router(agent_router, prefix="/api/v1")
+app.include_router(history_router)
+app.include_router(agent_router)
 
 @app.get("/")
 async def health_check():
