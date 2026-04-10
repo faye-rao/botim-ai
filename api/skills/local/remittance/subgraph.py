@@ -22,7 +22,7 @@ from langgraph.config import get_stream_writer
 from langgraph.types import interrupt
 from typing_extensions import TypedDict
 
-from api.agents.state import AgentState
+from api.agents.state import AgentState, get_channel_guidelines
 from api.agents.routing import (
     ROUTE_TO_MAIN,
     check_route_to_main,
@@ -269,7 +269,7 @@ async def intent_clarification_respond(state: RemittanceState) -> dict:
             "transfer cancellation, transfer failure check) and ask them to choose one."
         )
 
-    system = f"{REMITTANCE_SCOPE}\n{LLM_GUIDELINES}\n\n{task}"
+    system = f"{REMITTANCE_SCOPE}\n{LLM_GUIDELINES}\n{get_channel_guidelines(state)}\n{task}"
     llm = _get_llm()
     response = await llm.ainvoke(
         [SystemMessage(content=system)] + state["messages"],
@@ -347,7 +347,7 @@ async def identify_transfer_respond(state: RemittanceState) -> dict:
     writer({"type": "node_output", "node": "identify_transfer_respond", "content": f"Presenting transfer to user ({len(filtered)} candidate(s) remaining)"})
 
     system = (
-        f"{REMITTANCE_SCOPE}\n{LLM_GUIDELINES}\n\n"
+        f"{REMITTANCE_SCOPE}\n{LLM_GUIDELINES}\n{get_channel_guidelines(state)}\n"
         f"The current date is {datetime.now().strftime('%Y-%m-%d')}. \n\n"
         "Below are the user's recent transfers. Based on the conversation, identify "
         "the ONE transfer most relevant to the user's request.\n"
@@ -578,7 +578,7 @@ async def respond_to_user_respond(state: RemittanceState) -> dict:
             "If the user asks something out of scope, call the route_to_main tool."
         )
 
-    system = f"{REMITTANCE_SCOPE}\n{LLM_GUIDELINES}\n\n{task}"
+    system = f"{REMITTANCE_SCOPE}\n{LLM_GUIDELINES}\n{get_channel_guidelines(state)}\n{task}"
     llm = _get_llm()
     response = await llm.ainvoke(
         [SystemMessage(content=system)] + state["messages"],

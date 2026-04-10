@@ -136,6 +136,7 @@ class LangGraphLLMStream(llm.LLMStream):
             "ticket_id": attrs.get("ticketId", f"ticket-{uuid.uuid4().hex[:8]}"),
             "is_admin": attrs.get("isAdmin", "false").lower() == "true",
             "session_id": attrs.get("sessionId", f"session-{uuid.uuid4().hex[:8]}"),
+            "input_channel": "voice",
         }
 
         async with httpx.AsyncClient() as client:
