@@ -46,11 +46,11 @@ services:
 
 
   nginx:
-    image: nginx:latest
+    build:
+      context: ./nginx
+      dockerfile: Dockerfile
     container_name: nginx
     restart: always
-    volumes:
-      - ./web/nginx.conf:/etc/nginx/conf.d/default.conf
     depends_on:
       - api
       - web
