@@ -31,13 +31,13 @@ function MessageBubble({ message }: { message: Message }) {
         {!isUser && message.agent && (
           <Group gap={6} mb={2}>
             <Text size="xs" fw={500} style={{ fontSize: 10, color: '#374151' }}>{message.agent}</Text>
-            <Text style={{ fontSize: 10, color: '#9ca3af' }}>{formatTime(message.timestamp)}</Text>
+            <Text suppressHydrationWarning style={{ fontSize: 10, color: '#9ca3af' }}>{formatTime(message.timestamp)}</Text>
           </Group>
         )}
         {isUser && (
           <Group gap={6} mb={2} justify="flex-end">
             <Text size="xs" fw={500} style={{ fontSize: 10, color: '#374151' }}>You</Text>
-            <Text style={{ fontSize: 10, color: '#9ca3af' }}>{formatTime(message.timestamp)}</Text>
+            <Text suppressHydrationWarning style={{ fontSize: 10, color: '#9ca3af' }}>{formatTime(message.timestamp)}</Text>
           </Group>
         )}
         {isUser ? (
