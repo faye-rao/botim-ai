@@ -44,51 +44,6 @@ services:
     networks:
       - default
 
-  version: '3.8'
-
-services:
-  api:
-    build:
-      context: ./api
-      dockerfile: Dockerfile
-    image: estidama-api:latest
-    container_name: estidama_api
-    ports:
-      - "5000:5000"
-    restart: unless-stopped
-    env_file:
-      - ./api/.env
-    environment:
-      - FLASK_ENV=production
-    networks:
-      - default
-      - database_default
-
-  web:
-    build:
-      context: ./web
-      dockerfile: Dockerfile
-    image: estidama-web:latest
-    container_name: estidama_web
-    ports:
-      - "80:80"
-    restart: unless-stopped
-    depends_on:
-      - api
-
-  voice:
-    build:
-      context: ./voice
-      dockerfile: Dockerfile
-    image: estidama-voice:latest
-    container_name: estidama_voice
-    restart: unless-stopped
-    env_file:
-      - ./voice/.env
-    depends_on:
-      - api
-    networks:
-      - default
 
   nginx:
     image: nginx:latest
@@ -102,11 +57,6 @@ services:
     networks:
       - default
   
-
-networks:
-  database_default:
-    external: true
-
 
 networks:
   database_default:
