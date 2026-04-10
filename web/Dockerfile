@@ -10,4 +10,6 @@ COPY . .
 
 RUN npm run build
 
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+
 CMD ["npm", "start"]
