@@ -217,7 +217,7 @@ async def entrypoint(ctx: JobContext):
         tts_text_transforms=["filter_emoji", "filter_markdown"]
     )
 
-    current_tts_lang = "en"
+    current_tts_lang = None
 
     def on_user_input_transcribed(event):
         nonlocal current_tts_lang
