@@ -540,13 +540,22 @@ async def escalate_node(state: RemittanceState) -> dict:
             "reason": instruction,
         }
     )
-    content = (
-        "I've escalated your case to a specialist who will follow up "
-        "with you shortly. Your ticket reference is "
-        f"{ticket_id}.\n\nPlease wait for your case to be resolved."
+    writer({"type": "ticket_info", "ticket_id": ticket_id})
+
+    system = (
+        f"{REMITTANCE_SCOPE}\n{LLM_GUIDELINES}\n{get_channel_guidelines(state)}\n"
+        "The user's case has been escalated to a human specialist. "
+        "Compose a brief, friendly message letting the user know that a specialist "
+        "will follow up with them shortly and that they should wait for their case "
+        "to be resolved. Do NOT mention any ticket IDs or reference numbers."
     )
-    writer({"type": "template_message", "content": content})
-    return {"messages": [AIMessage(content=content)]}
+    llm = _get_llm()
+    response = await llm.ainvoke(
+        [SystemMessage(content=system)] + state["messages"],
+        config={"tags": ["chat"]},
+    )
+
+    return {"messages": [response]}
 
 
 # Step 7 Case B-1 — Respond to User [LLM] ────────────────────────────────────

@@ -241,6 +241,9 @@ async def chat_stream_endpoint(request: InvokeRequest):
                         current_domain = data["content"]
                         yield f"event: domain\ndata: {json.dumps({'domain': current_domain})}\n\n"
 
+                    elif data.get("type") == "ticket_info":
+                        yield f"event: ticket_info\ndata: {json.dumps({'ticket_id': data['ticket_id']})}\n\n"
+
                     elif data.get("type") == "node_output":
                         node_outputs[data["node"]] = data["content"]
 
