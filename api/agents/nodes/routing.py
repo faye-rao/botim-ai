@@ -39,18 +39,5 @@ async def route_node(state: AgentState) -> dict:
     
     writer = get_stream_writer()
     writer({"type": "domain", "content": domain})
-    return {"current_domain": domain}
+    return {"current_domain": domain, "error_message": None}
 
-async def skill_resolver_node(state: AgentState) -> dict:
-    """Updates active_skill in state with the Tier 2 definition of the chosen domain."""
-    domain = state.get("current_domain", "general")
-    skill_def = registry.get_skill(domain)
-    
-    if skill_def:
-        active_skill = {
-            "name": skill_def.name,
-            "body": skill_def.body,
-            "allowed_tools": skill_def.allowed_tools
-        }
-        return {"active_skill": active_skill}
-    return {"active_skill": None}

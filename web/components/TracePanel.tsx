@@ -625,7 +625,7 @@ export default function TracePanel({ events, sessionId, connected, graph, handle
                                     }}
                                   />
                                   <Box style={{ flex: 1, minWidth: 0 }}>
-                                    <Text size="xs" fw={600} c="dark.4" style={{ fontSize: 11 }}>
+                                    <Text size="xs" fw={500} c="dark.4" style={{ fontSize: 11 }}>
                                       {groupLabel}
                                     </Text>
                                     {group.events.map((event, eIdx) => {

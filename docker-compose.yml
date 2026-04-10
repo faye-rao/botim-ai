@@ -30,6 +30,20 @@ services:
     depends_on:
       - api
 
+  voice:
+    build:
+      context: ./voice
+      dockerfile: Dockerfile
+    image: estidama-voice:latest
+    container_name: estidama_voice
+    restart: unless-stopped
+    env_file:
+      - ./voice/.env
+    depends_on:
+      - api
+    networks:
+      - default
+
 networks:
   database_default:
     external: true

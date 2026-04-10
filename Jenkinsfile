@@ -8,9 +8,13 @@ pipeline {
     stages {
         stage('Prepare Environment') {
             steps {
-                withCredentials([file(credentialsId: 'botim-ai-env', variable: 'ENV_FILE')]) {
-                    sh "cp \$ENV_FILE ./api/.env"
-                }
+                withCredentials([
+                        file(credentialsId: 'botim-ai-env', variable: 'ENV_FILE'),
+                        file(credentialsId: 'botim-ai-voice-env', variable: 'VOICE_ENV_FILE')
+                    ]) {
+                        sh "cp \$ENV_FILE ./api/.env"
+                        sh "cp \$VOICE_ENV_FILE ./voice/.env"
+                    }
             }
         }
 
@@ -36,7 +40,7 @@ pipeline {
     post {
         always {
             // Güvenlik: .env dosyasını temizle
-            sh "rm -f ./api/.env"
+            sh "rm -f ./api/.env ./voice/.env"
             echo 'Deployment Pipeline Completed.'
         }
         success {

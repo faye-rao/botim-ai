@@ -262,7 +262,6 @@ export default function Home() {
               {playgroundTab === 'playground' ? (
                 mode === 'text' ? (
                   <Chat key={sessionKey}
-                    onVoiceClick={() => setMode('voice')}
                     sessionId={sessionId}
                     onSessionIdChange={setSessionId}
                     setEvents={setEvents}

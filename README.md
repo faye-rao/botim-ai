@@ -1,36 +1,100 @@
-# botim-ai
+# Botim AI
 
-This repository contains the `botim-ai` project with a React frontend (Vite) and a Python backend (Flask). 
+Skill-based agentic customer support platform. Routes user messages through a safety guardrail, intent router, and dispatches to the appropriate skill agent (FAQ, general chitchat, or remittance with interrupt support).
 
-## Project Structure
+## API Endpoints
 
-```text
-botim-ai/
-├── api/                    # Backend API (Python/Flask)
-│   ├── app.py              # Flask app entrypoint
-│   ├── requirements.txt    # Python dependencies
-│   └── Dockerfile          # Production Dockerfile for API running gunicorn
-├── web/                    # Frontend (React/Vite)
-│   ├── src/                # Source code
-│   ├── package.json        # Node dependencies
-│   ├── nginx.conf          # Nginx configuration for serving the built frontend
-│   └── Dockerfile          # Multi-stage Dockerfile (Node build -> Nginx serve)
-├── docker-compose.yml      # Orchestrates the API and Web containers
-└── Jenkinsfile             # CI/CD pipeline for automated builds and deployments
+### Agent
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/` | Health check |
+| `POST` | `/agent/chat` | Synchronous chat — returns final response |
+| `POST` | `/agent/chat/stream` | Streaming chat via SSE — token-by-token output with trace events |
+
+**Request body** (`/agent/chat` and `/agent/chat/stream`):
+
+```json
+{
+  "user_input": "string",
+  "user_id": "string",
+  "ticket_id": "string",
+  "session_id": "string | null",
+  "is_admin": false
+}
 ```
 
-## Running the Application Locally
+### Session History
 
-You can run the entire application stack locally using Docker Compose:
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/sessions` | List all sessions for a user — returns latest checkpoint per session |
+| `GET` | `/sessions/detail` | Get full message history for a specific session |
 
-1. Ensure you have Docker and Docker Compose installed.
-2. Build and start the containers in detached mode:
-   ```bash
-   docker-compose up -d --build
-   ```
-3. Access the services:
-   - **Frontend (Web)**: http://localhost:80
-   - **Backend (API)**: http://localhost:5000
+**`GET /sessions`** — Query params:
 
-## CI/CD Deployment
-This project uses Jenkins for automated deployments. The `Jenkinsfile` contains the pipeline configuration that automatically builds the images and deploys them via Docker Compose.
+| Param | Type | Description |
+|-------|------|-------------|
+| `user_id` | `string` | Required. Returns sessions whose thread ID starts with this user ID |
+
+**Response:**
+```json
+{
+  "sessions": [
+    {
+      "session_id": "string",
+      "title": "string",
+      "created_at": "ISO-8601 string"
+    }
+  ]
+}
+```
+
+**`GET /sessions/detail`** — Query params:
+
+| Param | Type | Description |
+|-------|------|-------------|
+| `session_id` | `string` | Required. Full thread ID (2-part `user_id::ticket_id` or 3-part `user_id::ticket_id::session_id`) |
+| `user_id` | `string` | Required. Used to verify the session belongs to the requesting user |
+
+**Response:**
+```json
+{
+  "session_id": "string",
+  "messages": [
+    {
+      "type": "user | agent | system | tool",
+      "content": "string",
+      "timestamp": "ISO-8601 string"
+    }
+  ]
+}
+```
+
+> **Thread ID format:** Sessions use the thread ID as their identifier. Supported formats:
+> - 2-part: `user_id::ticket_id` (from `/agent/chat`)
+> - 3-part: `user_id::ticket_id::session_id` (from `/agent/chat/stream`)
+
+## Running Locally
+
+**Prerequisites**: Python 3.11+, Node.js 18+
+
+### API
+
+```bash
+cd botim-ai
+cp api/.env.example api/.env   # fill in OPENAI_API_KEY and BASE_MODEL_NAME
+pip install -r api/requirements.txt
+uvicorn api.app:app --host 0.0.0.0 --port 5000 --reload
+```
+
+PostgreSQL and Langfuse are optional — the API falls back to in-memory state and no-op tracing when their env vars are not set.
+
+### Web
+
+```bash
+cd botim-ai/web
+echo "NEXT_PUBLIC_API_URL=http://localhost:5000" > .env.local
+npm install
+npm run dev
+```

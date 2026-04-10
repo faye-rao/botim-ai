@@ -19,3 +19,5 @@ env/
 
 scratch.ipynb
 forward_ports.sh
+documentation/
+dev/
