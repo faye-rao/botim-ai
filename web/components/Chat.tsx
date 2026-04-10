@@ -25,7 +25,7 @@ const WELCOME_MESSAGE: Message = {
   timestamp: new Date(),
 };
 
-const QUICK_ACTIONS = [
+export const QUICK_ACTIONS = [
   { label: 'Scenario 1', message: 'What is the current exchange rate for sending money to India?', user_id: 'u1' },
   { label: 'Scenario 2', message: "I transferred some money a few days ago, but the receiver hasn't got it. What's going on?", user_id: 'u2' },
   { label: 'Scenario 3', message: 'I wrote the wrong name for my transfer to India yeterday. Can I change it?', user_id: 'u3' },
@@ -40,13 +40,14 @@ interface ChatProps {
   setConnected: Dispatch<SetStateAction<boolean>>;
   setEvents: Dispatch<SetStateAction<TraceEvent[]>>;
   setGraph: Dispatch<SetStateAction<Graph[]>>;
+  initialUserId?: string;
 }
 
-export default function Chat({ sessionId, onSessionIdChange, setEvents, setConnected, setGraph }: ChatProps) {
+export default function Chat({ sessionId, onSessionIdChange, setEvents, setConnected, setGraph, initialUserId }: ChatProps) {
   const [messages, setMessages] = useState<Message[]>([WELCOME_MESSAGE]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [userId, setUserId] = useState('su');
+  const [userId, setUserId] = useState(initialUserId || 'u1');
 
   const streamCancelRef = useRef<(() => void) | null>(null);
   const voiceMsgIdRef = useRef<string | null>(null);
@@ -185,22 +186,20 @@ export default function Chat({ sessionId, onSessionIdChange, setEvents, setConne
 
       <MessageList messages={messages} isLoading={isLoading} />
 
-      {messages.length === 1 && (
+      {messages.length === 1 && (() => {
+        const selectedAction = QUICK_ACTIONS.find(a => a.user_id === initialUserId);
+        return (
         <Box style={{ padding: '0 12px 6px' }}>
-          <Group gap={6} wrap="wrap">
-            {QUICK_ACTIONS.map((action) => (
               <UnstyledButton
-                key={action.label}
-                onClick={() => handleSendMessageStream(action.message, action.user_id)}
+              onClick={() => handleSendMessageStream(selectedAction?.message, selectedAction?.user_id)}
                 disabled={isLoading}
-                style={{ fontSize: 10, background: 'white', color: '#4b5563', padding: '4px 8px', borderRadius: 999, border: '1px solid #e5e7eb', opacity: isLoading ? 0.5 : 1 }}
+              style={{ fontSize: 10, background: 'white', color: '#4b5563', padding: '6px 10px', borderRadius: 8, border: '1px solid #e5e7eb', opacity: isLoading ? 0.5 : 1, textAlign: 'left', width: '100%' }}
               >
-                {action.label}
+              {selectedAction?.message}
               </UnstyledButton>
-            ))}
-          </Group>
         </Box>
-      )}
+        )
+      })()}
 
       <Box style={{ borderTop: '1px solid #e5e7eb', padding: '8px 12px', background: 'white' }}>
         {livekit.isRecording ? (

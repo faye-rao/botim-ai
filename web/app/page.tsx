@@ -1,8 +1,8 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react';
-import { Box, Flex, Text, Button, UnstyledButton, Badge, Loader, Paper, ScrollArea, Group, Stack } from '@mantine/core';
-import Chat from '@/components/Chat';
+import { Box, Flex, Text, Button, UnstyledButton, Badge, Loader, Paper, ScrollArea, Group, Stack, Menu } from '@mantine/core';
+import Chat, { QUICK_ACTIONS } from '@/components/Chat';
 import VoiceChat from '@/components/VoiceChat';
 import TracePanel, { TraceEvent } from '@/components/TracePanel';
 import Sidebar from '@/components/Sidebar';
@@ -56,6 +56,7 @@ export default function Home() {
   const [playgroundTab, setPlaygroundTab] = useState<PlaygroundTab>('playground');
   const [sessionKey, setSessionKey] = useState(0);
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [selectedUserId, setSelectedUserId] = useState<string>('u1');
   const [sessions, setSessions] = useState<Session[]>([]);
   const [loadingSessions, setLoadingSessions] = useState(false);
   const [selectedSession, setSelectedSession] = useState<SessionDetail | null>(null);
@@ -93,12 +94,13 @@ export default function Home() {
     setGraph([])
   }
 
-  const handleNewSession = () => {
+  const handleNewSession = (userId?: string) => {
     setSessionKey(prev => prev + 1);
     setSessionId(null);
     setPlaygroundTab('playground');
     setSelectedSession(null);
-    handleClearTrace()
+    handleClearTrace();
+    if (userId) setSelectedUserId(userId);
   };
 
   const fetchSessionDetail = async (sessionId: string) => {
@@ -199,33 +201,50 @@ export default function Home() {
                     </UnstyledButton> */}
                   </Flex>
 
-                  <UnstyledButton
-                    onClick={handleNewSession}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      padding: '2px 6px',
-                      fontSize: 10,
-                      fontWeight: 500,
-                      color: '#4b5563',
-                      borderRadius: 4,
-                      transition: 'color 150ms, background 150ms',
-                    }}
-                    onMouseEnter={e => {
-                      (e.currentTarget as HTMLButtonElement).style.color = '#7c3aed';
-                      (e.currentTarget as HTMLButtonElement).style.background = '#f5f3ff';
-                    }}
-                    onMouseLeave={e => {
-                      (e.currentTarget as HTMLButtonElement).style.color = '#4b5563';
-                      (e.currentTarget as HTMLButtonElement).style.background = 'transparent';
-                    }}
-                  >
-                    <svg width={10} height={10} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                    </svg>
-                    New Session
-                  </UnstyledButton>
+                  <Menu shadow="md" width={160} position="bottom-start" withArrow arrowSize={8}>
+                    <Menu.Target>
+                      <UnstyledButton
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: '2px 6px',
+                          fontSize: 10,
+                          fontWeight: 500,
+                          color: '#4b5563',
+                          borderRadius: 4,
+                          transition: 'color 150ms, background 150ms',
+                        }}
+                        onMouseEnter={e => {
+                          (e.currentTarget as HTMLButtonElement).style.color = '#7c3aed';
+                          (e.currentTarget as HTMLButtonElement).style.background = '#f5f3ff';
+                        }}
+                        onMouseLeave={e => {
+                          (e.currentTarget as HTMLButtonElement).style.color = '#4b5563';
+                          (e.currentTarget as HTMLButtonElement).style.background = 'transparent';
+                        }}
+                      >
+                        <svg width={10} height={10} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                        </svg>
+                        New Session
+                        <svg width={8} height={8} fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ marginLeft: 2 }}>
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                        </svg>
+                      </UnstyledButton>
+                    </Menu.Target>
+                    <Menu.Dropdown>
+                      {QUICK_ACTIONS.map((action) => (
+                        <Menu.Item
+                          key={action.user_id}
+                          onClick={() => handleNewSession(action.user_id)}
+                          style={{ fontSize: 11 }}
+                        >
+                          {action.label}
+                        </Menu.Item>
+                      ))}
+                    </Menu.Dropdown>
+                  </Menu>
                 </Flex>
 
                 <Flex align="center" gap={4} style={{ flexShrink: 0 }}>
@@ -267,6 +286,7 @@ export default function Home() {
                     setEvents={setEvents}
                     setConnected={setConnected}
                     setGraph={setGraph}
+                    initialUserId={selectedUserId}
                   />
                 ) : (
                   <VoiceChat onBackToText={() => setMode('text')} sessionId={sessionId} onSessionIdChange={setSessionId} />
@@ -416,7 +436,7 @@ export default function Home() {
                           </svg>
                           <Text size="xs" c="dimmed">No sessions yet</Text>
                           <Button
-                            onClick={handleNewSession}
+                            onClick={() => handleNewSession()}
                             size="xs"
                             color="violet"
                             style={{ fontSize: 10 }}
