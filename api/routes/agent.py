@@ -78,13 +78,14 @@ async def chat_endpoint(request: InvokeRequest):
 
     config = {
         "configurable": {"thread_id": thread_id},
-        "callbacks": [langfuse_handler],
         "metadata": {
             "langfuse_user_id": request.user_id,
             "langfuse_session_id": request.user_id,
             "langfuse_tags": ["chat", request.ticket_id]
         }
     }
+    if langfuse_handler:
+        config["callbacks"] = [langfuse_handler]
 
     try:
         checkpointer = get_checkpointer()
@@ -105,7 +106,8 @@ async def chat_endpoint(request: InvokeRequest):
             payload = input_state
 
         output_state = await agent_graph.ainvoke(payload, config=config)
-        asyncio.get_event_loop().run_in_executor(None, langfuse_handler._langfuse_client.flush)
+        if langfuse_handler:
+            asyncio.get_event_loop().run_in_executor(None, langfuse_handler._langfuse_client.flush)
 
         messages = output_state.get("messages", [])
         response_text = messages[-1].content if messages else "No response generated."
@@ -183,13 +185,15 @@ async def chat_stream_endpoint(request: InvokeRequest):
 
         config = {
             "configurable": {"thread_id": thread_id},
-            "callbacks": [langfuse_handler],
             "metadata": {
                 "langfuse_user_id": request.user_id,
                 "langfuse_session_id": request.user_id,
                 "langfuse_tags": ["chat_stream", request.ticket_id]
             }
         }
+        if langfuse_handler:
+            config["callbacks"] = [langfuse_handler]
+
 
         try:
             checkpointer = get_checkpointer()
@@ -296,7 +300,13 @@ async def chat_stream_endpoint(request: InvokeRequest):
                                 node_end_data['output'] = output
                             yield f"event: node_end\ndata: {json.dumps(node_end_data)}\n\n"
 
+<<<<<<< HEAD
             asyncio.get_event_loop().run_in_executor(None, langfuse_handler._langfuse_client.flush)
+=======
+
+            if langfuse_handler:
+                asyncio.get_event_loop().run_in_executor(None, langfuse_handler._langfuse_client.flush)
+>>>>>>> 5e19cbb (skill injected trials)
 
             mermaid_str = generate_mermaid_from_graph(executed_nodes)
             yield f"event: graph\ndata: {json.dumps({'mermaid': mermaid_str})}\n\n"

@@ -1,9 +1,10 @@
 ---
 name: remittance
 description: Handles post-transfer remittance support — transfer status tracking, recipient name change, transfer cancellation, and transfer failure check with refund inquiries.
-type: subgraph
-module: api.skills.local.remittance.subgraph
-factory: create_remittance_graph
+type: standard
+# Old subgraph disabled — replaced by api.agents.skill_oriented_remittance
+# module: api.skills.local.remittance.subgraph
+# factory: create_remittance_graph
 allowed-tools:
 metadata:
   author: botim-platform

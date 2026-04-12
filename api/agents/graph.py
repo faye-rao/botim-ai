@@ -4,6 +4,7 @@ from .nodes.guardrails import guardrails_node
 from .nodes.routing import route_node
 from .utils import skill_agent
 from .routing import ROUTE_TO_MAIN
+from .skill_oriented_remittance import create_skill_oriented_remittance_graph
 from api.skills.registry import registry
 
 
@@ -16,6 +17,12 @@ def route_after_guardrails(state: AgentState) -> str:
 
 def route_after_intent(state: AgentState) -> str:
     domain = state.get("current_domain", "general")
+    skill_def = registry.get_skill(domain)
+    
+    # Remittance is handled by the skill-oriented agent (bypasses old subgraph)
+    if domain == "remittance" or (skill_def and skill_def.metadata.get("domain") == "remittance"):
+        return "skill_remittance"
+        
     if domain in registry.get_subgraph_skills():
         return domain
     return "skill_agent"
@@ -91,10 +98,18 @@ def generate_mermaid_from_graph(executed_nodes: list) -> str:
 def create_graph():
     workflow = StateGraph(AgentState)
 
-    # ── Dynamic subgraph skill nodes from registry ────────────────────────────
-    subgraph_skills = registry.get_subgraph_skills()
+    # ── Dynamic subgraph skill nodes from registry (exclude remittance) ───────
+    subgraph_skills = {
+        name: sd
+        for name, sd in registry.get_subgraph_skills().items()
+        if name != "remittance"  # bypassed — handled by skill_remittance
+    }
     for name, skill_def in subgraph_skills.items():
         workflow.add_node(name, skill_def.subgraph)
+
+    # ── Skill-oriented remittance agent (replaces old remittance subgraph) ────
+    skill_remittance_compiled = create_skill_oriented_remittance_graph().compile()
+    workflow.add_node("skill_remittance", skill_remittance_compiled)
 
     # ── Core pipeline nodes ───────────────────────────────────────────────────
     workflow.add_node("guardrails", guardrails_node)
@@ -111,8 +126,9 @@ def create_graph():
         {"blocked": END, "passed": "router"},
     )
 
-    # ── Router → subgraph skill node | standard skill pipeline ───────────────
+    # ── Router → skill_remittance | other subgraphs | standard skill pipeline ─
     route_targets = {name: name for name in subgraph_skills}
+    route_targets["skill_remittance"] = "skill_remittance"
     route_targets["skill_agent"] = "skill_agent"
 
     workflow.add_conditional_edges("router", route_after_intent, route_targets)
@@ -124,6 +140,13 @@ def create_graph():
             route_after_to_main,
             {"router": "router", "__end__": END},
         )
+
+    # ── Skill-oriented remittance → re-route or END ──────────────────────────
+    workflow.add_conditional_edges(
+        "skill_remittance",
+        route_after_to_main,
+        {"router": "router", "__end__": END},
+    )
 
     # ── Standard skill agent → END ──────────────────────────────────────────
     workflow.add_edge("skill_agent", END)
