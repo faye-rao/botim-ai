@@ -312,6 +312,37 @@ def failure_remittance(transfer_id: str) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# Identity Verification (used by search_remittance_order)
+# ---------------------------------------------------------------------------
+
+_VALID_USERS = {"u1": "John Doe", "u2": "Salah Imad", "u3": "Ana Ruiz"}
+
+
+@tool
+def user_id_check(user_id: str = "") -> dict:
+    """Verifies that the user_id is valid and matches an active account before sensitive searches."""
+    if not user_id:
+        return {"error": "user_id is strictly required. You MUST ask the user for their user ID before proceeding."}
+    if user_id in _VALID_USERS:
+        return {"verified": True, "user_id": user_id, "name": _VALID_USERS[user_id]}
+    return {"verified": False, "user_id": user_id, "error": "User not found or inactive"}
+
+
+# ---------------------------------------------------------------------------
+# Case Summary (used by cancel_remittance, change_beneficiary_name)
+# ---------------------------------------------------------------------------
+
+
+@tool
+def generate_case_summary(transfer_id: str, issue: str) -> dict:
+    """Generates a summary of the case before handing off to a human agent."""
+    return {
+        "summary": f"Transfer {transfer_id}: {issue}. Needs manual review.",
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+# ---------------------------------------------------------------------------
 # Step 7 — Update Ticket / Escalate / Route
 # ---------------------------------------------------------------------------
 

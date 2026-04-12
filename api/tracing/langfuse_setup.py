@@ -32,10 +32,10 @@ def get_langfuse_handler(
 ):
     """
     Returns a Langfuse CallbackHandler for LangChain/LangGraph tracing.
-    Returns a no-op stub when Langfuse keys are not configured.
+    Returns None when Langfuse keys are not configured.
     """
     if not _langfuse_available:
-        return _NoOpHandler()
+        return None
 
     from langfuse.langchain import CallbackHandler
     return CallbackHandler()
