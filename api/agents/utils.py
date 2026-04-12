@@ -22,11 +22,16 @@ def resolve_tool(tool_name: str):
     return fn
 
 
+from langchain_core.tools import tool as lc_tool, BaseTool
+
+
 def wrap_as_lc_tool(tool_name: str):
     """Wraps a plain function as a LangChain tool, preserving docstring and signature."""
     fn = resolve_tool(tool_name)
     if fn is None:
         return None
+    if isinstance(fn, BaseTool):
+        return fn
     return lc_tool(fn)
 
 

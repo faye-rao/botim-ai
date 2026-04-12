@@ -19,8 +19,8 @@ async def init_checkpointer() -> None:
         return
 
     if not DB_URI:
-        from langgraph.checkpoint.memory import MemorySaver
-        _checkpointer = MemorySaver()
+        from langgraph.checkpoint.memory import InMemorySaver
+        _checkpointer = InMemorySaver()
         logger.info("POSTGRES_URI not set — using in-memory checkpointer (dev mode)")
         return
 
