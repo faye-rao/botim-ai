@@ -63,7 +63,7 @@ def _resolve_tools_for_skill(skill_name: str) -> list[BaseTool]:
         return [route_to_main]
 
     # Lazy import of shared remittance tools as fallback
-    import api.skills.local.remittance.scripts.mock_tools as _mock_tools
+    import api.skills.local.scripts.mock_tools as _mock_tools
 
     resolved: list[BaseTool] = [route_to_main]
     for tool_name in skill_def.allowed_tools:
@@ -214,11 +214,12 @@ async def agent_node(state: SkillRemittanceState) -> dict:
     
     if skill_def:
         system_content = (
-            f"You are a Botim remittance support agent.\n\n"
-            f"=== Session Context ===\n"
-            f"{context_str}\n\n"
-            f"=== Active Skill: {active_skill_name} ===\n\n"
-            f"{skill_def.body}"
+        f"You are a Botim remittance support agent.\n\n"
+        f"=== Session Context (ALREADY VERIFIED — DO NOT ASK USER FOR THESE) ===\n"
+        f"user_id: {state['metadata'].get('user_id')}\n"
+        f"ticket_id: {state['metadata'].get('ticket_id')}\n\n"
+        f"=== Active Skill: {active_skill_name} ===\n\n"
+        f"{skill_def.body}"
         )
     else:
         system_content = (
