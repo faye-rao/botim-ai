@@ -22,7 +22,7 @@ from langgraph.config import get_stream_writer
 from langgraph.types import interrupt
 from typing_extensions import TypedDict
 
-from api.agents.state import AgentState
+from api.agents.state import AgentState, get_channel_guidelines
 from api.agents.routing import (
     ROUTE_TO_MAIN,
     check_route_to_main,
@@ -269,7 +269,7 @@ async def intent_clarification_respond(state: RemittanceState) -> dict:
             "transfer cancellation, transfer failure check) and ask them to choose one."
         )
 
-    system = f"{REMITTANCE_SCOPE}\n{LLM_GUIDELINES}\n\n{task}"
+    system = f"{REMITTANCE_SCOPE}\n{LLM_GUIDELINES}\n{get_channel_guidelines(state)}\n{task}"
     llm = _get_llm()
     response = await llm.ainvoke(
         [SystemMessage(content=system)] + state["messages"],
@@ -347,7 +347,7 @@ async def identify_transfer_respond(state: RemittanceState) -> dict:
     writer({"type": "node_output", "node": "identify_transfer_respond", "content": f"Presenting transfer to user ({len(filtered)} candidate(s) remaining)"})
 
     system = (
-        f"{REMITTANCE_SCOPE}\n{LLM_GUIDELINES}\n\n"
+        f"{REMITTANCE_SCOPE}\n{LLM_GUIDELINES}\n{get_channel_guidelines(state)}\n"
         f"The current date is {datetime.now().strftime('%Y-%m-%d')}. \n\n"
         "Below are the user's recent transfers. Based on the conversation, identify "
         "the ONE transfer most relevant to the user's request.\n"
@@ -540,13 +540,22 @@ async def escalate_node(state: RemittanceState) -> dict:
             "reason": instruction,
         }
     )
-    content = (
-        "I've escalated your case to a specialist who will follow up "
-        "with you shortly. Your ticket reference is "
-        f"{ticket_id}.\n\nPlease wait for your case to be resolved."
+    writer({"type": "ticket_info", "ticket_id": ticket_id})
+
+    system = (
+        f"{REMITTANCE_SCOPE}\n{LLM_GUIDELINES}\n{get_channel_guidelines(state)}\n"
+        "The user's case has been escalated to a human specialist. "
+        "Compose a brief, friendly message letting the user know that a specialist "
+        "will follow up with them shortly and that they should wait for their case "
+        "to be resolved. Do NOT mention any ticket IDs or reference numbers."
     )
-    writer({"type": "template_message", "content": content})
-    return {"messages": [AIMessage(content=content)]}
+    llm = _get_llm()
+    response = await llm.ainvoke(
+        [SystemMessage(content=system)] + state["messages"],
+        config={"tags": ["chat"]},
+    )
+
+    return {"messages": [response]}
 
 
 # Step 7 Case B-1 — Respond to User [LLM] ────────────────────────────────────
@@ -578,7 +587,7 @@ async def respond_to_user_respond(state: RemittanceState) -> dict:
             "If the user asks something out of scope, call the route_to_main tool."
         )
 
-    system = f"{REMITTANCE_SCOPE}\n{LLM_GUIDELINES}\n\n{task}"
+    system = f"{REMITTANCE_SCOPE}\n{LLM_GUIDELINES}\n{get_channel_guidelines(state)}\n{task}"
     llm = _get_llm()
     response = await llm.ainvoke(
         [SystemMessage(content=system)] + state["messages"],

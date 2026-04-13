@@ -37,6 +37,7 @@ class InvokeRequest(BaseModel):
     ticket_id: str
     session_id: Optional[str] = None
     is_admin: bool = False
+    input_channel: str = "text"
 
 
 @router.post("/chat")
@@ -61,6 +62,7 @@ async def chat_endpoint(request: InvokeRequest):
             "ticket_id": request.ticket_id,
             "channel": "API",
             "is_admin": request.is_admin,
+            "input_channel": request.input_channel,
         }
     }
 
@@ -161,6 +163,7 @@ async def chat_stream_endpoint(request: InvokeRequest):
                 "ticket_id": request.ticket_id,
                 "channel": "API_SSE",
                 "is_admin": request.is_admin,
+                "input_channel": request.input_channel,
             }
         }
 
@@ -237,6 +240,9 @@ async def chat_stream_endpoint(request: InvokeRequest):
                     elif data.get("type") == "domain":
                         current_domain = data["content"]
                         yield f"event: domain\ndata: {json.dumps({'domain': current_domain})}\n\n"
+
+                    elif data.get("type") == "ticket_info":
+                        yield f"event: ticket_info\ndata: {json.dumps({'ticket_id': data['ticket_id']})}\n\n"
 
                     elif data.get("type") == "node_output":
                         node_outputs[data["node"]] = data["content"]

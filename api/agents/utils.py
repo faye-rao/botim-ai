@@ -5,6 +5,7 @@ from langchain_openai import ChatOpenAI
 from langchain_core.messages import SystemMessage, ToolMessage, HumanMessage
 from langchain_core.tools import tool as lc_tool
 from api.skills.registry import registry
+from api.agents.state import get_channel_guidelines
 from pathlib import Path
 from dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
@@ -81,7 +82,7 @@ async def skill_agent(state: dict) -> dict:
     )
     llm_with_tools = llm.bind_tools(lc_tools) if lc_tools else llm
 
-    sys_msg = SystemMessage(content=rendered_body)
+    sys_msg = SystemMessage(content=rendered_body + get_channel_guidelines(state))
     current_messages = [sys_msg] + messages
     tools_used = []
 
