@@ -1,6 +1,7 @@
 'use client';
 import { useRef, useEffect } from 'react';
 import { Box, Group, Text, ScrollArea, Loader } from '@mantine/core';
+import ReactMarkdown from 'react-markdown';
 import { Message } from '@/lib/types';
 
 const formatTime = (date: Date) =>
@@ -46,7 +47,9 @@ function MessageBubble({ message }: { message: Message }) {
           </Box>
         ) : (
           <Box style={{ padding: '8px 12px', borderRadius: 12, borderTopLeftRadius: 2, background: '#f5f3ff', color: '#1f2937', border: '1px solid #ede9fe' }}>
-            <Text size="xs" style={{ lineHeight: 1.6, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{message.content}</Text>
+            <Box style={{ fontSize: 12, lineHeight: 1.6, wordBreak: 'break-word' }} className="markdown-body">
+              <ReactMarkdown>{message.content}</ReactMarkdown>
+            </Box>
           </Box>
         )}
       </Box>
