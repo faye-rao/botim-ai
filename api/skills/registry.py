@@ -3,14 +3,17 @@ import importlib
 import yaml
 from pathlib import Path
 from typing import Dict, Optional, List, Callable
+from langchain_core.tools import BaseTool
 from .models import SkillDefinition
+
+_SKIP_DIRS = {"__pycache__", "scripts"}
 
 
 class SkillRegistry:
     def __init__(self, skills_dir: str):
         self.skills_dir = Path(skills_dir)
         self.catalog: Dict[str, SkillDefinition] = {}
-        self.local_tools: Dict[str, Callable] = {}  # tool_name → callable (skill-local tools)
+        self.local_tools: Dict[str, Callable] = {}
 
     def scan_skills(self):
         """Discovers and parses all SKILL.md files in the skills directory."""
@@ -21,8 +24,17 @@ class SkillRegistry:
         self.catalog.clear()
         self.local_tools.clear()
 
+        # Step 1: Load shared tools FIRST — local/scripts/mock_tools.py
+        shared_tools_path = (self.skills_dir / "scripts" / "mock_tools.py").resolve()
+        self._register_tools_from_path(shared_tools_path, "shared")
+
+        # Step 2: Parse every skill directory
+        pending_validation: List[tuple] = []
+
         for skill_dir in self.skills_dir.iterdir():
             if not skill_dir.is_dir():
+                continue
+            if skill_dir.name in _SKIP_DIRS:
                 continue
 
             skill_md_path = skill_dir / "SKILL.md"
@@ -50,13 +62,11 @@ class SkillRegistry:
                 allowed_tools_str = fm.get("allowed-tools") or ""
                 allowed_tools = [t.strip() for t in str(allowed_tools_str).split(",") if t.strip()]
 
-                # For standard skills: auto-register local tools and validate
-                # Subgraph skills use direct imports — their tools are not
-                # resolved via resolve_tool() and should not be registered
-                # (they may be @tool-decorated, which would double-wrap)
                 if skill_type != "subgraph":
-                    self._register_local_tools(skill_dir, name)
-                    self._validate_tools(allowed_tools, name)
+                    # Register any skill-local tools (e.g. faq has its own scripts/)
+                    skill_tools_path = (skill_dir / "scripts" / "mock_tools.py").resolve()
+                    self._register_tools_from_path(skill_tools_path, name)
+                    pending_validation.append((allowed_tools, name))
 
                 skill_def = SkillDefinition(
                     name=name,
@@ -68,7 +78,6 @@ class SkillRegistry:
                     metadata=fm.get("metadata", {}),
                 )
 
-                # For subgraph-type skills, load and compile the subgraph
                 if skill_type == "subgraph":
                     skill_def = self._load_subgraph(skill_def, fm)
 
@@ -78,31 +87,46 @@ class SkillRegistry:
             except Exception as e:
                 print(f"Error scanning skill {skill_dir.name}: {e}")
 
+        # Step 3: Validate after ALL tools are registered
+        for allowed_tools, skill_name in pending_validation:
+            self._validate_tools(allowed_tools, skill_name)
+
     # ── Private helpers ────────────────────────────────────────────────────────
 
-    def _register_local_tools(self, skill_dir: Path, skill_name: str):
-        """Auto-register callable tools from a skill's scripts/mock_tools.py, if present."""
-        tools_path = skill_dir / "scripts" / "mock_tools.py"
+    def _register_tools_from_path(self, tools_path: Path, skill_name: str):
+        """Register BaseTool instances from a given mock_tools.py path."""
         if not tools_path.exists():
             return
         try:
-            # Build dotted module path relative to the project root
-            project_root = Path(os.path.dirname(__file__)).parent.parent
+            # registry.py → api/skills/registry.py
+            # project_root = parent(parent(parent(registry.py)))
+            project_root = Path(os.path.abspath(__file__)).parent.parent.parent
             rel = tools_path.relative_to(project_root).with_suffix("")
             module_path = ".".join(rel.parts)
             module = importlib.import_module(module_path)
+
             registered = []
             for attr_name in dir(module):
                 if attr_name.startswith("_"):
                     continue
                 fn = getattr(module, attr_name)
-                if callable(fn) and not isinstance(fn, type):
+                # @tool decorator wraps functions into BaseTool instances
+                # Only register BaseTool instances — skip raw callables,
+                # imported decorators (like `tool` itself), and classes
+                if isinstance(fn, BaseTool):
                     self.local_tools[attr_name] = fn
                     registered.append(attr_name)
+
             if registered:
                 print(f"  Registered local tools for '{skill_name}': {', '.join(registered)}")
         except Exception as e:
             print(f"  Warning: Could not load local tools for '{skill_name}': {e}")
+
+    def _register_local_tools(self, skill_dir: Path, skill_name: str):
+        """Convenience wrapper: register tools from skill_dir/scripts/mock_tools.py."""
+        self._register_tools_from_path(
+            (skill_dir / "scripts" / "mock_tools.py").resolve(), skill_name
+        )
 
     def _validate_tools(self, allowed_tools: List[str], skill_name: str):
         """Warn at startup if any declared tool cannot be resolved."""
