@@ -11,5 +11,5 @@ langfuse
 pyyaml
 pydantic
 dotenv
-
 jinja2
+langchain-mcp-adapters
