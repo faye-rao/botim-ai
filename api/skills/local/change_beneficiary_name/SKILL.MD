@@ -4,7 +4,7 @@ description: "Handle recipient name change requests on an existing remittance tr
 allowed-tools: get_recent_transactions, get_transfer_status, create_support_case, generate_case_summary, handoff_to_human
 metadata:
   author: botim-platform
-  version: "1.3"
+  version: "1.4"
   domain: remittance
 ---
 # Name Change Skill
@@ -45,23 +45,23 @@ Firmly reject if:
 
 **Step 1 [ACTION]**: Check the Session Context for `user_id`. If missing, ask the user first.
 
-**Step 2 [ACTION]**: Check if the user provided a specific `transaction_ref` in their message.
-- If YES: proceed to Step 3 directly.
+**Step 2 [ACTION]**: Call `create_support_case` immediately with category `change_name`. Do not wait for transfer confirmation. This binds a live chat ticket to this session as soon as intent is clear.
+
+**Step 3 [ACTION]**: Check if the user provided a specific `transaction_ref` in their message.
+- If YES: proceed to Step 4 directly.
 - If NO: call `get_recent_transactions(user_id, days_lookback=3)` and silently fuzzy match based on any hints the user gave (amount, recipient name, destination country, date like "yesterday"). Display matching transfers as a masked list (e.g. TRF-****1001) and ask: "Is this the transfer you want to update?" Wait for confirmation before proceeding.
 
-**Step 3 [ACTION]**: Call `get_transfer_status` using the confirmed `transaction_ref`.
+**Step 4 [ACTION]**: Call `get_transfer_status` using the confirmed `transaction_ref`.
 
-**Step 4 [RESPOND]**: Show transfer details: amount, current recipient name, channel, status, date. Ask explicit confirmation: "Is this the transfer you want to update?" Wait for yes.
+**Step 5 [RESPOND]**: Show transfer details: amount, current recipient name, channel, status, date. Ask explicit confirmation: "Is this the transfer you want to update?" Wait for yes.
 
-**Step 5 [RESPOND]**: Ask for the corrected full name. Then ask: "Does this name exactly match the recipient's government ID?" Do not proceed unless user confirms yes.
+**Step 6 [RESPOND]**: Ask for the corrected full name. Then ask: "Does this name exactly match the recipient's government ID?" Do not proceed unless user confirms yes.
 
-**Step 6 [ACTION]**: Evaluate eligibility using the Eligibility Rules above based on status and channel from Step 3.
+**Step 7 [ACTION]**: Evaluate eligibility using the Eligibility Rules above based on status and channel from Step 4.
 
-**Step 7 [RESPOND]**: If NOT eligible, explain reason briefly in plain language and stop. Do not create case.
+**Step 8 [RESPOND]**: If NOT eligible, explain reason briefly in plain language and stop.
 
-**Step 8 [RESPOND]**: If eligible, output compliance disclaimer first: "We will attempt to update the recipient's name, but this is subject to approval by the partner. We cannot guarantee the change will be applied."
-
-**Step 9 [ACTION]**: Call `create_support_case` with category `change_name` and include new name.
+**Step 9 [RESPOND]**: If eligible, output compliance disclaimer first: "We will attempt to update the recipient's name, but this is subject to approval by the partner. We cannot guarantee the change will be applied."
 
 **Step 10 [RESPOND]**: Confirm attempt started, provide in-app operation guide, state refund timeline if change fails (Wallet instant, Bank or Card 3 to 5 business days).
 
@@ -77,7 +77,6 @@ Escalate immediately if ANY apply:
 
 ## RULES
 - Always handle ONE transfer per run. Lock on confirmed transaction_ref before any action.
-- NEVER call create_support_case without completing Steps 1 through 5.
 - NEVER guarantee outcome. Use "we will attempt", "subject to partner approval", "based on current status".
 - Do not use internal jargon (SLA, partner network, eligibility engine).
 - Keep responses to 2 to 4 sentences. Lead with whether change is possible.

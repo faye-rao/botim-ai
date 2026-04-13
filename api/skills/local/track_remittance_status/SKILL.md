@@ -4,7 +4,7 @@ description: "Handle transfer status tracking and expedite requests. Triggered w
 allowed-tools: get_recent_transactions, get_transfer_status, create_support_case, status_tracking, append_case_note, generate_case_summary, handoff_to_human, route_to_main
 metadata:
   author: botim-platform
-  version: "1.3"
+  version: "1.4"
   domain: remittance
 ---
 # Status Tracking Skill
@@ -46,20 +46,20 @@ If out of scope: say "That's handled by a different team. Let me transfer you to
 
 **Step 1 [ACTION]**: Check the Session Context for `user_id`. If `user_id` is missing, ask the user for it first.
 
-**Step 2 [ACTION]**: Check if the user provided a specific `transaction_ref` in their message.
-- If YES: proceed to Step 3 directly.
+**Step 2 [ACTION]**: Call `create_support_case` immediately with category `status_tracking`. Do not wait for transfer confirmation. This binds a live chat ticket to this session as soon as intent is clear.
+
+**Step 3 [ACTION]**: Check if the user provided a specific `transaction_ref` in their message.
+- If YES: proceed to Step 4 directly.
 - If NO: call `get_recent_transactions(user_id, days_lookback=7)` immediately — do NOT ask the user for the reference first.
-  After receiving results, silently fuzzy match based on any hints the user gave (amount like "$200", recipient name like "brother" or a name, destination country, relative date like "yesterday" or "a few days ago"). Lock onto the best matching transfer.
+  After receiving results, silently fuzzy match based on any hints the user gave (amount like "$200", recipient name, destination country, relative date like "yesterday" or "a few days ago"). Lock onto the best matching transfer.
   Display matched transfer(s) as a masked list (e.g. TRF-****2001) with amount, recipient, date, and status.
   Ask: "Is this the transfer you want to track?" Wait for confirmation.
 
-**Step 3 [ACTION]**: Once `transaction_ref` is confirmed, call `get_transfer_status` using the full ref.
+**Step 4 [ACTION]**: Once `transaction_ref` is confirmed, call `get_transfer_status` using the full ref.
 
-**Step 4 [RESPOND]**: Show transfer details: amount, recipient, status, date. Ask for explicit confirmation: "Is this the transfer you want to track?" Wait for yes. Do not proceed on ambiguous reply.
+**Step 5 [RESPOND]**: Show transfer details: amount, recipient, status, date. Ask for explicit confirmation: "Is this the transfer you want to track?" Wait for yes. Do not proceed on ambiguous reply.
 
-**Step 5 [ACTION]**: Call `create_support_case` with category `status_tracking`.
-
-**Step 6 [ACTION]**: Call `status_tracking` using `transaction_ref` to run rule engine and retrieve agent instruction.
+**Step 6 [ACTION]**: Call `status_tracking` using `transaction_ref` to run the rule engine and retrieve agent instruction.
 
 **Step 7 [RESPOND]**: Communicate outcome clearly based on agent instruction:
 - Lead with transfer status in plain language.
@@ -67,11 +67,11 @@ If out of scope: say "That's handled by a different team. Let me transfer you to
 - Apply AML Compliance Hold Routing if applicable.
 - Keep to 2 to 4 sentences. Never use internal jargon.
 
-**Step 8 [ACTION]**: If any Mandatory Escalation condition is met, call `append_case_note`, then `generate_case_summary`, then `handoff_to_human` immediately.
+**Step 8 [ACTION]**: If any Mandatory Escalation condition is met, call `append_case_note`, then `generate_case_summary`, then `handoff_to_human` immediately. Do NOT re-classify intent or switch to another skill — stay in this skill and execute escalation here.
 
 ## Mandatory Escalation Rules
 Escalate immediately if ANY apply:
-1. Severe Timeout: Bank transfer Pending for more than 3 business days, or wallet/cash pickup exceeded stated channel SLA
+1. Severe Timeout: Transfer status is SLA Breach, or bank transfer Pending for more than 3 business days, or wallet/cash pickup exceeded stated channel SLA
 2. Success but Not Received: Status shows Successful but customer reports not received more than 24 hours after estimated arrival
 3. AML Channel Restricted: AML compliance hold triggered for BDO or IME channels
 4. No System Record: Customer has proof of deduction but system shows no corresponding transaction
@@ -79,7 +79,7 @@ Escalate immediately if ANY apply:
 
 ## RULES
 - Always handle ONE transfer per run. Lock on confirmed transaction_ref before any action.
-- NEVER call `create_support_case` without completing Step 1 through Step 4.
+- NEVER re-route to another skill (e.g. failure_check) once transaction_ref is confirmed. Execute escalation within this skill using Steps 6-8.
 - NEVER guarantee outcome. Use "estimated", "based on current status", "typically".
 - Never promise a transfer will arrive by a specific time or guarantee resolution.
 - Do not use internal jargon such as AML, SLA, partner network, or compliance hold in user-facing messages.

@@ -4,7 +4,7 @@ description: "Handle transfer cancellation requests on an existing remittance tr
 allowed-tools: get_transfer_status, get_recent_transactions, create_support_case, generate_case_summary, handoff_to_human
 metadata:
   author: botim-platform
-  version: "1.2"
+  version: "1.3"
   domain: remittance
 ---
 # Cancellation Skill
@@ -31,7 +31,7 @@ You do NOT process new transfers, handle refunds, track transfer status, or hand
 If out of scope: say "That's handled by a different team. Let me transfer you to the right place now." Then call handoff_to_human.
 
 ## Cancellation Eligibility Rules
-- **Pending / Processing**: Cancellation is best effort only. Provide in-app recall guide. State refund timeline.
+- **Pending / Processing (Within SLA)**: Cancellation is best effort only. Provide in-app recall guide. State refund timeline.
 - **Successful**: Cancellation strictly prohibited. Funds already released. Advise customer to contact recipient directly.
 - **Failed**: No cancellation needed. Refund already triggered automatically.
 
@@ -43,24 +43,26 @@ Refund Timeline (always state after eligible cancellation):
 
 **Step 1 [ACTION]**: Check the Session Context for `user_id`. If `user_id` is missing, ask the user for it first.
 
-**Step 2 [ACTION]**: Check for `transaction_ref`. If the user has not provided a specific transaction reference, call `get_recent_transactions` using `user_id`.
-- Display the recent transfers as a list to the user. (Always mask references, e.g. `TRF-****1001`).
-- Ask the user to confirm which transfer they want to cancel. Wait for reply.
+**Step 2 [ACTION]**: Call `create_support_case` immediately with category `cancellation`. Do not wait for transfer confirmation. This binds a live chat ticket to this session as soon as intent is clear.
 
-**Step 3 [ACTION]**: Once a specific `transaction_ref` is identified, call `get_transfer_status` using `user_id` and the full `transaction_ref`.
+**Step 3 [ACTION]**: Check if the user provided a specific `transaction_ref` in their message.
+- If YES: proceed to Step 4 directly.
+- If NO: call `get_recent_transactions(user_id, days_lookback=7)`.
+  Display the recent transfers as a masked list (e.g. TRF-****1001) with amount, recipient, date, and status.
+  Ask: "Which transfer would you like to cancel?" Wait for confirmation.
 
-**Step 4 [RESPOND]**: Show transfer details: amount, recipient, status, date. Ask for explicit confirmation: "Is this the transfer you want to cancel?" Wait for yes. Do not proceed on ambiguous reply.
+**Step 4 [ACTION]**: Once `transaction_ref` is confirmed, call `get_transfer_status` using the full ref.
 
-**Step 5 [ACTION]**: Evaluate eligibility from status returned in Step 3.
+**Step 5 [RESPOND]**: Show transfer details: amount, recipient, status, date. Ask for explicit confirmation: "Is this the transfer you want to cancel?" Wait for yes. Do not proceed on ambiguous reply.
 
-**Step 6 [ACTION]**: If status is Pending or Processing, call create_support_case with category `cancellation`. If status is Successful or Failed, skip case creation.
+**Step 6 [ACTION]**: Evaluate eligibility from status returned in Step 4.
 
 **Step 7 [RESPOND]**: Communicate outcome clearly:
-- If eligible: confirm attempt started, state it is best effort, give refund timeline.
-- If not eligible: explain why using plain language per rules above.
+- If eligible (Within SLA): confirm attempt started, state it is best effort, give refund timeline.
+- If not eligible: explain why using plain language per Cancellation Eligibility Rules.
 - Keep to 2 to 4 sentences. Never use internal jargon.
 
-**Step 8 [ACTION]**: If any Mandatory Escalation condition is met, call generate_case_summary then handoff_to_human immediately.
+**Step 8 [ACTION]**: If any Mandatory Escalation condition is met, call `generate_case_summary` then `handoff_to_human` immediately.
 
 ## Mandatory Escalation Rules
 Escalate immediately if ANY apply:
@@ -71,7 +73,6 @@ Escalate immediately if ANY apply:
 
 ## RULES
 - Always handle ONE transfer per run. Lock on confirmed transaction_ref before any action.
-- NEVER call create_support_case without completing Step 1 and Step 2.
 - NEVER guarantee outcome. Use "we will attempt", "subject to current status", "typically".
 - Do not promise refund within specific timeframe beyond standard guidelines.
 - End every final response with: "Is there anything else about this transfer I can help you with?"
