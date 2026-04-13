@@ -14,7 +14,7 @@ import json
 import uuid
 import httpx
 
-BASE_URL = "http://localhost:5000/agent"
+BASE_URL = "http://localhost:5001/agent"
 TIMEOUT  = 60.0
 
 R   = "\033[0m";  B   = "\033[1m";  D   = "\033[2m"
@@ -187,10 +187,10 @@ async def run_tests():
     print(f"\n  {D}Target: {BASE_URL}/chat/stream{R}")
     async with httpx.AsyncClient() as client:
         try:
-            r = await client.get("http://localhost:5000/", timeout=5)
+            r = await client.get("http://localhost:5001/", timeout=5)
             print(f"  {GRN}Server: {r.json().get('message', 'ok')}{R}")
         except Exception:
-            print(f"  {RED}Server not reachable at localhost:5000 — start uvicorn first{R}")
+            print(f"  {RED}Server not reachable at localhost:5001 — start uvicorn first{R}")
             return
 
         await scenario_1(client)
