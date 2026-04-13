@@ -4,6 +4,7 @@ import json
 import time
 from typing import AsyncGenerator, Optional
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, FastAPI
 from fastapi.responses import StreamingResponse
@@ -55,7 +56,10 @@ async def chat_endpoint(request: InvokeRequest):
         }
 
     input_state = {
-        "messages": [HumanMessage(content=request.user_input)],
+        "messages": [HumanMessage(
+            content=request.user_input,
+            additional_kwargs={"timestamp": datetime.now(timezone.utc).isoformat()}
+        )],
         "metadata": {
             "thread_id": thread_id,
             "user_id": request.user_id,
@@ -91,7 +95,10 @@ async def chat_endpoint(request: InvokeRequest):
         try:
             state_snapshot = await agent_graph.aget_state(config)
             if state_snapshot.next:
-                payload = Command(resume={"messages": [HumanMessage(content=request.user_input)]})
+                payload = Command(resume={"messages": [HumanMessage(
+                    content=request.user_input,
+                    additional_kwargs={"timestamp": datetime.now(timezone.utc).isoformat()}
+                )]})
             else:
                 payload = input_state
         except KeyError:
@@ -113,7 +120,6 @@ async def chat_endpoint(request: InvokeRequest):
         logger.error(f"Error invoking agent graph for thread {thread_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Agent execution fault encountered")
 
-
 @router.post("/chat/stream")
 async def chat_stream_endpoint(request: InvokeRequest):
     thread_id = f"{request.user_id}::{request.ticket_id}::{request.session_id}"
@@ -127,7 +133,6 @@ async def chat_stream_endpoint(request: InvokeRequest):
         if guard["result"] == "blocked":
             blocked_msg = get_blocked_response(guard.get("category", "unknown"))
 
-            # Trace events so admin panel and mermaid chart reflect the block
             if request.is_admin:
                 node_end_data = {"node": "guardrails", "duration_ms": guard_ms, "output": f"Blocked: {guard.get('category', 'unknown')}"}
                 yield f"event: node_end\ndata: {json.dumps(node_end_data)}\n\n"
@@ -156,7 +161,10 @@ async def chat_stream_endpoint(request: InvokeRequest):
             return
 
         input_state = {
-            "messages": [HumanMessage(content=request.user_input)],
+            "messages": [HumanMessage(
+                content=request.user_input,
+                additional_kwargs={"timestamp": datetime.now(timezone.utc).isoformat()}
+            )],
             "metadata": {
                 "thread_id": thread_id,
                 "user_id": request.user_id,
@@ -192,7 +200,10 @@ async def chat_stream_endpoint(request: InvokeRequest):
             try:
                 state_snapshot = await agent_graph.aget_state(config)
                 if state_snapshot.next:
-                    payload = Command(resume={"messages": [HumanMessage(content=request.user_input)]})
+                    payload = Command(resume={"messages": [HumanMessage(
+                        content=request.user_input,
+                        additional_kwargs={"timestamp": datetime.now(timezone.utc).isoformat()}
+                    )]})
                 else:
                     payload = input_state
             except KeyError:
@@ -204,7 +215,6 @@ async def chat_stream_endpoint(request: InvokeRequest):
             node_outputs = {}
             current_domain = None
 
-            # Renames the generic skill_agent node to the active skill name
             def _display_name(node_name: str) -> str:
                 if current_domain and node_name == "skill_agent":
                     return f"{current_domain}_agent"
@@ -265,9 +275,8 @@ async def chat_stream_endpoint(request: InvokeRequest):
                             node_end_data = {'node': display_node, 'duration_ms': duration_ms}
                             output = node_outputs.pop(node_name, None)
                             if output is not None:
-                                node_end_data['output'] = output  
+                                node_end_data['output'] = output
                             yield f"event: node_end\ndata: {json.dumps(node_end_data)}\n\n"
-
 
             asyncio.get_event_loop().run_in_executor(None, langfuse_handler._langfuse_client.flush)
 
