@@ -3,6 +3,9 @@ Remittance agent tools (v4).
 Dummy implementations — will be replaced by an MCP server in a future iteration.
 """
 
+import json
+import os
+import re
 from datetime import datetime, timezone
 from langchain_core.tools import tool
 
@@ -58,7 +61,7 @@ TRANSFER_DATA: dict = {
         "sender_name": "Salah Imad",
         "recipient_name": "Osman Atiya",
         "destination_country": "EG",
-        "status": "SLA Breach",          # System Issue → SLA Breach for escalation scenario
+        "status": "SLA Breach",
         "channel": "Bank Transfer",
         "created_at": "2026-04-07T08:00:00Z",
         "estimated_delivery": "2026-04-09T14:00:00Z",
@@ -310,7 +313,6 @@ def change_name(transfer_id: str) -> dict:
     channel = transfer_details.get("channel", "")
     status  = transfer_details.get("status", "")
 
-    # Rule 1: Only Cash Pickup channel is eligible
     if channel != "Cash Pickup":
         return {
             "name_change_status": "not_allowed",
@@ -322,7 +324,6 @@ def change_name(transfer_id: str) -> dict:
             ),
         }
 
-    # Rule 2: Only Pending / Processing (Within SLA) status is eligible
     if status not in ("Within SLA", "Pending", "Processing"):
         return {
             "name_change_status": "not_allowed",
@@ -431,3 +432,113 @@ def route_to_main(reason: str) -> dict:
     return {
         "routed": True,
     }
+
+
+# ---------------------------------------------------------------------------
+# FAQ & Pricing
+# ---------------------------------------------------------------------------
+
+_FEE_RATES: dict[tuple[str, str], float] = {
+    ("AED", "INR"): 0.012,
+    ("AED", "PKR"): 0.015,
+    ("AED", "PHP"): 0.018,
+    ("AED", "BDT"): 0.020,
+    ("AED", "LKR"): 0.022,
+    ("AED", "NPR"): 0.025,
+    ("AED", "USD"): 0.008,
+    ("AED", "GBP"): 0.010,
+}
+
+_DEFAULT_FEE_RATE = 0.030
+
+_FX_RATES: dict[tuple[str, str], float] = {
+    ("AED", "INR"): 22.65,
+    ("AED", "PKR"): 77.80,
+    ("AED", "PHP"): 15.42,
+    ("AED", "BDT"): 29.55,
+    ("AED", "LKR"): 83.10,
+    ("AED", "NPR"): 36.20,
+    ("AED", "USD"): 0.272,
+    ("AED", "GBP"): 0.215,
+    ("AED", "EUR"): 0.250,
+    ("AED", "SGD"): 0.368,
+}
+
+_DEFAULT_FX_RATE = 1.0
+
+_STOP_WORDS = {
+    "the", "a", "an", "is", "are", "was", "were", "be", "been", "being",
+    "have", "has", "had", "do", "does", "did", "will", "would", "could",
+    "should", "may", "might", "can", "shall", "for", "and", "nor", "but",
+    "or", "yet", "so", "in", "on", "at", "to", "from", "by", "with",
+    "about", "into", "through", "during", "before", "after", "above",
+    "below", "between", "out", "off", "over", "under", "again", "further",
+    "then", "once", "here", "there", "when", "where", "why", "how", "all",
+    "each", "every", "both", "few", "more", "most", "other", "some", "such",
+    "no", "not", "only", "own", "same", "than", "too", "very", "just",
+    "because", "as", "until", "while", "of", "that", "this", "what",
+    "which", "who", "whom", "its", "you", "your", "i", "me", "my", "we",
+    "use", "get", "need", "want", "like", "know", "make", "take",
+    "botim", "app", "please", "help", "tell", "support",
+}
+
+_RELEVANCE_THRESHOLD = 0.5
+
+
+@tool
+def estimate_fee(
+    dest_currency: str,
+    amount: float,
+    source_currency: str = "AED",
+) -> dict:
+    """Estimate the handling fee for a remittance route."""
+    route = (source_currency.upper(), dest_currency.upper())
+    rate = _FEE_RATES.get(route, _DEFAULT_FEE_RATE)
+    fee_amount = round(amount * rate, 2)
+    return {
+        "fee_amount": fee_amount,
+        "current_time": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@tool
+def estimate_fx(
+    dest_currency: str,
+    amount: float = 1.0,
+    source_currency: str = "AED",
+) -> dict:
+    """Estimate the exchange rate and converted amount for a remittance route."""
+    route = (source_currency.upper(), dest_currency.upper())
+    rate = _FX_RATES.get(route, _DEFAULT_FX_RATE)
+    converted_amount = round(amount * rate, 2)
+    return {
+        "rate": rate,
+        "converted_amount": converted_amount,
+        "current_time": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@tool
+def query_knowledge_base(user_query: str) -> list[str]:
+    """Search the Botim knowledge base and return the top 3 closest matching answers."""
+    kb_path = os.path.join(os.path.dirname(__file__), "..", "bottim_global_faq", "botim-faqs.json")
+    with open(kb_path, "r", encoding="utf-8") as f:
+        entries = json.load(f)
+
+    q_clean = re.sub(r'[^\w\s]', '', user_query.lower())
+    words = [w for w in q_clean.split() if len(w) > 2 and w not in _STOP_WORDS]
+
+    if not words:
+        return []
+
+    min_score = max(1 if len(words) == 1 else 2, len(words) * _RELEVANCE_THRESHOLD)
+
+    scored = []
+    for entry in entries:
+        searchable = (entry.get("question", "") + " " + entry.get("answer", "")).lower()
+        score = sum(1 for w in words if w in searchable)
+        if score >= min_score:
+            scored.append((score, entry.get("answer", "")))
+
+    scored.sort(key=lambda x: x[0], reverse=True)
+    return [answer for _, answer in scored[:3]]

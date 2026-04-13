@@ -107,7 +107,9 @@ async def chat_endpoint(request: InvokeRequest):
 
         output_state = await agent_graph.ainvoke(payload, config=config)
         if langfuse_handler:
-            asyncio.get_event_loop().run_in_executor(None, langfuse_handler._langfuse_client.flush)
+            client = getattr(langfuse_handler, '_langfuse_client', None) or getattr(langfuse_handler, 'langfuse', None)
+            if client and hasattr(client, 'flush'):
+                asyncio.get_event_loop().run_in_executor(None, client.flush)
 
         messages = output_state.get("messages", [])
         response_text = messages[-1].content if messages else "No response generated."
@@ -193,7 +195,6 @@ async def chat_stream_endpoint(request: InvokeRequest):
         }
         if langfuse_handler:
             config["callbacks"] = [langfuse_handler]
-
 
         try:
             checkpointer = get_checkpointer()
@@ -289,7 +290,7 @@ async def chat_stream_endpoint(request: InvokeRequest):
                         now = time.perf_counter()
                         duration_ms = round((now - last_node_end) * 1000)
                         last_node_end = now
-                        for node_name in data:
+                        for node_name, node_data in data.items():
                             renamed = _display_name(node_name)
                             executed_nodes.append({"ns": ns, "node": renamed})
                             clean_ns = ns[0].split(":")[0] if ns else ""
@@ -298,10 +299,52 @@ async def chat_stream_endpoint(request: InvokeRequest):
                             output = node_outputs.pop(node_name, None)
                             if output is not None:
                                 node_end_data['output'] = output
+
+                            # ── Tool calls (agent_node → LLM decided to call a tool) ──
+                            if node_name in ("agent_node", "agent") and isinstance(node_data, dict):
+                                messages = node_data.get("messages", [])
+                                tool_calls = []
+                                for msg in messages:
+                                    for tc in getattr(msg, "tool_calls", []):
+                                        tool_calls.append({
+                                            "tool": tc.get("name"),
+                                            "args": tc.get("args", {})
+                                        })
+                                if tool_calls:
+                                    node_end_data["tool_calls"] = tool_calls
+                                    # ── tool_call'ları executed_nodes'a ayrı node olarak ekle ──
+                                    for tc in tool_calls:
+                                        executed_nodes.append({
+                                            "ns": ns,
+                                            "node": tc["tool"],
+                                            "type": "tool_call"
+                                        })
+
+                            # ── Tool results (tools node → tool execution output) ──────
+                            elif node_name == "tools" and isinstance(node_data, dict):
+                                messages = node_data.get("messages", [])
+                                tools_info = []
+                                for msg in messages:
+                                    if hasattr(msg, "name") and hasattr(msg, "tool_call_id"):
+                                        content = msg.content
+                                        if not isinstance(content, str):
+                                            try:
+                                                content = json.dumps(content)
+                                            except Exception:
+                                                content = str(content)
+                                        tools_info.append({
+                                            "tool": msg.name,
+                                            "result": content
+                                        })
+                                if tools_info:
+                                    node_end_data["tools"] = tools_info
+
                             yield f"event: node_end\ndata: {json.dumps(node_end_data)}\n\n"
 
             if langfuse_handler:
-                asyncio.get_event_loop().run_in_executor(None, langfuse_handler._langfuse_client.flush)
+                client = getattr(langfuse_handler, '_langfuse_client', None) or getattr(langfuse_handler, 'langfuse', None)
+                if client and hasattr(client, 'flush'):
+                    asyncio.get_event_loop().run_in_executor(None, client.flush)
 
             mermaid_str = generate_mermaid_from_graph(executed_nodes)
             yield f"event: graph\ndata: {json.dumps({'mermaid': mermaid_str})}\n\n"

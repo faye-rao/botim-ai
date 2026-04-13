@@ -101,11 +101,16 @@ async def skill_agent(state: dict) -> dict:
         for tc in response.tool_calls:
             fn = resolve_tool(tc["name"])
             if fn:
-                result = (
-                    await fn(**tc["args"])
-                    if inspect.iscoroutinefunction(fn)
-                    else fn(**tc["args"])
-                )
+                if isinstance(fn, BaseTool):
+                    result = (
+                        await fn.ainvoke(tc["args"])
+                        if hasattr(fn, "ainvoke")
+                        else fn.invoke(tc["args"])
+                    )
+                elif inspect.iscoroutinefunction(fn):
+                    result = await fn(**tc["args"])
+                else:
+                    result = fn(**tc["args"])
                 tools_used.append(tc["name"])
             else:
                 result = {"error": f"Tool '{tc['name']}' not found."}

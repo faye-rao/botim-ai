@@ -1,7 +1,7 @@
 from langgraph.graph import StateGraph, END
 from .state import AgentState
 from .nodes.guardrails import guardrails_node
-from .nodes.routing import route_node
+from .nodes.routing import route_node, resolve_handler, register_subgraph_family
 from .utils import skill_agent
 from .routing import ROUTE_TO_MAIN
 from .skill_oriented_remittance import create_skill_oriented_remittance_graph
@@ -16,37 +16,79 @@ def route_after_guardrails(state: AgentState) -> str:
 
 
 def route_after_intent(state: AgentState) -> str:
+    """Route to the correct handler node — uses the same resolve_handler
+    function as the SKILL LOCK / loop guard in route_node."""
     domain = state.get("current_domain", "general")
-    skill_def = registry.get_skill(domain)
-    
-    # Remittance is handled by the skill-oriented agent (bypasses old subgraph)
-    if domain == "remittance" or (skill_def and skill_def.metadata.get("domain") == "remittance"):
-        return "skill_remittance"
-        
-    if domain in registry.get_subgraph_skills():
-        return domain
-    return "skill_agent"
+    return resolve_handler(domain)
 
 
 def route_after_to_main(state: AgentState) -> str:
     """After a subgraph skill exits, check if it requested re-routing."""
-    if state.get("error_message") == ROUTE_TO_MAIN:
+    err = state.get("error_message")
+    print(f"[DEBUG route_after_to_main] error_message={err!r}")
+    if err == ROUTE_TO_MAIN:
         return "router"
     return "__end__"
-
 
 def generate_mermaid_from_graph(executed_nodes: list) -> str:
     if not executed_nodes:
         return "graph TD\n  __start__:::first\n  __end__:::last\n  __start__ --> __end__\n  classDef first fill-opacity:0\n  classDef last fill:#bfb6fc"
 
     lines = ["graph TD", "  __start__:::first"]
-
     subgraphs_map = {}
     main_nodes = []
 
     def get_node_id(ns, node):
         return "_".join(list(ns) + [node]).replace("-", "_")
 
+    seen_ids = set()
+
+    for item in executed_nodes:
+        if isinstance(item, str):
+            node = item
+            ns = ()
+            node_type = "default"
+        else:
+            node = item["node"]
+            ns = item["ns"]
+            node_type = item.get("type", "default")
+
+        # tools node'unu gizle — tool_call node'ları zaten gösteriyor
+        if node == "tools":
+            continue
+
+        node_id = get_node_id(ns, node)
+
+        if ns:
+            sg_name = ns[0].split(":")[0]
+            if sg_name not in subgraphs_map:
+                subgraphs_map[sg_name] = []
+            if node_id not in seen_ids:
+                subgraphs_map[sg_name].append((node_id, node, node_type))
+                seen_ids.add(node_id)
+        else:
+            if node_id not in seen_ids:
+                main_nodes.append((node_id, node, node_type))
+                seen_ids.add(node_id)
+
+    for node_id, node, node_type in main_nodes:
+        if node_type == "tool_call":
+            lines.append(f"  {node_id}[🔧 {node}]:::tool")
+        else:
+            lines.append(f"  {node_id}[{node}]")
+
+    for sg_name, nodes in subgraphs_map.items():
+        lines.append(f"  subgraph {sg_name}")
+        for node_id, node, node_type in nodes:
+            if node_type == "tool_call":
+                lines.append(f"    {node_id}[🔧 {node}]:::tool")
+            else:
+                lines.append(f"    {node_id}[{node}]")
+        lines.append("  end")
+
+    lines.append("  __end__:::last")
+
+    prev_id = "__start__"
     for item in executed_nodes:
         if isinstance(item, str):
             node = item
@@ -55,61 +97,41 @@ def generate_mermaid_from_graph(executed_nodes: list) -> str:
             node = item["node"]
             ns = item["ns"]
 
+        # tools node'unu edge'den de atla
+        if node == "tools":
+            continue
+
         node_id = get_node_id(ns, node)
-
-        if ns:
-            sg_name = ns[0].split(":")[0]
-            if sg_name not in subgraphs_map:
-                subgraphs_map[sg_name] = []
-            subgraphs_map[sg_name].append((node_id, node))
-        else:
-            main_nodes.append((node_id, node))
-
-    for node_id, node in main_nodes:
-        lines.append(f"  {node_id}[{node}]")
-
-    for sg_name, nodes in subgraphs_map.items():
-        lines.append(f"  subgraph {sg_name}")
-        for node_id, node in nodes:
-            lines.append(f"    {node_id}[{node}]")
-        lines.append("  end")
-
-    lines.append("  __end__:::last")
-
-    prev_id = "__start__"
-    for item in executed_nodes:
-        if isinstance(item, str):
-            node_id = item.replace("-", "_")
-        else:
-            node_id = get_node_id(item["ns"], item["node"])
-
         lines.append(f"  {prev_id} --> {node_id}")
         prev_id = node_id
 
     lines.append(f"  {prev_id} --> __end__")
-
     lines.append("  classDef default fill:#f2f0ff,line-height:1.2")
     lines.append("  classDef first fill-opacity:0")
     lines.append("  classDef last fill:#bfb6fc")
-
+    lines.append("  classDef tool fill:#fff3cd,stroke:#f0ad4e,color:#333")
     return "\n".join(lines)
 
 
 def create_graph():
     workflow = StateGraph(AgentState)
 
-    # ── Dynamic subgraph skill nodes from registry (exclude remittance) ───────
-    subgraph_skills = {
-        name: sd
-        for name, sd in registry.get_subgraph_skills().items()
-        if name != "remittance"  # bypassed — handled by skill_remittance
-    }
+    # ── Collect all subgraph handler nodes ─────────────────────────────────────
+    # 1. Registry-based subgraph skills (type=subgraph with compiled subgraph)
+    subgraph_skills = registry.get_subgraph_skills()
     for name, skill_def in subgraph_skills.items():
         workflow.add_node(name, skill_def.subgraph)
 
-    # ── Skill-oriented remittance agent (replaces old remittance subgraph) ────
-    skill_remittance_compiled = create_skill_oriented_remittance_graph().compile()
-    workflow.add_node("skill_remittance", skill_remittance_compiled)
+    # 2. Domain-family subgraphs (e.g. skill_remittance handles all remittance skills)
+    #    Register each family and add its compiled handler node.
+    _FAMILY_HANDLERS = {
+        "remittance": create_skill_oriented_remittance_graph().compile(),
+        # Add future families here: "payments": create_payments_graph().compile(),
+    }
+    for family, compiled in _FAMILY_HANDLERS.items():
+        node_name = f"skill_{family}"
+        register_subgraph_family(family)
+        workflow.add_node(node_name, compiled)
 
     # ── Core pipeline nodes ───────────────────────────────────────────────────
     workflow.add_node("guardrails", guardrails_node)
@@ -126,29 +148,30 @@ def create_graph():
         {"blocked": END, "passed": "router"},
     )
 
-    # ── Router → skill_remittance | other subgraphs | standard skill pipeline ─
-    route_targets = {name: name for name in subgraph_skills}
-    route_targets["skill_remittance"] = "skill_remittance"
-    route_targets["skill_agent"] = "skill_agent"
+    # ── Router → handler nodes ───────────────────────────────────────────────
+    # Build the target map from all possible handler return values
+    all_handlers = set()
+    for sd in registry.catalog.values():
+        all_handlers.add(resolve_handler(sd.name))
+    all_handlers.add("skill_agent")  # always present
 
+    route_targets = {h: h for h in all_handlers}
     workflow.add_conditional_edges("router", route_after_intent, route_targets)
 
-    # ── Subgraph skills → re-route or END ────────────────────────────────────
-    for name in subgraph_skills:
+    # ── Subgraph handlers → re-route or END ──────────────────────────────────
+    # Every subgraph node (both registry-based and family-based) can signal
+    # re-routing via route_to_main.
+    subgraph_nodes = set(subgraph_skills.keys())
+    subgraph_nodes.update(f"skill_{f}" for f in _FAMILY_HANDLERS)
+
+    for node_name in subgraph_nodes:
         workflow.add_conditional_edges(
-            name,
+            node_name,
             route_after_to_main,
             {"router": "router", "__end__": END},
         )
 
-    # ── Skill-oriented remittance → re-route or END ──────────────────────────
-    workflow.add_conditional_edges(
-        "skill_remittance",
-        route_after_to_main,
-        {"router": "router", "__end__": END},
-    )
-
-    # ── Standard skill agent → END ──────────────────────────────────────────
+    # ── Standard skill agent → END ───────────────────────────────────────────
     workflow.add_edge("skill_agent", END)
 
     return workflow
