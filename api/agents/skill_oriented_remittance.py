@@ -119,23 +119,48 @@ def _create_ticket(user_id: str, category: str) -> dict:
 
 
 def _clean_messages(messages: list[AnyMessage]) -> list[AnyMessage]:
-    """Remove orphan ToolMessages that have no preceding AI message with tool_calls.
+    """Keep only complete AI+ToolMessage pairs; drop incomplete ones in both directions.
 
-    Prevents OpenAI 400 errors caused by tool result messages appearing
-    in history without a matching tool_call in the preceding AI message.
+    Two invariants the OpenAI API requires:
+      1. Every ToolMessage must be preceded by an AI message with matching tool_calls.
+      2. Every AI message with tool_calls must be followed by all its ToolMessages.
+
+    Strategy: collect the set of tool_call_ids that have a result, then on a second
+    pass keep an AI-with-tool_calls message only if ALL its call IDs are answered.
+    ToolMessages whose owning AI was dropped are also dropped.
     """
-    cleaned: list[AnyMessage] = []
+    # Pass 1: collect all answered tool_call_ids
+    answered: set[str] = set()
     for msg in messages:
         if isinstance(msg, ToolMessage):
+            tid = getattr(msg, "tool_call_id", None)
+            if tid:
+                answered.add(tid)
+
+    # Pass 2: keep complete pairs, drop incomplete ones
+    cleaned: list[AnyMessage] = []
+    for msg in messages:
+        if getattr(msg, "type", "") == "ai":
+            tool_calls = getattr(msg, "tool_calls", [])
+            if tool_calls:
+                # Keep only if every tool_call has a result
+                if all(tc.get("id") in answered for tc in tool_calls):
+                    cleaned.append(msg)
+                # else: at least one result missing — drop this AI msg (and its results below)
+            else:
+                cleaned.append(msg)
+        elif isinstance(msg, ToolMessage):
+            # Keep only if the nearest preceding AI in cleaned has tool_calls
             prev_ai = next(
                 (m for m in reversed(cleaned) if getattr(m, "type", "") == "ai"),
                 None,
             )
             if prev_ai and getattr(prev_ai, "tool_calls", []):
                 cleaned.append(msg)
-            # else: orphan tool message — drop silently
+            # else: orphan or its AI was dropped — discard
         else:
             cleaned.append(msg)
+
     return cleaned
 
 
@@ -335,16 +360,15 @@ async def agent_node(state: SkillRemittanceState) -> dict:
             f"ticket_id: {state['metadata'].get('ticket_id')}\n"
             f"{ticket_line}"
             f"\n=== Language Adaptation Rules ===\n"
-            f"Monitor every user message for language barriers or comprehension difficulty.\n"
-            f"Signals: broken grammar, mixed languages, confusion about compliance or legal terms\n"
-            f"(e.g. 'government ID', 'exact match', 'eligible', 'partner approval').\n"
-            f"If confusion detected, switch to the user's likely native language based on destination country:\n"
-            f"- India → Hindi\n"
-            f"- Philippines → Filipino (Tagalog)\n"
-            f"- Egypt → Arabic\n"
-            f"- Pakistan → Urdu\n"
-            f"Once switched, maintain that language for ALL subsequent responses.\n"
-            f"Do not revert to English unless the user explicitly requests it.\n\n"
+            f"Switch language ONLY if the user themselves writes in a non-English language\n"
+            f"or shows clear comprehension difficulty with broken or mixed grammar.\n"
+            f"Do NOT switch based on destination country alone.\n"
+            f"Trigger examples: 'I not understand', 'Acha samajh gaya', mixed Hindi/English.\n"
+            f"If triggered, use the user's apparent native language:\n"
+            f"- Hindi/Urdu mix → Hindi\n"
+            f"- Arabic writing → Arabic\n"
+            f"- Filipino mix → Filipino\n"
+            f"Once switched, maintain that language unless user returns to English.\n\n"
             f"=== Active Skill: {active_skill_name} ===\n"
             f"A support ticket has already been created for this session ({ticket_line.strip()}). "
             f"Do NOT call create_support_case — skip that step in the trajectory.\n\n"
