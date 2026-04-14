@@ -169,16 +169,15 @@ _CASE_DATA: dict = {
 
 def _censor_transfer(transfer: dict) -> dict:
     censored = dict(transfer)
-    tid = censored.get("transfer_id", "")
-    if len(tid) > 5:
-        censored["transfer_id"] = tid[:5] + "***"
-    elif tid:
-        censored["transfer_id"] = tid[0] + "***"
     for field in ("recipient_name", "sender_name"):
         name = censored.get(field, "")
         if name:
             parts = name.split()
             censored[field] = " ".join(p[0] + "*" * (len(p) - 1) for p in parts)
+    
+    # We provide the unmasked transfer_id for backend tool calls, 
+    # but we can provide a display_id for the LLM to use in text.
+    censored["display_id"] = censored["transfer_id"][:4] + "***" if len(censored.get("transfer_id", "")) > 4 else "***"
     return censored
 
 

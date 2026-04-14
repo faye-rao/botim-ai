@@ -199,6 +199,11 @@ class SkillRemittanceState(TypedDict):
     # Set to ROUTE_TO_MAIN sentinel when agent calls route_to_main
     error_message: Optional[str]
     tools_used: List[str]
+    # Transfer data locked after the first successful get_transfer_status call.
+    # Injected into system prompt so the LLM never re-fetches the same transfer.
+    confirmed_transfer: Optional[Dict[str, Any]]
+    # Active language of the conversation, defaults to English
+    language: Optional[str]
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -352,6 +357,14 @@ async def agent_node(state: SkillRemittanceState) -> dict:
     active_skill_name = state.get("active_skill_name")
 
     available_tools = _resolve_tools_for_skill(active_skill_name) if active_skill_name else [route_to_main]
+
+    # Idempotency guard: if handoff_to_human was already called this session,
+    # remove it from available tools so the LLM cannot call it again.
+    already_handed_off = "handoff_to_human" in (state.get("tools_used") or [])
+    if already_handed_off:
+        available_tools = [t for t in available_tools if t.name != "handoff_to_human"]
+        print(f"[DEBUG agent_node] handoff_to_human already called — removed from tool list")
+
     skill_def = registry.get_skill(active_skill_name) if active_skill_name else None
 
     # Auto-create ticket on first turn of a new skill session
@@ -369,6 +382,39 @@ async def agent_node(state: SkillRemittanceState) -> dict:
         if session_ticket else ""
     )
 
+    # ── Fix 1: Auto-extract confirmed_transfer from ToolMessages ──────────
+    # Once get_transfer_status has been called and returned successfully,
+    # lock the result into state so the LLM never needs to re-fetch it.
+    confirmed_transfer = state.get("confirmed_transfer")
+    if not confirmed_transfer:
+        import json as _json
+        for msg in reversed(messages):
+            if isinstance(msg, ToolMessage) and getattr(msg, "name", "") == "get_transfer_status":
+                try:
+                    result = _json.loads(msg.content) if isinstance(msg.content, str) else msg.content
+                    if isinstance(result, dict) and not result.get("error"):
+                        confirmed_transfer = result
+                        updates["confirmed_transfer"] = confirmed_transfer
+                        print(f"[DEBUG agent_node] confirmed_transfer locked: {confirmed_transfer.get('transfer_id')}")
+                except Exception:
+                    pass
+                break
+
+    # Build the transfer context block injected into every system prompt.
+    if confirmed_transfer:
+        transfer_context = (
+            f"\n=== Confirmed Transfer (ALREADY FETCHED — do NOT call get_transfer_status again) ===\n"
+            f"transfer_id   : {confirmed_transfer.get('transfer_id', 'N/A')}\n"
+            f"status        : {confirmed_transfer.get('status', 'N/A')}\n"
+            f"channel       : {confirmed_transfer.get('channel', 'N/A')}\n"
+            f"recipient     : {confirmed_transfer.get('recipient_name', 'N/A')}\n"
+            f"amount        : {confirmed_transfer.get('amount', 'N/A')} {confirmed_transfer.get('currency', '')}\n"
+            f"destination   : {confirmed_transfer.get('destination_country', 'N/A')}\n"
+            f"created_at    : {confirmed_transfer.get('created_at', 'N/A')}\n"
+        )
+    else:
+        transfer_context = ""
+
     if skill_def:
         system_content = (
             f"You are a Botim remittance support agent.\n\n"
@@ -376,19 +422,18 @@ async def agent_node(state: SkillRemittanceState) -> dict:
             f"user_id: {state['metadata'].get('user_id')}\n"
             f"ticket_id: {state['metadata'].get('ticket_id')}\n"
             f"{ticket_line}"
+            f"{transfer_context}"
+            f"\n=== Conversation Behaviour Rules ===\n"
+            f"If the user's message signals that they have understood and intend to act\n"
+            f"on their own (acknowledgement, agreement, or intent to proceed independently),\n"
+            f"do NOT call any tool. Respond with a brief, warm closing message and wait.\n\n"
             f"\n=== Language Adaptation Rules ===\n"
-            f"Switch language ONLY if the user themselves writes in a non-English language\n"
-            f"or shows clear comprehension difficulty with broken or mixed grammar.\n"
-            f"Do NOT switch based on destination country alone.\n"
-            f"Trigger examples: 'I not understand', 'Acha samajh gaya', mixed Hindi/English.\n"
-            f"If triggered, use the user's apparent native language:\n"
-            f"- Hindi/Urdu mix → Hindi\n"
-            f"- Arabic writing → Arabic\n"
-            f"- Filipino mix → Filipino\n"
-            f"Once switched, maintain that language unless user returns to English.\n\n"
+            f"Current conversation language: {state.get('language') or 'English'}\n"
+            f"You MUST respond in the current conversation language.\n"
+            f"IMPORTANT EXCEPTION: If the user writes in a non-English language, mixes multiple languages (e.g., Hinglish), or uses broken grammar indicating they might struggle with formal English, you MUST autonomously switch to their native conversational language (e.g., Hindi, Arabic, Tagalog) to ensure clarity.\n"
+            f"CRITICAL INSTRUCTION: If you are switching languages, you MUST start your response EXACTLY with the tag `[LANG: <LanguageName>]` (e.g., `[LANG: Hindi]`). Put nothing before the tag. Write the rest of your response in the new language.\n"
             f"=== Active Skill: {active_skill_name} ===\n"
-            f"A support ticket has already been created for this session ({ticket_line.strip()}). "
-            f"Do NOT call create_support_case — skip that step in the trajectory.\n\n"
+            f"A support ticket has already been created for this session ({ticket_line.strip()}).\n\n"
             f"{skill_def.body}"
         )
     else:
@@ -404,6 +449,16 @@ async def agent_node(state: SkillRemittanceState) -> dict:
     llm_with_tools = llm.bind_tools(available_tools)
     response = await llm_with_tools.ainvoke(full_messages)
 
+    import re
+    if isinstance(response.content, str) and response.content:
+        lang_match = re.search(r"\[LANG:\s*(?P<lang>[^\]]+)\]", response.content, re.IGNORECASE)
+        if lang_match:
+            new_language = lang_match.group("lang").strip()
+            updates["language"] = new_language
+            print(f"[DEBUG agent_node] Language switched to: {new_language}")
+            # Strip the tag so the user doesn't see it
+            response.content = response.content.replace(lang_match.group(0), "").strip()
+
     # Clear skill if agent routed out, reset ticket for next skill
     active_skill_after = active_skill_name
     messages_to_add = [response]
@@ -417,6 +472,7 @@ async def agent_node(state: SkillRemittanceState) -> dict:
     if route_called:
         active_skill_after = None
         updates["session_ticket"] = None
+        updates["confirmed_transfer"] = None  # Reset on skill switch
         updates["error_message"] = ROUTE_TO_MAIN
         print(f"[DEBUG agent_node] route_to_main detected — setting sentinel")
         # OpenAI requires every tool call in an AIMessage to be followed by a ToolMessage.
