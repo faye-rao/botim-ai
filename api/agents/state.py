@@ -13,6 +13,8 @@ class AgentState(TypedDict):
     # Active skill loaded from the registry (Tier 2)
     active_skill: Optional[Dict[str, Any]]
 
+    active_skill_name: Optional[str]
+
     # History of tools invoked in this session
     tools_used: List[str]
 

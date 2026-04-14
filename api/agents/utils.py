@@ -74,6 +74,8 @@ async def skill_agent(state: dict) -> dict:
         "allowed_tools": skill_def.allowed_tools,
     }
 
+    state["active_skill_name"] = skill_def.name
+
     # ── Execute skill ─────────────────────────────────────────────────────────
     messages = state.get("messages", [])
     allowed_tools = skill_def.allowed_tools

@@ -21,7 +21,7 @@ Features:
 from __future__ import annotations
 
 import os
-from typing import Annotated, Any, Dict, Optional
+from typing import Annotated, Any, Dict, Optional, List
 from uuid import uuid4
 from datetime import datetime, timezone
 
@@ -198,6 +198,7 @@ class SkillRemittanceState(TypedDict):
     session_ticket: Optional[Dict[str, Any]]
     # Set to ROUTE_TO_MAIN sentinel when agent calls route_to_main
     error_message: Optional[str]
+    tools_used: List[str]
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -262,20 +263,12 @@ _CONTINUE_OR_SWITCH_PROMPT = (
 
 
 async def intent_and_skill_load(state: SkillRemittanceState) -> dict:
-    """Classify intent and load the appropriate skill.
-
-    Logic:
-      - Active skill exists → CONTINUE or SWITCH (LLM decides with full history)
-        - CONTINUE → keep current skill
-        - SWITCH   → fall through to re-classification
-      - No active skill → accept parent graph's pre-routed domain if valid
-      - Otherwise       → classify via LLM with tier1 catalog
-    """
     remittance_skills = _get_remittance_skills()
     messages = state["messages"]
     llm = _get_llm()
 
     active_skill_name = state.get("active_skill_name")
+    print(f"[DEBUG intent_load] active_skill_name={active_skill_name}, current_domain={state.get('current_domain')}")
 
     if active_skill_name and active_skill_name in remittance_skills:
         # ── Active skill exists: ask LLM whether to CONTINUE or SWITCH ──
@@ -295,13 +288,19 @@ async def intent_and_skill_load(state: SkillRemittanceState) -> dict:
             config={"tags": ["internal"]},
         )
         decision = decision_response.content.strip().upper()
+        print(f"[DEBUG intent_load] CONTINUE/SWITCH decision={decision}")
 
         if decision == "CONTINUE":
             return {
                 "active_skill_name": active_skill_name,
                 "current_domain": active_skill_name,
             }
-        # SWITCH → fall through to re-classification (Case 3)
+
+        return {
+            "active_skill_name": None,
+            "error_message": ROUTE_TO_MAIN,
+        }
+
     else:
         # ── No active skill: accept parent graph's pre-routed domain ──
         current_domain = state.get("current_domain")
@@ -327,24 +326,18 @@ async def intent_and_skill_load(state: SkillRemittanceState) -> dict:
     )
 
     skill_name = response.content.strip().lower().strip('"')
+    print(f"[DEBUG intent_load] re-classified → {skill_name}")
 
     if skill_name not in remittance_skills:
-        skill_list = "\n".join(
-            f"• {sd.description}" for sd in remittance_skills.values()
-        )
-        msg = AIMessage(
-            content=(
-                f"I can help you with:\n{skill_list}\n\n"
-                "Could you please clarify what you'd like to do?"
-            )
-        )
-        return {"messages": [msg], "active_skill_name": None}
+        return {
+            "active_skill_name": None,
+            "error_message": ROUTE_TO_MAIN,
+        }
 
     return {
         "active_skill_name": skill_name,
         "current_domain": skill_name,
     }
-
 
 async def agent_node(state: SkillRemittanceState) -> dict:
     """LLM agent node with tool binding based on the active skill.
@@ -437,6 +430,15 @@ async def agent_node(state: SkillRemittanceState) -> dict:
                     name=tc["name"],
                 )
             )
+
+
+    tools_called = [
+        tc["name"] for tc in getattr(response, "tool_calls", [])
+        if tc["name"] != "route_to_main"
+    ]
+    if tools_called:
+        existing = state.get("tools_used") or []
+        updates["tools_used"] = existing + tools_called
 
     updates["messages"] = messages_to_add
     updates["active_skill_name"] = active_skill_after

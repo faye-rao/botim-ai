@@ -23,9 +23,19 @@ def route_after_intent(state: AgentState) -> str:
 
 
 def route_after_to_main(state: AgentState) -> str:
-    """After a subgraph skill exits, check if it requested re-routing."""
     err = state.get("error_message")
-    print(f"[DEBUG route_after_to_main] error_message={err!r}")
+    
+    skill_name = state.get("active_skill_name")
+    current_skill = state.get("active_skill")
+    if skill_name and (not current_skill or current_skill.get("name") != skill_name):
+        skill_def = registry.get_skill(skill_name)
+        if skill_def:
+            state["active_skill"] = {
+                "name": skill_def.name,
+                "body": skill_def.body,
+                "allowed_tools": skill_def.allowed_tools,
+            }
+    
     if err == ROUTE_TO_MAIN:
         return "router"
     return "__end__"
