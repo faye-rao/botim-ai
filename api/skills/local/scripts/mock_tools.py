@@ -163,6 +163,26 @@ _CASE_DATA: dict = {
 
 
 # ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+def _censor_transfer(transfer: dict) -> dict:
+    censored = dict(transfer)
+    tid = censored.get("transfer_id", "")
+    if len(tid) > 5:
+        censored["transfer_id"] = tid[:5] + "***"
+    elif tid:
+        censored["transfer_id"] = tid[0] + "***"
+    for field in ("recipient_name", "sender_name"):
+        name = censored.get(field, "")
+        if name:
+            parts = name.split()
+            censored[field] = " ".join(p[0] + "*" * (len(p) - 1) for p in parts)
+    return censored
+
+
+# ---------------------------------------------------------------------------
 # Transfer History
 # ---------------------------------------------------------------------------
 
@@ -171,7 +191,7 @@ def get_recent_transactions(user_id: str, days_lookback: int) -> dict:
     """Fetches the list of remittance transfers associated with the current user."""
     transfer_ids = _USER_TRANSFER_IDS.get(user_id, _USER_TRANSFER_IDS["u1"])
     transfers = [TRANSFER_DATA[tid] for tid in transfer_ids if tid in TRANSFER_DATA]
-    return {"transfers": transfers}
+    return {"transfers": [_censor_transfer(t) for t in transfers]}
 
 
 # ---------------------------------------------------------------------------
@@ -241,8 +261,8 @@ def append_case_note(ticket_id: str, status: str, notes: str) -> dict:
 @tool
 def get_transfer_status(transfer_id: str) -> dict:
     """Fetches full details for a specific remittance transfer."""
-    return TRANSFER_DATA.get(transfer_id, {"transfer_id": transfer_id, "error": "Transfer not found"})
-
+    transfer = TRANSFER_DATA.get(transfer_id, {"transfer_id": transfer_id, "error": "Transfer not found"})
+    return _censor_transfer(transfer)
 
 @tool
 def status_tracking(transfer_id: str) -> dict:
