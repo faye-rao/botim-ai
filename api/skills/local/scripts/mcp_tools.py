@@ -1,41 +1,13 @@
 import asyncio
-import httpx
-from langchain_mcp_adapters.client import MultiServerMCPClient
-from langchain_openai import ChatOpenAI
-from langchain_core.messages import HumanMessage, ToolMessage
 import os
 from dotenv import load_dotenv
+from langchain_openai import ChatOpenAI
+from langchain_core.messages import HumanMessage, ToolMessage
+
+# Import from the central skills module
+from api.skills.mcp_manager import get_mcp_tools
+
 load_dotenv()
-
-async def get_access_token() -> str:
-    async with httpx.AsyncClient() as client:
-        resp = await client.post(
-            "https://betaproxy-hk.botim.me:7443/openapiProxy/api/authserver/oauth2/token",
-            data={
-                "grant_type": "client_credentials",
-                "client_id": "bot2eeeMlJwfkYs2l",
-                "client_secret": "Ddvyds5SCLFGUoTf",
-            },
-            headers={"Content-Type": "application/x-www-form-urlencoded"},
-        )
-        return resp.json()["data"]["access_token"]
-
-
-async def get_mcp_tools():
-    token = await get_access_token()
-    client = MultiServerMCPClient({
-        "cs-connector": {
-            "url": "https://proxy-uat-ae.botim.me/csconnector/api/v1/mcp",
-            "transport": "streamable_http",
-            "headers": {
-                "Authorization": f"Bearer {token}",
-                "X-App-Id": "botim",
-                "Content-Type": "application/json",
-                "Accept": "application/json, text/event-stream",
-            },
-        }
-    })
-    return await client.get_tools()
 
 
 async def main():
