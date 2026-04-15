@@ -17,6 +17,7 @@ from ..agents.guardrails_adapter import check_user_message, get_blocked_response
 from ..memory.checkpointer import init_checkpointer, close_checkpointer, get_checkpointer
 from ..tracing.langfuse_setup import get_langfuse_handler
 from ..skills.registry import registry
+from ..skills.token_manager import token_manager
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 logger = logging.getLogger(__name__)
@@ -26,9 +27,11 @@ async def lifespan(app: FastAPI):
     logger.info("Starting up...")
     await init_checkpointer()
     registry.scan_skills()
+    await token_manager.start()
 
     yield
     logger.info("Shutting down...")
+    await token_manager.stop()
     await close_checkpointer()
 
 
