@@ -9,6 +9,7 @@ import Sidebar from '@/components/Sidebar';
 import AnalysisPanel from '@/components/AnalysisPanel';
 import EvaluationPanel from '@/components/EvaluationPanel';
 import GuardrailControls from '@/components/GuardrailControls';
+import ReactMarkdown from 'react-markdown';
 
 type Mode = 'text' | 'voice';
 type NavItem = 'playground' | 'analysis' | 'evaluation' | 'traces';
@@ -22,18 +23,24 @@ interface Session {
   message_count: number;
   last_domain: string;
   last_intent: string;
+  title: string
 }
 
 interface SessionMessage {
-  message: string;
-  response: string;
+  content: string;
+  type: SessionMessageType
   domain: string;
   intent: string;
   timestamp: string;
 }
 
+enum SessionMessageType {
+  USER = 'user',
+  AGENT = 'agent'
+}
+
 interface SessionDetail extends Session {
-  history: SessionMessage[];
+  messages: SessionMessage[];
 }
 
 export type Graph = {
@@ -66,12 +73,10 @@ export default function Home() {
   const [graph, setGraph] = useState<Graph[]>([])
 
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
-
   const fetchSessions = useCallback(async () => {
     setLoadingSessions(true);
     try {
-      const response = await fetch(`${apiUrl}/sessions`);
+      const response = await fetch(`/api/sessions?user_id=${encodeURIComponent(selectedUserId)}`);
       if (response.ok) {
         const data = await response.json();
         setSessions(data.sessions || []);
@@ -81,7 +86,7 @@ export default function Home() {
     } finally {
       setLoadingSessions(false);
     }
-  }, [apiUrl]);
+  }, [selectedUserId]);
 
   useEffect(() => {
     if (playgroundTab === 'history') {
@@ -106,7 +111,8 @@ export default function Home() {
   const fetchSessionDetail = async (sessionId: string) => {
     setLoadingSessionDetail(true);
     try {
-      const response = await fetch(`${apiUrl}/sessions/${sessionId}`);
+      const params = new URLSearchParams({ session_id: sessionId, user_id: selectedUserId });
+      const response = await fetch(`/api/sessions/detail?${params.toString()}`);
       if (response.ok) {
         const data = await response.json();
         setSelectedSession(data);
@@ -131,6 +137,13 @@ export default function Home() {
       minute: '2-digit',
     });
   };
+
+  const handleHistoryClick = () => {
+    setSelectedSession(null);
+    setSessions([])
+    handleClearTrace()
+    setPlaygroundTab('history')
+  }
 
   return (
     <Box style={{ height: '100vh', display: 'flex', overflow: 'hidden', background: '#f3f4f6' }}>
@@ -186,8 +199,8 @@ export default function Home() {
                     >
                       Playground
                     </UnstyledButton>
-                    {/* <UnstyledButton
-                      onClick={() => setPlaygroundTab('history')}
+                    <UnstyledButton
+                      onClick={handleHistoryClick}
                       style={{
                         padding: '2px 8px',
                         fontSize: 10,
@@ -198,7 +211,7 @@ export default function Home() {
                       }}
                     >
                       History
-                    </UnstyledButton> */}
+                    </UnstyledButton>
                   </Flex>
 
                   <Menu shadow="md" width={160} position="bottom-start" withArrow arrowSize={8}>
@@ -351,60 +364,66 @@ export default function Home() {
                         </Flex>
                       ) : (
                         <Stack gap={12}>
-                          {selectedSession.history?.map((msg, idx) => (
-                            <Stack key={idx} gap={8}>
+                          {selectedSession.messages?.map((msg, idx) => {
+                            if (!Object.values(SessionMessageType).includes(msg.type) || !msg.content.length) return
+
+                            return <Stack key={idx} gap={8}>
                               {/* User Message */}
-                              <Flex justify="flex-end">
-                                <Box style={{ maxWidth: '80%' }}>
-                                  <Flex align="center" gap={6} mb={2} justify="flex-end">
-                                    <Text style={{ fontSize: 10, fontWeight: 500, color: '#374151' }}>You</Text>
-                                    <Text style={{ fontSize: 10, color: '#9ca3af' }}>{formatDate(msg.timestamp)}</Text>
-                                  </Flex>
-                                  <Box
-                                    style={{
-                                      padding: '8px 12px',
-                                      background: '#f3f4f6',
-                                      color: '#1f2937',
-                                      borderRadius: '12px 12px 2px 12px',
-                                    }}
-                                  >
-                                    <Text style={{ fontSize: 12, lineHeight: 1.6, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-                                      {msg.message}
-                                    </Text>
+                              {msg.type === SessionMessageType.USER && (
+                                <Flex justify="flex-end">
+                                  <Box style={{ maxWidth: '80%' }}>
+                                    <Flex align="center" gap={6} mb={2} justify="flex-end">
+                                      <Text style={{ fontSize: 10, fontWeight: 500, color: '#374151' }}>You</Text>
+                                      <Text style={{ fontSize: 10, color: '#9ca3af' }}>{formatDate(msg.timestamp)}</Text>
+                                    </Flex>
+                                    <Box
+                                      style={{
+                                        padding: '8px 12px',
+                                        background: '#f3f4f6',
+                                        color: '#1f2937',
+                                        borderRadius: '12px 12px 2px 12px',
+                                      }}
+                                    >
+                                      <Text style={{ fontSize: 12, lineHeight: 1.6, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                                        {msg.content}
+                                      </Text>
+                                    </Box>
                                   </Box>
-                                </Box>
-                              </Flex>
+                                </Flex>
+                              )}
 
                               {/* Agent Response */}
-                              <Flex justify="flex-start">
-                                <Box style={{ maxWidth: '80%' }}>
-                                  <Flex align="center" gap={6} mb={2}>
-                                    <Badge
-                                      size="xs"
-                                      color={getDomainBadgeColor(msg.domain)}
-                                      variant="light"
+                              {msg.type === SessionMessageType.AGENT && (
+                                <Flex justify="flex-start">
+                                  <Box style={{ maxWidth: '80%' }}>
+                                    <Flex align="center" gap={6} mb={2}>
+                                      <Badge
+                                        size="xs"
+                                        color={getDomainBadgeColor(msg.domain)}
+                                        variant="light"
+                                      >
+                                        {msg.domain}
+                                      </Badge>
+                                      <Text style={{ fontSize: 10, color: '#9ca3af' }}>{msg.intent}</Text>
+                                    </Flex>
+                                    <Box
+                                      style={{
+                                        padding: '8px 12px',
+                                        background: '#f5f3ff',
+                                        color: '#1f2937',
+                                        borderRadius: '12px 12px 12px 2px',
+                                        border: '1px solid #ede9fe',
+                                      }}
                                     >
-                                      {msg.domain}
-                                    </Badge>
-                                    <Text style={{ fontSize: 10, color: '#9ca3af' }}>{msg.intent}</Text>
-                                  </Flex>
-                                  <Box
-                                    style={{
-                                      padding: '8px 12px',
-                                      background: '#f5f3ff',
-                                      color: '#1f2937',
-                                      borderRadius: '12px 12px 12px 2px',
-                                      border: '1px solid #ede9fe',
-                                    }}
-                                  >
-                                    <Text style={{ fontSize: 12, lineHeight: 1.6, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-                                      {msg.response}
-                                    </Text>
+                                      <Text style={{ fontSize: 12, lineHeight: 1.6, wordBreak: 'break-word' }} className="markdown-body">
+                                        <ReactMarkdown>{msg.content}</ReactMarkdown>
+                                      </Text>
+                                    </Box>
                                   </Box>
-                                </Box>
-                              </Flex>
+                                </Flex>
+                              )}
                             </Stack>
-                          ))}
+                          })}
                         </Stack>
                       )}
                     </Stack>
@@ -481,7 +500,7 @@ export default function Home() {
                                     </Badge>
                                   </Flex>
                                   <Text size="xs" c="dimmed" mt={4} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                    {session.last_intent || 'No messages'}
+                                    {session.title || 'No messages'}
                                   </Text>
                                 </Box>
                                 <Box style={{ textAlign: 'right', flexShrink: 0, marginLeft: 8 }}>

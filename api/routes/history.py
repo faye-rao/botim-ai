@@ -3,6 +3,8 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
+import uuid
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 
 from ..memory.checkpointer import get_checkpointer
 
@@ -16,6 +18,8 @@ class SessionSummary(BaseModel):
     session_id: str
     title: str
     created_at: str
+    message_count: int = 0
+    last_domain: str | None = None
 
 
 class SessionListResponse(BaseModel):
@@ -26,10 +30,13 @@ class MessageDetail(BaseModel):
     type: str       # "user" | "agent" | "system" | "tool"
     content: str
     timestamp: str
-
+    domain: str | None = None
+    intent: str | None = None
 
 class SessionDetailResponse(BaseModel):
     session_id: str
+    message_count: int = 0
+    last_domain: str | None = None
     messages: list[MessageDetail]
 
 
@@ -43,16 +50,26 @@ ROLE_MAP = {
 }
 
 
+_serde = JsonPlusSerializer()
+
+
 def _msg_type(msg) -> str:
     return ROLE_MAP.get(getattr(msg, "type", "unknown"), "unknown")
 
 
+
 def _format_ts(ts) -> str:
-    """Converts a checkpoint timestamp to an ISO-8601 string."""
     if ts is None:
         return datetime.now(timezone.utc).isoformat()
     if isinstance(ts, datetime):
         return ts.isoformat()
+    try:
+        u = uuid.UUID(str(ts))
+        if u.version == 1:
+            unix_ts = (u.time - 0x01b21dd213814000) / 1e7
+            return datetime.fromtimestamp(unix_ts, tz=timezone.utc).isoformat()
+    except (ValueError, AttributeError):
+        pass
     return str(ts)
 
 
@@ -91,6 +108,26 @@ def _is_valid_thread(thread_id: str, user_id: str) -> bool:
     return False
 
 
+
+def _derive_last_domain(messages: list) -> str | None:
+    """Return the domain of the last message"""
+    for msg in reversed(messages):
+        if getattr(msg, "type", "") == "ai":
+            domain = getattr(msg, "response_metadata", {}).get("domain")
+            if domain:
+                return domain
+    return None
+
+
+def _derive_last_domain_from_json(messages: list[dict]) -> str | None:
+    for msg in reversed(messages):
+        if isinstance(msg, dict) and msg.get("type") == "ai":
+            domain = msg.get("response_metadata", {}).get("domain")
+            if domain:
+                return domain
+    return None
+
+
 # ── Dev/memory fallback ────────────────────────────────────────────────────────
 
 async def _list_sessions_memory(user_id: str, checkpointer) -> "SessionListResponse":
@@ -127,7 +164,6 @@ async def list_sessions(user_id: str):
     try:
         checkpointer = get_checkpointer()
 
-        # Use isinstance for reliable checkpointer detection
         try:
             from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
             is_postgres = isinstance(checkpointer, AsyncPostgresSaver)
@@ -137,18 +173,26 @@ async def list_sessions(user_id: str):
         if not is_postgres:
             return await _list_sessions_memory(user_id, checkpointer)
 
-        # Escape LIKE special characters in user_id
         safe_uid = user_id.replace("%", "\\%").replace("_", "\\_")
         prefix = f"{safe_uid}::%"
         query = """
-            SELECT DISTINCT ON (thread_id)
-                thread_id,
-                checkpoint -> 'channel_values' -> 'messages' AS messages,
-                checkpoint_id,
-                metadata
-            FROM checkpoints
-            WHERE thread_id LIKE %s
-            ORDER BY thread_id, checkpoint_id DESC
+            SELECT DISTINCT ON (c.thread_id)
+                c.thread_id,
+                c.checkpoint_id,
+                c.checkpoint -> 'ts' AS ts,
+                c.checkpoint -> 'channel_values' -> 'current_domain' AS current_domain,
+                (
+                    SELECT cb.blob
+                    FROM checkpoint_blobs cb
+                    WHERE cb.thread_id = c.thread_id
+                    AND cb.checkpoint_ns = c.checkpoint_ns
+                    AND cb.channel = 'messages'
+                    ORDER BY cb.version DESC
+                    LIMIT 1
+                ) AS messages_blob
+            FROM checkpoints c
+            WHERE c.thread_id LIKE %s
+            ORDER BY c.thread_id, c.checkpoint_id DESC
         """
 
         async with checkpointer.conn.connection() as conn:
@@ -163,14 +207,32 @@ async def list_sessions(user_id: str):
             thread_id = row["thread_id"]
             if not _is_valid_thread(thread_id, user_id):
                 continue
-            raw_messages = row["messages"] or []
-            # Try to get timestamp from metadata, fall back to checkpoint_id
-            meta = row.get("metadata") or {}
-            created_at = meta.get("created_at") or meta.get("timestamp") or row["checkpoint_id"]
+
+            created_at = row.get("ts") or row["checkpoint_id"]
+            if isinstance(created_at, str):
+                created_at = created_at.strip('"')
+
+            domain = row.get("current_domain")
+            if isinstance(domain, str):
+                domain = domain.strip('"') or None
+
+            #deserialize 
+            messages = []
+            messages_blob = row.get("messages_blob")
+            if messages_blob:
+                try:
+                    result = _serde.loads_typed(("msgpack", messages_blob))
+                    deserialized = result[-1] if isinstance(result, tuple) else result
+                    messages = deserialized if isinstance(deserialized, list) else [deserialized]
+                except Exception as e:
+                    logger.warning(f"Failed to deserialize messages for {thread_id}: {e}")
+
             sessions.append(SessionSummary(
                 session_id=thread_id,
-                title=_derive_title_from_json(raw_messages),
-                created_at=_format_ts(created_at),
+                title=_derive_title(messages),
+                created_at=created_at,
+                message_count=len(messages),
+                last_domain=domain,
             ))
 
         sessions.sort(key=lambda s: s.created_at, reverse=True)
@@ -188,14 +250,12 @@ async def get_session_detail(session_id: str, user_id: str = Query(...)):
     session_id is the full thread_id (2-part or 3-part format).
     Requires user_id query param for authorization.
     """
-    # Authorization: verify the session belongs to the requesting user
     if not session_id.startswith(f"{user_id}::"):
         raise HTTPException(status_code=403, detail="Access denied")
     try:
         checkpointer = get_checkpointer()
         config = {"configurable": {"thread_id": session_id}}
 
-        # aget_tuple fetches only the latest checkpoint for this thread — O(1)
         checkpoint_tuple = await checkpointer.aget_tuple(config)
 
         if not checkpoint_tuple:
@@ -205,20 +265,39 @@ async def get_session_detail(session_id: str, user_id: str = Query(...)):
         raw_messages = channel_values.get("messages", [])
         checkpoint_ts = _format_ts(getattr(checkpoint_tuple, "created_at", None))
 
-        messages = [
-            MessageDetail(
-                type=_msg_type(msg),
-                content=msg.content,
+        last_domain = channel_values.get("current_domain") or None
+        current_intent = channel_values.get("intent") or None
+
+        for msg in raw_messages:
+            print(f"type={getattr(msg, 'type', '?')} id={getattr(msg, 'id', '?')}")
+
+        messages = []
+        for msg in raw_messages:
+            msg_type = _msg_type(msg)
+            content = msg.content
+            if isinstance(content, list):
+                content = " ".join([
+                    c.get("text", "") if isinstance(c, dict) else str(c)
+                    for c in content
+                ])
+            messages.append(MessageDetail(
+                type=msg_type,
+                content=content,
                 timestamp=_format_ts(
                     getattr(msg, "created_at", None) or
                     getattr(msg, "timestamp", None) or
                     checkpoint_ts
                 ),
-            )
-            for msg in raw_messages
-        ]
+                domain=last_domain,
+                intent=current_intent,
+            ))
 
-        return SessionDetailResponse(session_id=session_id, messages=messages)
+        return SessionDetailResponse(
+            session_id=session_id,
+            message_count=len(messages),
+            last_domain=last_domain,
+            messages=messages,
+        )
 
     except HTTPException:
         raise

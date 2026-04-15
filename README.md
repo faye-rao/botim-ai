@@ -44,7 +44,9 @@ Skill-based agentic customer support platform. Routes user messages through a sa
     {
       "session_id": "string",
       "title": "string",
-      "created_at": "ISO-8601 string"
+      "created_at": "ISO-8601 string",
+      "message_count": 0,
+      "last_domain": "string | null"
     }
   ]
 }
@@ -61,11 +63,15 @@ Skill-based agentic customer support platform. Routes user messages through a sa
 ```json
 {
   "session_id": "string",
+  "message_count": 0,
+  "last_domain": "string | null",
   "messages": [
     {
       "type": "user | agent | system | tool",
       "content": "string",
-      "timestamp": "ISO-8601 string"
+      "timestamp": "ISO-8601 string",
+      "domain": "string | null",
+      "intent": "string | null"
     }
   ]
 }
