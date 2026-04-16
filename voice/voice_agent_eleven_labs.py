@@ -33,6 +33,7 @@ from langgraph.graph import END, START, StateGraph, add_messages
 from livekit.plugins import noise_cancellation, silero, azure, openai, langchain, elevenlabs
 from livekit.plugins.turn_detector.multilingual import MultilingualModel
 from typing_extensions import TypedDict
+from livekit.agents import tts as tts_module
 
 logger = logging.getLogger("agent")
 
@@ -53,6 +54,14 @@ LANGUAGE_TTS_MAP: dict[str, dict[str, str]] = {
 
 LANGGRAPH_API_URL = os.getenv("LANGGRAPH_API_URL", "http://10.0.0.5:5000/agent/chat/stream/")
 
+
+class ElevenLabsHTTPTTS(elevenlabs.TTS):
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self._capabilities = tts_module.TTSCapabilities(
+            streaming=False,
+            aligned_transcript=False,
+        )
 
 class LangGraphLLM(llm.LLM):
     """Custom LLM that calls a deployed LangGraph /chat/stream/ endpoint."""
@@ -240,7 +249,7 @@ async def entrypoint(ctx: JobContext):
             api_key=os.getenv("ELEVEN_API_KEY"),
         ),
         llm=LangGraphLLM(api_url=LANGGRAPH_API_URL, room=ctx.room, participant_attributes=participant_attributes),
-        tts=elevenlabs.TTS(
+        tts=ElevenLabsHTTPTTS(
             voice_id=VOICE_ID,
             model=os.getenv("ELEVEN_MODEL_ID"),
             base_url=os.getenv("ELEVEN_BASE_URL"),
