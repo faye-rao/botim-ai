@@ -27,9 +27,7 @@ export async function GET(req: Request) {
   const roomClient = new RoomServiceClient(LIVEKIT_URL, API_KEY, API_SECRET);
   await roomClient.createRoom({
     name: roomName,
-    agent: {
-      dispatches: [{ agentName: 'elevenlabs-voice-agent' }],
-    },
+    agents: [{ agentName: 'elevenlabs-voice-agent' }],
   });
 
   const participantToken = await createParticipantToken(
