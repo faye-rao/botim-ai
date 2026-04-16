@@ -11,6 +11,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-RUN python voice_agent.py download-files
+RUN python voice_agent_eleven_labs.py download-files
 
-CMD ["python", "voice_agent.py", "dev"]
+CMD ["python", "voice_agent_eleven_labs.py", "dev"]
