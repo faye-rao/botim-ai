@@ -213,7 +213,7 @@ async def entrypoint(ctx: JobContext):
         llm=LangGraphLLM(api_url=LANGGRAPH_API_URL, room=ctx.room, participant_attributes=participant_attributes),
         tts=elevenlabs.TTS(
             voice_id="hpp4J3VqNfWAUOO0d1Us",
-            model="eleven_flash_v2_5",
+            model="eleven_multilingual_v2",
             base_url=os.getenv("ELEVEN_BASE_URL"),
             api_key=os.getenv("ELEVEN_API_KEY"),
             language="en"
