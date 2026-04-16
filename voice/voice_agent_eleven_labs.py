@@ -184,7 +184,7 @@ class LangGraphLLMStream(llm.LLMStream):
                             )
                         )
 
-server = AgentServer(name="elevenlabs-voice-agent")
+server = AgentServer()
 
 
 def prewarm(proc: JobProcess):
@@ -194,7 +194,7 @@ def prewarm(proc: JobProcess):
 server.setup_fnc = prewarm
 
 
-@server.rtc_session()
+@server.rtc_session(agent_name="elevenlabs-voice-agent")
 async def entrypoint(ctx: JobContext):
     ctx.log_context_fields = {"room": ctx.room.name}
 
