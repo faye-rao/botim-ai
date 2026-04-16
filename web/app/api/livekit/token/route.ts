@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { AccessToken, type AccessTokenOptions, type VideoGrant } from 'livekit-server-sdk';
+import { AccessToken, type AccessTokenOptions, type VideoGrant, RoomServiceClient } from 'livekit-server-sdk';
 
 const API_KEY = process.env.LIVEKIT_API_KEY;
 const API_SECRET = process.env.LIVEKIT_API_SECRET;
@@ -21,9 +21,20 @@ export async function GET(req: Request) {
   if (sessionId) attributes.sessionId = sessionId;
   if (ticketId) attributes.ticketId = ticketId;
 
+  const roomName = `room_${Math.floor(Math.random() * 10_000)}`;
+
+  // Create the room with an explicit agent dispatch so only our named agent handles it
+  const roomClient = new RoomServiceClient(LIVEKIT_URL, API_KEY, API_SECRET);
+  await roomClient.createRoom({
+    name: roomName,
+    agent: {
+      dispatches: [{ agentName: 'elevenlabs-voice-agent' }],
+    },
+  });
+
   const participantToken = await createParticipantToken(
     { identity: `user_${Math.floor(Math.random() * 10_000)}`, name: 'user', attributes },
-    `room_${Math.floor(Math.random() * 10_000)}`,
+    roomName,
   );
 
   return NextResponse.json(

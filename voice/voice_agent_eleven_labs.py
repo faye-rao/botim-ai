@@ -184,7 +184,7 @@ class LangGraphLLMStream(llm.LLMStream):
                             )
                         )
 
-server = AgentServer()
+server = AgentServer(name="elevenlabs-voice-agent")
 
 
 def prewarm(proc: JobProcess):
