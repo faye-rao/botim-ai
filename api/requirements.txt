@@ -13,3 +13,4 @@ pydantic
 dotenv
 
 jinja2
+livekit-api
