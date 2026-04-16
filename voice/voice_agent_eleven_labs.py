@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 import uuid
 import json
 
@@ -38,11 +39,12 @@ logger = logging.getLogger("agent")
 load_dotenv(".env")
 
 # Map detected STT language prefixes to TTS language + voice
+VOICE_ID = os.getenv("ELEVEN_VOICE_ID")
 LANGUAGE_TTS_MAP: dict[str, dict[str, str]] = {
-    "ar": {"language": "ar", "voice_id": "hpp4J3VqNfWAUOO0d1Us"},
-    "en": {"language": "en", "voice_id": "hpp4J3VqNfWAUOO0d1Us"},
-    "hi": {"language": "hi", "voice_id": "hpp4J3VqNfWAUOO0d1Us"},
-    "tr": {"language": "tr", "voice_id": "hpp4J3VqNfWAUOO0d1Us"},
+    "ar": {"language": "ar", "voice_id": VOICE_ID},
+    "en": {"language": "en", "voice_id": VOICE_ID},
+    "hi": {"language": "hi", "voice_id": VOICE_ID},
+    "tr": {"language": "tr", "voice_id": VOICE_ID},
 }
 
 
@@ -184,6 +186,33 @@ class LangGraphLLMStream(llm.LLMStream):
                             )
                         )
 
+_AUDIO_TAG_RE = re.compile(r"\s*\[[^\]]*\]\s*")
+
+
+class VoiceAgent(Agent):
+    """Strips ElevenLabs audio tags (e.g. [warmly], [short pause]) from the
+    transcript stream sent to the frontend. The TTS path still receives the
+    raw text with tags, so the synthesized speech keeps the expressive cues."""
+
+    async def transcription_node(self, text, model_settings):
+        buffer = ""
+        async for delta in text:
+            buffer += str(delta)
+            buffer = _AUDIO_TAG_RE.sub(" ", buffer)
+            # Hold back from the last unmatched '[' in case a tag is mid-stream.
+            open_idx = buffer.rfind("[")
+            if open_idx == -1:
+                if buffer:
+                    yield buffer
+                    buffer = ""
+            elif open_idx > 0:
+                yield buffer[:open_idx]
+                buffer = buffer[open_idx:]
+        # Drop trailing unclosed bracket content rather than leaking "[unclo".
+        if buffer and not buffer.startswith("["):
+            yield buffer
+
+
 server = AgentServer()
 
 
@@ -212,8 +241,8 @@ async def entrypoint(ctx: JobContext):
         ),
         llm=LangGraphLLM(api_url=LANGGRAPH_API_URL, room=ctx.room, participant_attributes=participant_attributes),
         tts=elevenlabs.TTS(
-            voice_id="hpp4J3VqNfWAUOO0d1Us",
-            model="eleven_flash_v2_5",
+            voice_id=VOICE_ID,
+            model=os.getenv("ELEVEN_MODEL_ID"),
             base_url=os.getenv("ELEVEN_BASE_URL"),
             api_key=os.getenv("ELEVEN_API_KEY"),
             language="en"
@@ -228,30 +257,30 @@ async def entrypoint(ctx: JobContext):
         tts_text_transforms=["filter_emoji", "filter_markdown"]
     )
 
-    # current_tts_lang = None
+    current_tts_lang = None
 
-    # def on_user_input_transcribed(event):
-    #     nonlocal current_tts_lang
-    #     if not event.is_final or not event.language:
-    #         return
-    #     lang_prefix = str(event.language).split("-")[0].lower()
-    #     if lang_prefix == current_tts_lang:
-    #         return
-    #     tts_config = LANGUAGE_TTS_MAP.get(lang_prefix)
-    #     if tts_config and session.tts is not None:
-    #         session.tts.update_options(
-    #             language=tts_config["language"],
-    #             voice_id=tts_config["voice_id"],
-    #         )
-    #         current_tts_lang = lang_prefix
-    #         logger.info(
-    #             f"TTS language switched to {tts_config['language']} "
-    #             f"(voice: {tts_config['voice_id']})"
-    #         )
+    def on_user_input_transcribed(event):
+        nonlocal current_tts_lang
+        if not event.is_final or not event.language:
+            return
+        lang_prefix = str(event.language).split("-")[0].lower()
+        if lang_prefix == current_tts_lang:
+            return
+        tts_config = LANGUAGE_TTS_MAP.get(lang_prefix)
+        if tts_config and session.tts is not None:
+            session.tts.update_options(
+                language=tts_config["language"],
+                voice_id=tts_config["voice_id"],
+            )
+            current_tts_lang = lang_prefix
+            logger.info(
+                f"TTS language switched to {tts_config['language']} "
+                f"(voice: {tts_config['voice_id']})"
+            )
 
-    # session.on("user_input_transcribed", on_user_input_transcribed)
+    session.on("user_input_transcribed", on_user_input_transcribed)
 
-    await session.start(agent=Agent(instructions=""), room=ctx.room)
+    await session.start(agent=VoiceAgent(instructions=""), room=ctx.room)
 
 
 if __name__ == "__main__":
