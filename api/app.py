@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .routes.agent import router as agent_router, lifespan
 from .routes.history import router as history_router
+from .routes.livekit import router as livekit_router
 
 app = FastAPI(
     title="Botim AI Agent Platform",
@@ -20,6 +21,7 @@ app.add_middleware(
 
 app.include_router(history_router)
 app.include_router(agent_router)
+app.include_router(livekit_router)
 
 @app.get("/")
 async def health_check():
