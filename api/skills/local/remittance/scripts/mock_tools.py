@@ -21,8 +21,8 @@ TRANSFER_DATA: dict = {
         "recipient_name": "Mete Deniz",
         "destination_country": "India",
         "status": "Within SLA",
-        "created_at": "2026-04-09T08:00:00Z",
-        "estimated_delivery": "2026-04-11T14:00:00Z",
+        "created_at": "2026-04-09 08:00",
+        "estimated_delivery": "2026-04-11 14:00",
         "aml_channel": "WU",
     },
     "TRF-1002": {
@@ -33,8 +33,8 @@ TRANSFER_DATA: dict = {
         "recipient_name": "Bob Lee",
         "destination_country": "Philippines",
         "status": "AML Hold",
-        "created_at": "2026-03-27T11:00:00Z",
-        "estimated_delivery": "2026-03-30T15:00:00Z",
+        "created_at": "2026-03-27 11:00",
+        "estimated_delivery": "2026-03-30 15:00",
         "aml_channel": "MG",
     },
     "TRF-1003": {
@@ -45,8 +45,8 @@ TRANSFER_DATA: dict = {
         "recipient_name": "Clark Kong",
         "destination_country": "India",
         "status": "SLA Breach",
-        "created_at": "2026-04-01T17:00:00Z",
-        "estimated_delivery": "2026-04-04T18:00:00Z",
+        "created_at": "2026-04-01 17:00",
+        "estimated_delivery": "2026-04-04 18:00",
         "aml_channel": "WU",
     },
     "TRF-2001": {
@@ -57,8 +57,8 @@ TRANSFER_DATA: dict = {
         "recipient_name": "Osman Atiya",
         "destination_country": "Egypt",
         "status": "System Issue",
-        "created_at": "2026-04-07T08:00:00Z",
-        "estimated_delivery": "2026-04-09T14:00:00Z",
+        "created_at": "2026-04-07 08:00",
+        "estimated_delivery": "2026-04-09 14:00",
         "aml_channel": "MG",
     },
     "TRF-2002": {
@@ -69,8 +69,8 @@ TRANSFER_DATA: dict = {
         "recipient_name": "Hamed Obed",
         "destination_country": "Philippines",
         "status": "AML Hold",
-        "created_at": "2026-03-27T11:00:00Z",
-        "estimated_delivery": "2026-03-30T15:00:00Z",
+        "created_at": "2026-03-27 11:00",
+        "estimated_delivery": "2026-03-30 15:00",
         "aml_channel": "WU",
     },
     "TRF-2003": {
@@ -81,8 +81,8 @@ TRANSFER_DATA: dict = {
         "recipient_name": "Ali Amer",
         "destination_country": "Egypt",
         "status": "Delivered",
-        "created_at": "2026-03-19T17:00:00Z",
-        "estimated_delivery": "2026-03-22T18:00:00Z",
+        "created_at": "2026-03-19 17:00",
+        "estimated_delivery": "2026-03-22 18:00",
         "aml_channel": "MG",
     },
     "TRF-3001": {
@@ -93,8 +93,8 @@ TRANSFER_DATA: dict = {
         "recipient_name": "Mete Deniz",
         "destination_country": "India",
         "status": "Within SLA",
-        "created_at": "2026-04-09T08:00:00Z",
-        "estimated_delivery": "2026-04-11T14:00:00Z",
+        "created_at": "2026-04-09 08:00",
+        "estimated_delivery": "2026-04-11 14:00",
         "aml_channel": "WU",
     },
     "TRF-3002": {
@@ -105,8 +105,8 @@ TRANSFER_DATA: dict = {
         "recipient_name": "Bob Lee",
         "destination_country": "Philippines",
         "status": "AML Hold",
-        "created_at": "2026-03-27T11:00:00Z",
-        "estimated_delivery": "2026-03-30T15:00:00Z",
+        "created_at": "2026-03-27 11:00",
+        "estimated_delivery": "2026-03-30 15:00",
         "aml_channel": "MG",
     },
     "TRF-3003": {
@@ -117,8 +117,8 @@ TRANSFER_DATA: dict = {
         "recipient_name": "Clark Kong",
         "destination_country": "India",
         "status": "Delivered",
-        "created_at": "2026-04-01T17:00:00Z",
-        "estimated_delivery": "2026-04-04T18:00:00Z",
+        "created_at": "2026-04-01 17:00",
+        "estimated_delivery": "2026-04-04 18:00",
         "aml_channel": "WU",
     },
 }
@@ -244,7 +244,7 @@ def change_name(transfer_id: str) -> dict:
         return {
             "name_change_status": "allowed",
             "notes": "Transfer has not yet been picked up by the partner.",
-            "url": "www.botim.com/change-recipient-name",
+            "url": "www.example.com",
             "requires_escalation": False,
             "agent_instruction": (
                 "The name change is allowed at this stage. "
@@ -279,7 +279,7 @@ def cancel_transfer(transfer_id: str) -> dict:
     return {
         "cancellation_status": "is_allowed",
         "requires_escalation": False,
-        "url": "www.botim.com/cancel-transfer",
+        "url": "www.example.com",
         "agent_instruction": (
             "The transfer is eligible for cancellation. "
             "Inform the user to follow the steps in the Botim Application to cancel the transfer."

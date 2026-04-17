@@ -403,7 +403,7 @@ async def identify_transfer_respond(state: RemittanceState) -> dict:
         "type": "transfer_card",
         "card_data": {
             "amountCurrency": chosen.get("currency", ""),
-            "amount": str(chosen.get("amount", "")),
+            "amount": f"{chosen.get("amount", ""):.2f}",
             "status": chosen.get("status", ""),
             "recipientName": censored_chosen.get("recipient_name", ""),
             "country": chosen.get("destination_country", ""),
