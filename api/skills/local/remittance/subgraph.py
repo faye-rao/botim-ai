@@ -151,7 +151,9 @@ def _censor_transfer(transfer: Dict[str, Any]) -> Dict[str, Any]:
 
 def _censor_transfers(transfers: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Censor a list of transfer dicts."""
-    return [_censor_transfer(t) for t in transfers]
+    # censored_transfers = [_censor_transfer(t) for t in transfers]
+    censored_transfers = transfers
+    return transfers
 
 
 def get_most_relevant_transfer(
@@ -388,7 +390,8 @@ async def identify_transfer_respond(state: RemittanceState) -> dict:
         }
 
     chosen = get_most_relevant_transfer(filtered)
-    censored_chosen = _censor_transfer(chosen)
+    # censored_chosen = _censor_transfer(chosen)
+    censored_chosen = chosen
 
     writer({
         "type": "node_output",
@@ -639,7 +642,8 @@ async def respond_to_user_respond(state: RemittanceState) -> dict:
     follow_up_count = state.get("follow_up_count", 0)
 
     if follow_up_count == 0:
-        censored_details = _censor_transfer(transfer_details) if transfer_details else {}
+        # censored_details = _censor_transfer(transfer_details) if transfer_details else {}
+        censored_details = transfer_details
         context = (
             f"Transfer details:\n{json.dumps(censored_details, indent=2, default=str)}\n\n"
             f"Operation result:\n{json.dumps(intent_result, indent=2, default=str)}"
