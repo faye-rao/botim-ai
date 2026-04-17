@@ -38,7 +38,7 @@ VOICE_GUIDELINES = (
     "- Spell out abbreviations and symbols (say 'US dollars' not 'USD', 'around' not '~').\n"
     "- Use natural spoken phrasing. Avoid dense information dumps.\n"
     "- When presenting transfer details, narrate them naturally "
-    "(e.g. 'I found a transfer of 500 dirhams to J. D., sent on April 3rd') "
+    "(e.g. April third, five hundred dirham, two thousand US dollars, etc.) "
     "instead of listing fields.\n"
 )
 
