@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 from typing import Annotated, Any, Dict, List, Optional
+from datetime import datetime
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
@@ -187,6 +188,33 @@ def _format_conversation(messages: list[AnyMessage], last_n: int | None = None) 
 
 
 # ────────────────────────────────────────────────────────────────────────────
+# Shared helpers
+# ────────────────────────────────────────────────────────────────────────────
+
+
+async def _summarize_and_append_note(state: RemittanceState, status: str) -> str:
+    """Summarize the conversation and append it as a case note. Returns the summary."""
+    system = (
+        "Summarize this remittance support conversation in 2-3 sentences for a "
+        "support ticket note. Include the intent, transfer ID, and outcome."
+    )
+    llm = _get_llm()
+    summary_response = await llm.ainvoke(
+        [SystemMessage(content=system)] + state["messages"],
+        config={"tags": ["internal"]},
+    )
+    summary = summary_response.content
+    append_case_note.invoke(
+        {
+            "ticket_id": state["ticket_id"],
+            "status": status,
+            "notes": summary,
+        }
+    )
+    return summary
+
+
+# ────────────────────────────────────────────────────────────────────────────
 # Nodes
 # ────────────────────────────────────────────────────────────────────────────
 
@@ -327,7 +355,6 @@ async def fetch_transfers(state: RemittanceState) -> dict:
 
 async def identify_transfer_respond(state: RemittanceState) -> dict:
     """Present the most relevant transfer to the user."""
-    from datetime import datetime
 
     candidates = state.get("transfer_candidates") or []
     excluded = state.get("excluded_transfer_ids") or []
@@ -504,6 +531,8 @@ async def execute_intent(state: RemittanceState) -> dict:
         result = _invoke_with_retries(tool_fn, {"transfer_id": transfer_id})
         escalation = " — requires escalation" if result.get("requires_escalation") else ""
         writer({"type": "node_output", "node": "execute_intent", "content": f"{intent} operation completed{escalation}"})
+        if result.get("url"):
+            writer({"type": "jumplink", "url": result["url"], "linktype": intent})
         return {"intent_result": result}
     except Exception:
         writer({"type": "node_output", "node": "execute_intent", "content": f"Failed to execute {intent} operation"})
@@ -519,19 +548,24 @@ async def execute_intent(state: RemittanceState) -> dict:
 
 
 async def escalate_node(state: RemittanceState) -> dict:
-    """Append a case note and hand off to a human agent."""
+    """Summarize the case and hand off to a human agent."""
     writer = get_stream_writer()
     ticket_id = state["ticket_id"]
     transfer_id = state["selected_transfer_id"]
     instruction = (state.get("intent_result") or {}).get("agent_instruction", "")
 
-    append_case_note.invoke(
-        {
-            "ticket_id": ticket_id,
-            "status": "in_progress",
-            "notes": f"Escalating to human agent. Instruction: {instruction}",
-        }
-    )
+    summary = await _summarize_and_append_note(state, status="in_progress")
+
+    ticket_data = {
+        "ticketId": ticket_id,
+        "status": "In Progress",
+        "summary": summary,
+        "category": state["current_domain"],
+        "issue": state["intent"],
+        "createdTime": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    }
+    writer({"type": "ticket_info", "ticket_data": ticket_data})
+
     writer({"type": "node_output", "node": "escalate_node", "content": "Case escalated to human agent"})
     handoff_to_human.invoke(
         {
@@ -540,7 +574,6 @@ async def escalate_node(state: RemittanceState) -> dict:
             "reason": instruction,
         }
     )
-    writer({"type": "ticket_info", "ticket_id": ticket_id})
 
     system = (
         f"{REMITTANCE_SCOPE}\n{LLM_GUIDELINES}\n{get_channel_guidelines(state)}\n"
@@ -555,6 +588,7 @@ async def escalate_node(state: RemittanceState) -> dict:
         config={"tags": ["chat"]},
     )
 
+    writer({"type": "satisfaction"})
     return {"messages": [response]}
 
 
@@ -654,30 +688,26 @@ async def handle_followup(state: RemittanceState) -> dict:
 async def close_ticket(state: RemittanceState) -> dict:
     """Summarise the conversation into a ticket note and close."""
     writer = get_stream_writer()
-    system = (
-        "Summarize this remittance support conversation in 2-3 sentences for a "
-        "support ticket note. Include the intent, transfer ID, and outcome."
-    )
-    llm = _get_llm()
-    summary_response = await llm.ainvoke(
-        [SystemMessage(content=system)] + state["messages"],
-        config={"tags": ["internal"]},
-    )
+    summary = await _summarize_and_append_note(state, status="resolved")
 
-    append_case_note.invoke(
-        {
-            "ticket_id": state["ticket_id"],
-            "status": "resolved",
-            "notes": summary_response.content,
-        }
-    )
+    ticket_data = {
+        "ticketId": state["ticket_id"],
+        "status": "Resolved",
+        "summary": summary,
+        "category": state["current_domain"],
+        "issue": state["intent"],
+        "createdTime": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    }
+    writer({"type": "ticket_info", "ticket_data": ticket_data})
 
-    writer({"type": "node_output", "node": "close_ticket", "content": "Support ticket resolved and closed"})
+    writer({"type": "node_output", "node": "close_ticket", "content": "Support ticket updated"})
+    
     content = (
         "Thank you for contacting Botim support. "
         "Your case has been noted. Have a great day!"
     )
     writer({"type": "template_message", "content": content})
+    writer({"type": "satisfaction"})
     return {"messages": [AIMessage(content=content)]}
 
 

@@ -244,6 +244,7 @@ def change_name(transfer_id: str) -> dict:
         return {
             "name_change_status": "allowed",
             "notes": "Transfer has not yet been picked up by the partner.",
+            "url": "www.botim.com/change-recipient-name",
             "requires_escalation": False,
             "agent_instruction": (
                 "The name change is allowed at this stage. "
@@ -278,6 +279,7 @@ def cancel_transfer(transfer_id: str) -> dict:
     return {
         "cancellation_status": "is_allowed",
         "requires_escalation": False,
+        "url": "www.botim.com/cancel-transfer",
         "agent_instruction": (
             "The transfer is eligible for cancellation. "
             "Inform the user to follow the steps in the Botim Application to cancel the transfer."
