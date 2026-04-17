@@ -255,6 +255,10 @@ async def chat_stream_endpoint(request: InvokeRequest):
                         block = {"type": "card", "card_type": "ticket", "data": data["ticket_data"]}
                         yield f"event: block\ndata: {json.dumps(block)}\n\n"
 
+                    elif data.get("type") == "transfer_card":
+                        block = {"type": "card", "card_type": "order", "data": data["card_data"]}
+                        yield f"event: block\ndata: {json.dumps(block)}\n\n"
+
                     elif data.get("type") == "satisfaction":
                         block = {"type": "card", "card_type": "satisfaction", "data": {}}
                         yield f"event: block\ndata: {json.dumps(block)}\n\n"

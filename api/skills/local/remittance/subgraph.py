@@ -117,6 +117,7 @@ class RemittanceState(AgentState):
     intent_clarification_count: int
     transfer_candidates: Optional[List[Dict[str, Any]]]
     excluded_transfer_ids: List[str]
+    presented_transfer_id: Optional[str]
     selected_transfer_id: Optional[str]
     transfer_confirmation_count: int
     ticket_id: Optional[str]
@@ -151,6 +152,20 @@ def _censor_transfer(transfer: Dict[str, Any]) -> Dict[str, Any]:
 def _censor_transfers(transfers: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Censor a list of transfer dicts."""
     return [_censor_transfer(t) for t in transfers]
+
+
+def get_most_relevant_transfer(
+    transfers: List[Dict[str, Any]],
+) -> Optional[Dict[str, Any]]:
+    """Pick the single transfer most relevant to the user's request.
+
+    Current heuristic: most recently created transfer. Intended to evolve —
+    future iterations may add keyword matching against the conversation,
+    LLM-based scoring, etc.
+    """
+    if not transfers:
+        return None
+    return max(transfers, key=lambda t: t.get("created_at", ""))
 
 
 def _invoke_with_retries(tool_fn, args: dict, *, retries: int = MAX_TOOL_RETRIES):
@@ -228,6 +243,7 @@ async def entry_node(state: RemittanceState) -> dict:
         "intent_clarification_count": 0,
         "transfer_candidates": None,
         "excluded_transfer_ids": [],
+        "presented_transfer_id": None,
         "selected_transfer_id": None,
         "transfer_confirmation_count": 0,
         "ticket_id": None,
@@ -371,17 +387,37 @@ async def identify_transfer_respond(state: RemittanceState) -> dict:
             ),
         }
 
-    writer({"type": "node_output", "node": "identify_transfer_respond", "content": f"Presenting transfer to user ({len(filtered)} candidate(s) remaining)"})
+    chosen = get_most_relevant_transfer(filtered)
+    censored_chosen = _censor_transfer(chosen)
+
+    writer({
+        "type": "node_output",
+        "node": "identify_transfer_respond",
+        "content": f"Presenting transfer {chosen['transfer_id']} to user ({len(filtered)} candidate(s) remaining)",
+    })
+
+    writer({
+        "type": "transfer_card",
+        "card_data": {
+            "amountCurrency": chosen.get("currency", ""),
+            "amount": str(chosen.get("amount", "")),
+            "status": chosen.get("status", ""),
+            "recipientName": censored_chosen.get("recipient_name", ""),
+            "country": chosen.get("destination_country", ""),
+            "orderNo": chosen.get("transfer_id", ""),
+            "paidTime": str(chosen.get("created_at", "")),
+        },
+    })
 
     system = (
         f"{REMITTANCE_SCOPE}\n{LLM_GUIDELINES}\n{get_channel_guidelines(state)}\n"
-        f"The current date is {datetime.now().strftime('%Y-%m-%d')}. \n\n"
-        "Below are the user's recent transfers. Based on the conversation, identify "
-        "the ONE transfer most relevant to the user's request.\n"
-        "Present its details clearly (amount, recipient, date, destination country) "
-        'and ask the user to confirm if this is the transfer they are looking for.n'
-        'Show the user the most relevant transfer (ONE ONLY) and ask for confirmation.\n\n'
-        f"Transfers:\n{json.dumps(_censor_transfers(filtered), indent=2, default=str)}"
+        f"The current date is {datetime.now().strftime('%Y-%m-%d')}.\n\n"
+        "A transfer has been pre-selected as the most likely match for the user's request, "
+        "and a detailed card is already being shown to the user alongside your message. "
+        "Ask the user a brief, natural-language question to confirm whether this is the "
+        "transfer they want help with. Mention only basic info (e.g., recipient, amount, or "
+        "approximate date) — do not repeat all the card details and do not include the transfer ID.\n\n"
+        f"Selected transfer (masked, for your reference):\n{json.dumps(censored_chosen, indent=2, default=str)}"
     )
 
     llm = _get_llm()
@@ -393,7 +429,7 @@ async def identify_transfer_respond(state: RemittanceState) -> dict:
     if check_route_to_main(response):
         return {"messages": [response], "error_message": ROUTE_TO_MAIN}
 
-    return {"messages": [response]}
+    return {"messages": [response], "presented_transfer_id": chosen["transfer_id"]}
 
 
 # Step 3.2b — Wait for Transfer Confirmation [interrupt] ─────────────────────
@@ -436,22 +472,23 @@ async def handle_confirmation(state: RemittanceState) -> dict:
     )
     answer = response.content.strip().lower()
 
-    candidates = state.get("transfer_candidates") or []
+    presented_id = state.get("presented_transfer_id")
     excluded = state.get("excluded_transfer_ids") or []
-    filtered = [t for t in candidates if t["transfer_id"] not in excluded]
 
     writer = get_stream_writer()
 
     if "confirmed" in answer:
-        selected_id = filtered[0]["transfer_id"] if filtered else None
         writer({"type": "node_output", "node": "handle_confirmation", "content": "User confirmed the transfer"})
-        return {"selected_transfer_id": selected_id}
+        return {"selected_transfer_id": presented_id}
 
     if "rejected" in answer:
-        newly_excluded = filtered[0]["transfer_id"] if filtered else None
-        new_excluded = list(excluded) + ([newly_excluded] if newly_excluded else [])
+        new_excluded = list(excluded) + ([presented_id] if presented_id else [])
         writer({"type": "node_output", "node": "handle_confirmation", "content": "User rejected the presented transfer"})
-        return {"excluded_transfer_ids": new_excluded, "selected_transfer_id": None}
+        return {
+            "excluded_transfer_ids": new_excluded,
+            "selected_transfer_id": None,
+            "presented_transfer_id": None,
+        }
 
     # out_of_scope
     writer({"type": "node_output", "node": "handle_confirmation", "content": "User request is out of scope"})
