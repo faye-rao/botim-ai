@@ -252,7 +252,20 @@ async def chat_stream_endpoint(request: InvokeRequest):
                         yield f"event: domain\ndata: {json.dumps({'domain': current_domain})}\n\n"
 
                     elif data.get("type") == "ticket_info":
-                        yield f"event: ticket_info\ndata: {json.dumps({'ticket_id': data['ticket_id']})}\n\n"
+                        block = {"type": "card", "card_type": "ticket", "data": data["ticket_data"]}
+                        yield f"event: block\ndata: {json.dumps(block)}\n\n"
+
+                    elif data.get("type") == "satisfaction":
+                        block = {"type": "card", "card_type": "satisfaction", "data": {}}
+                        yield f"event: block\ndata: {json.dumps(block)}\n\n"
+
+                    elif data.get("type") == "jumplink":
+                        block = {
+                            "type": "card",
+                            "card_type": "jumplink",
+                            "jumplink": {"url": data["url"], "linktype": data["linktype"]},
+                        }
+                        yield f"event: block\ndata: {json.dumps(block)}\n\n"
 
                     elif data.get("type") == "node_output":
                         node_outputs[data["node"]] = data["content"]
