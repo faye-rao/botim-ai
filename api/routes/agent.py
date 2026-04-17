@@ -285,13 +285,9 @@ async def chat_stream_endpoint(request: InvokeRequest):
                                 node_end_data['output'] = output
                             yield f"event: node_end\ndata: {json.dumps(node_end_data)}\n\n"
 
-<<<<<<< HEAD
-            asyncio.get_event_loop().run_in_executor(None, langfuse_handler._langfuse_client.flush)
-=======
 
             if langfuse_handler:
                 asyncio.get_event_loop().run_in_executor(None, langfuse_handler._langfuse_client.flush)
->>>>>>> 5e19cbb (skill injected trials)
 
             mermaid_str = generate_mermaid_from_graph(executed_nodes)
             yield f"event: graph\ndata: {json.dumps({'mermaid': mermaid_str})}\n\n"

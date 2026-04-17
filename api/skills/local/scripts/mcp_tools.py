@@ -1,45 +1,45 @@
-import asyncio
-import os
-from dotenv import load_dotenv
-from langchain_openai import ChatOpenAI
-from langchain_core.messages import HumanMessage, ToolMessage
+# api/skills/mcp_manager.py
 
-# Import from the central skills module
-from api.skills.mcp_manager import get_mcp_tools
+import httpx
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+from langchain_mcp_adapters.tools import load_mcp_tools as _load_mcp_tools
 
-load_dotenv()
+REMITTANCE_MCP_URL = "https://uat-api-intra.test2pay.com/remittance-cs-mcp/mcp"
+REMITTANCE_MCP_TOKEN = "Bearer MIIEvgIBADANBgkqhkiG9w0BAQEFAASC"
 
+CS_CONNECTOR_MCP_URL = "https://proxy-uat-ae.botim.me/csconnector/api/v1/mcp"
+CS_CONNECTOR_APP_ID = "botim"
 
-async def main():
-    tools = await get_mcp_tools()
-    tools_by_name = {tool.name: tool for tool in tools}
-    
-    llm = ChatOpenAI(
-        model=os.getenv("BASE_MODEL_NAME"),
-        temperature=0,
-        base_url=os.getenv("CORE42_BASE_URL"),
-        api_key=os.getenv("CORE42_API_KEY"),
+async def _load_tools_from_server(url: str, headers: dict) -> list:
+    http_client = httpx.AsyncClient(
+        headers=headers,
+        timeout=httpx.Timeout(60.0, read=300.0),
+        verify=False
     )
-    
-    llm_with_tools = llm.bind_tools(tools)
-    
-    messages = [HumanMessage("Create a botim ticket for user ID u1, ")]
-    
-    while True:
-        response = await llm_with_tools.ainvoke(messages)
-        messages.append(response)
-        print("LLM response:", response)
-        
-        if not response.tool_calls:
-            print("Final:", response.content)
-            break
-        
-        for tool_call in response.tool_calls:
-            print(f"Calling tool: {tool_call['name']} with {tool_call['args']}")
-            tool = tools_by_name[tool_call["name"]]
-            result = await tool.ainvoke(tool_call["args"])
-            print(f"Tool result: {result}")
-            messages.append(ToolMessage(content=str(result), tool_call_id=tool_call["id"]))
+    async with http_client:
+        async with streamable_http_client(url, http_client=http_client) as (read, write, _):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                return await _load_mcp_tools(session)
 
 
-asyncio.run(main())
+async def get_remittance_mcp_tools() -> list:
+    headers = {"Authorization": REMITTANCE_MCP_TOKEN}
+    return await _load_tools_from_server(REMITTANCE_MCP_URL, headers)
+
+
+async def get_cs_connector_mcp_tools(token: str) -> list:
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "X-App-Id": CS_CONNECTOR_APP_ID,
+    }
+    return await _load_tools_from_server(CS_CONNECTOR_MCP_URL, headers)
+
+
+async def get_mcp_tools(cs_connector_token: str = None) -> list:
+    remittance_tools = await get_remittance_mcp_tools()
+    cs_tools = []
+    if cs_connector_token:
+        cs_tools = await get_cs_connector_mcp_tools(cs_connector_token)
+    return remittance_tools + cs_tools
