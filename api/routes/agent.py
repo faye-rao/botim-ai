@@ -268,6 +268,7 @@ async def chat_stream_endpoint(request: InvokeRequest):
                             "type": "card",
                             "card_type": "jumplink",
                             "jumplink": {"url": data["url"], "linktype": data["linktype"]},
+                            "title": "Please note that by clicking this button, you'll be directed away from the chatbot screen to a relevant botim page that can help you submit additional Information"
                         }
                         yield f"event: block\ndata: {json.dumps(block)}\n\n"
 
