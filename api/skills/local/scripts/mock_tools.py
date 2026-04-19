@@ -231,7 +231,7 @@ def get_case_status(user_id: str, ticket_id: str = "", issue_topic: str = "") ->
     return {
         "ticket_id": ticket_id or "UNKNOWN",
         "status": "Not Found",
-        "summary": "No matching ticket found for this user.",
+        "summary": "No matching ticket found forr this user.",
     }
 
 
@@ -326,6 +326,23 @@ def status_tracking(transfer_id: str) -> dict:
 
 
 @tool
+def update_beneficiary_name(transfer_id: str, new_name: str) -> dict:
+    """Submits a request to update the beneficiary name for an eligible transfer."""
+    transfer = TRANSFER_DATA.get(transfer_id)
+    if not transfer:
+        return {"error": "Transfer not found"}
+    
+    # Mocking successful name update
+    return {
+        "status": "success",
+        "transfer_id": transfer_id,
+        "new_name": new_name,
+        "message": "Name change successfully submitted.",
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@tool
 def change_name(transfer_id: str) -> dict:
     """Checks if a recipient name change is allowed and returns agent instructions."""
     transfer_details = TRANSFER_DATA.get(transfer_id, {"transfer_id": transfer_id, "error": "Transfer not found"})
@@ -364,6 +381,22 @@ def change_name(transfer_id: str) -> dict:
             "Guide the user to update the recipient name through the Botim application. "
             "Remind the user that the new name must exactly match the recipient's government-issued ID."
         ),
+    }
+
+
+@tool
+def execute_cancellation(transfer_id: str) -> dict:
+    """Executes a cancellation for an eligible transfer."""
+    transfer = TRANSFER_DATA.get(transfer_id)
+    if not transfer:
+        return {"error": "Transfer not found"}
+    
+    # Mocking successful cancellation
+    return {
+        "status": "success",
+        "transfer_id": transfer_id,
+        "message": "Cancellation request successfully submitted.",
+        "updated_at": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -432,6 +465,19 @@ def user_id_check(user_id: str = "") -> dict:
     return {"verified": False, "user_id": user_id, "error": "User not found or inactive"}
 
 
+@tool
+def verify_eid_digits(user_id: str, eid_digits: str) -> dict:
+    """Verifies the last 4 digits of the user's Emirates ID."""
+    if len(str(eid_digits)) != 4 or not str(eid_digits).isdigit():
+        return {"verified": False, "match": False, "error": "Invalid format. Must be exactly 4 digits."}
+        
+    # Mock behavior: '0000' fails, anything else passes.
+    if str(eid_digits) == "0000":
+        return {"verified": False, "match": False}
+        
+    return {"verified": True, "match": True}
+
+
 # ---------------------------------------------------------------------------
 # Escalation & Routing
 # ---------------------------------------------------------------------------
@@ -450,6 +496,35 @@ def route_to_main(reason: str) -> dict:
     """Hands off the conversation to the main graph when the request is out of scope for the remittance agent."""
     return {
         "routed": True,
+    }
+
+
+@tool
+def push_csat_widget(widget_type: str, conversation_id: str) -> dict:
+    """Triggers a channel-appropriate CSAT widget or voice prompt bound to the conversation ID."""
+    if not conversation_id:
+        return {"error": "conversation_id is required to bind the CSAT score."}
+    
+    # Mocking successful trigger
+    return {
+        "status": "success",
+        "widget_type": widget_type,
+        "conversation_id": conversation_id,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@tool
+def hang_up_call(conversation_id: str) -> dict:
+    """Releases the resources and explicitly terminates the call for voice channels."""
+    if not conversation_id:
+        return {"error": "conversation_id is required."}
+    
+    return {
+        "status": "success",
+        "action": "call_terminated",
+        "conversation_id": conversation_id,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
 
