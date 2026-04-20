@@ -1,7 +1,7 @@
 ---
 name: handle_beneficiary_name_change
 description: "Handle recipient name change requests on existing remittance. Executes name update for eligible Cash Pickup transfers, with strict eligibility checks and mandatory disclaimer."
-allowed-tools: get_transfer_status, update_beneficiary_name
+allowed-tools: get_transfer_status, update_beneficiary_name, get_recent_transactions
 metadata:
   author: botim-platform
   version: "2.0"
@@ -40,13 +40,15 @@ Firmly reject if:
 
 ## Trajectory (FOLLOW IN ORDER - DO NOT SKIP STEPS)
 
-**Step 1 [ACTION]**: Receive input: user_id, transaction_ref, new_name. Validate L2 auth. If missing transaction_ref, ask user to provide it.
+**Step 1 [ACTION]**: Receive input: user_id, transaction_ref, new_name. Validate L2 auth. If `transaction_ref` is missing but the user provides ANY clues (like "India", "yesterday", or an amount), you MUST IMMEDIATELY call `get_recent_transactions` (use a generic days_lookback like 30) to pull their history and find the matching transfer yourself. DO NOT ask the user for more details or the reference number until AFTER you have checked their history.
 
 **Step 2 [ACTION]**: Call get_transfer_status with transaction_ref. Retrieve channel, status, current recipient name, amount, date.
 
 **Step 3 [RESPOND]**: Show transfer details: "I found your transfer of [amount] to [current name] via [channel], status [status]." Ask confirmation: "Is this the transfer you want to update?" Wait for yes.
 
-**Step 4 [RESPOND]**: Ask: "Does '[new_name]' exactly match the recipient's government ID?" Do not proceed unless user confirms yes.
+**Step 4 [RESPOND]**: If the user has NOT yet provided the correct new name, ask: "What is the correct recipient name you would like to update this transfer to?" Wait for the user to provide it. Do NOT use the current (masked) name as the new name.
+
+**Step 4b [RESPOND]**: Once you have the new_name from the user, ask: "Does '[new_name]' exactly match the recipient's government-issued ID?" Do not proceed unless user confirms yes.
 
 **Step 5 [ACTION]**: Evaluate eligibility using Eligibility Rules based on channel and status from Step 2.
 
