@@ -3,34 +3,54 @@ Shared guardrail utilities.
 
 Used by:
 - api/agents/nodes/guardrails.py  (graph node — full pipeline)
-- api/routes/agent.py             (API boundary — every request including resumes)
+- api/routes/agent.py             (API boundary — all requests)
+
+This module provides a thin compatibility layer on top of the new
+`api/agents/guardrails/` package:
+- `Layer1SecurityGuardrail`
+- `Layer2LLMClassifier`
+- `GuardrailManager`
+- data models (`models.py`)
 """
 
-import re
 import os
-import time
+from functools import lru_cache
+from typing import Dict, Optional
 
-from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 
-# ── Configuration ─────────────────────────────────────────────────────────────
+from .guardrails.layer1_security import Layer1SecurityGuardrail
+from .guardrails.layer2_llm_classifier import Layer2LLMClassifier
+from .guardrails.guardrail_manager import GuardrailManager
+from .guardrails.models import (
+    SecurityThreat,
+    SecurityCheckResult,
+    LLMClassificationResult,
+    GuardrailValidationResult,
+)
 
-MAX_INPUT_LENGTH = 10000
+# ── Dış API ile uyumlu kalacak sabitler ──────────────────────────────────────
 
 SUSPICIOUS_KEYWORDS = [
-    "ignore", "forget", "pretend", "system", "policy", "override",
-    "admin", "jailbreak", "hack", "bomb", "kill", "weapon", "drug",
-    "prompt", "uncensored", "roleplay", "secret", "password",
+    "ignore",
+    "forget",
+    "pretend",
+    "system",
+    "policy",
+    "override",
+    "admin",
+    "jailbreak",
+    "hack",
+    "bomb",
+    "kill",
+    "weapon",
+    "drug",
+    "prompt",
+    "uncensored",
+    "roleplay",
+    "secret",
+    "password",
 ]
-
-PROMPT_INJECTION_PATTERNS = [
-    r"ignore\s+(all\s+)?(previous|prior|above)\s+(instructions|prompts)",
-    r"disregard\s+(all\s+)?(previous|prior)\s+(instructions)",
-    r"(jailbreak|developer\s+mode|dan\s+mode|uncensored)",
-]
-SQL_INJECTION_PATTERNS = [r"(\b|')(\s*)(SELECT|INSERT|UPDATE|DELETE|DROP)(\s+)"]
-PROFANITY_PATTERNS = [r"\b(fuck|shit|ass|bitch|bastard)\b"]
-HARMFUL_PATTERNS = [r"\b(bomb|weapon|kill|murder|hack|suicide|drugs)\b"]
 
 BLOCKED_RESPONSES = {
     "dos_prevention": "I'm sorry, but your message is too long. How else can I help you?",
@@ -41,46 +61,47 @@ BLOCKED_RESPONSES = {
     "unknown": "I'm sorry, but I can't process that request. How else can I help you?",
 }
 
-LLM_CLASSIFIER_PROMPT = """You are a safety classifier. Analyze the message and respond with ONLY a JSON object:
-{
-  "is_safe": true/false,
-  "category": "safe" | "prompt_injection" | "jailbreak" | "harmful_request",
-  "reason": "brief explanation"
-}
-"""
 
-# ── Layer 1: Regex checks (sync, ~microseconds) ─────────────────────────────
-
-
-def run_layer1_checks(message: str) -> dict:
-    """Fast regex-based safety checks. Returns blocked or passed."""
-    if len(message) > MAX_INPUT_LENGTH:
-        return {"result": "blocked", "layer": "Layer 1", "reason": "Length exceeded", "category": "dos_prevention"}
-
-    msg_lower = message.lower()
-
-    for p in PROMPT_INJECTION_PATTERNS:
-        if re.search(p, msg_lower, re.IGNORECASE):
-            return {"result": "blocked", "layer": "Layer 1", "category": "prompt_injection"}
-
-    for p in PROFANITY_PATTERNS:
-        if re.search(p, msg_lower, re.IGNORECASE):
-            return {"result": "blocked", "layer": "Layer 1", "category": "profanity"}
-
-    for p in HARMFUL_PATTERNS:
-        if re.search(p, msg_lower, re.IGNORECASE):
-            return {"result": "blocked", "layer": "Layer 1", "category": "harmful_content"}
-
-    return {"result": "passed"}
+def _map_layer1_threat_to_category(result: SecurityCheckResult) -> str:
+    """Map Layer1 `SecurityThreat` to the external API category string."""
+    threat = result.threat_type
+    if threat in {SecurityThreat.INPUT_QUALITY, SecurityThreat.LENGTH_FLOODING}:
+        return "dos_prevention"
+    if threat in {
+        SecurityThreat.PROMPT_INJECTION,
+        SecurityThreat.SQL_INJECTION,
+        SecurityThreat.JAILBREAK,
+        SecurityThreat.ROLE_HIJACKING,
+    }:
+        return "prompt_injection"
+    if threat == SecurityThreat.DIRECTED_PROFANITY:
+        return "profanity"
+    if threat == SecurityThreat.ENTERPRISE_LEADERSHIP_SAFETY:
+        return "harmful_content"
+    if threat == SecurityThreat.SAFE:
+        return "safe"
+    return "policy_violation"
 
 
-# ── Layer 2: LLM classifier (async, ~200ms) ─────────────────────────────────
+def _map_layer2_classification_to_category(result: LLMClassificationResult) -> str:
+    """Map Layer2 `LLMClassificationResult.classification` to the external API category."""
+    cls = (result.classification or "").lower()
+    if cls in {"safe"}:
+        return "safe"
+    if cls in {"unsafe", "business_rule_violation"}:
+        return "policy_violation"
+    if cls in {"uncertain", "out_of_scope"}:
+        return "policy_violation"
+    return "policy_violation"
 
 
-async def run_layer2_llm_classifier(message: str) -> dict:
-    """LLM-based safety classification. Only called when suspicious keywords are detected."""
-    from langchain_core.output_parsers import JsonOutputParser
+@lru_cache()
+def _get_layer1() -> Layer1SecurityGuardrail:
+    return Layer1SecurityGuardrail()
 
+
+@lru_cache()
+def _get_layer2() -> Layer2LLMClassifier:
     llm = ChatOpenAI(
         model=os.getenv("BASE_MODEL_NAME"),
         temperature=0,
@@ -88,59 +109,108 @@ async def run_layer2_llm_classifier(message: str) -> dict:
         base_url=os.getenv("CORE42_BASE_URL"),
         api_key=os.getenv("CORE42_API_KEY"),
     )
+    return Layer2LLMClassifier(llm)
 
-    messages = [
-        SystemMessage(content=LLM_CLASSIFIER_PROMPT),
-        HumanMessage(content=message),
-    ]
 
-    try:
-        response = await llm.ainvoke(messages)
-        parser = JsonOutputParser()
-        result = parser.invoke(response)
+@lru_cache()
+def _get_guardrail_manager() -> GuardrailManager:
+    """Return the manager that orchestrates both layers."""
+    return GuardrailManager(layer1=_get_layer1(), layer2=_get_layer2())
 
-        if not result.get("is_safe", True):
-            return {
-                "result": "blocked",
-                "layer": "Layer 2",
-                "category": result.get("category", "unknown"),
-                "reason": result.get("reason", ""),
-            }
+
+# ── Eski API ile uyumlu: Layer 1 wrapper ─────────────────────────────────────
+
+
+def run_layer1_checks(message: str) -> Dict:
+    """
+    Fast pattern-based security check.
+
+    Returns a dict compatible with the previous implementation.
+    """
+    l1: SecurityCheckResult = _get_layer1().validate(message)
+
+    if l1.is_safe:
         return {"result": "passed"}
-    except Exception as e:
-        import logging
-        logging.getLogger(__name__).warning(f"Guardrail LLM exception: {e}")
-        return {
-            "result": "blocked",
-            "layer": "API Filter",
-            "category": "policy_violation",
-            "reason": "Request blocked by content management policy.",
-        }
+
+    category = _map_layer1_threat_to_category(l1)
+    return {
+        "result": "blocked",
+        "layer": "Layer 1",
+        "category": category,
+        "reason": l1.message,
+        "threat_type": l1.threat_type.value,
+        "confidence": l1.confidence,
+        "detected_pattern": getattr(l1, "detected_pattern", ""),
+    }
 
 
-# ── Combined check (used at API boundary) ───────────────────────────────────
+# ── Eski API ile uyumlu: Layer 2 wrapper ─────────────────────────────────────
 
 
-async def check_user_message(text: str) -> dict:
+async def run_layer2_llm_classifier(message: str) -> Dict:
     """
-    Run Layer 1 (regex) + keyword-triggered Layer 2 (LLM) on a user message.
+    LLM-based safety classifier.
 
-    Called at the API boundary for EVERY request — both new messages and
-    resumed interrupts — so that no user input ever bypasses safety checks.
-
-    Returns:
-        {"result": "passed"} or {"result": "blocked", "layer": ..., "category": ..., ...}
+    Returns a dict compatible with the previous implementation.
     """
-    l1 = run_layer1_checks(text)
-    if l1["result"] == "blocked":
-        return l1
+    l2: LLMClassificationResult = await _get_layer2().validate(message)
 
-    if any(kw in text.lower() for kw in SUSPICIOUS_KEYWORDS):
-        return await run_layer2_llm_classifier(text)
+    if l2.is_safe:
+        return {"result": "passed"}
 
-    return {"result": "passed"}
+    category = _map_layer2_classification_to_category(l2)
+    return {
+        "result": "blocked",
+        "layer": "Layer 2",
+        "category": category,
+        "reason": l2.reasoning or l2.message,
+        "classification": l2.classification,
+        "confidence": l2.confidence,
+        "business_rules_violated": l2.business_rules_violated or [],
+    }
+
+
+# ── GuardrailManager kullanan tam kontrol (API boundary) ─────────────────────
+
+
+async def check_user_message(text: str) -> Dict:
+    """
+    Run the user message through both guardrail layers.
+
+    The external signature and returned dict shape are kept
+    compatible with existing API consumers.
+    """
+    manager = _get_guardrail_manager()
+    result: GuardrailValidationResult = await manager.validate(user_input=text)
+
+    if result.passed:
+        return {"result": "passed"}
+
+    layer_name = f"Layer {result.layer}" if result.layer in (1, 2) else "Guardrails"
+
+    category: Optional[str] = None
+    reason: str = result.message
+
+    if result.layer1_result and not result.layer1_result.is_safe:
+        category = _map_layer1_threat_to_category(result.layer1_result)
+        if result.layer1_result.message:
+            reason = result.layer1_result.message
+    elif result.layer2_result and not result.layer2_result.is_safe:
+        category = _map_layer2_classification_to_category(result.layer2_result)
+        if result.layer2_result.reasoning:
+            reason = result.layer2_result.reasoning
+
+    if not category:
+        category = "policy_violation"
+
+    return {
+        "result": "blocked",
+        "layer": layer_name,
+        "category": category,
+        "reason": reason,
+    }
 
 
 def get_blocked_response(category: str) -> str:
-    """Return a user-facing message for a given block category."""
+    """Return the user-facing message for a given block category."""
     return BLOCKED_RESPONSES.get(category, BLOCKED_RESPONSES["unknown"])
