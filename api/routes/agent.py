@@ -13,7 +13,7 @@ from langchain_core.messages import HumanMessage, AIMessageChunk
 from langgraph.types import Command
 
 from ..agents.graph import *
-from ..agents.guardrails import check_user_message, get_blocked_response
+from ..agents.guardrails_adapter import check_user_message, get_blocked_response
 from ..memory.checkpointer import init_checkpointer, close_checkpointer, get_checkpointer
 from ..tracing.langfuse_setup import get_langfuse_handler
 from ..skills.registry import registry

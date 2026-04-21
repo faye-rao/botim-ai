@@ -2,7 +2,7 @@ import time
 
 from langchain_core.messages import AIMessage, HumanMessage
 from ..state import AgentState
-from ..guardrails import (
+from ..guardrails_adapter import (
     run_layer1_checks,
     run_layer2_llm_classifier,
     get_blocked_response,
