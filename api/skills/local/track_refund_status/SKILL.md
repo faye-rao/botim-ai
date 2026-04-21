@@ -1,7 +1,7 @@
 ---
 name: track_refund_status
 description: "Handle failed order refund tracking requests. Triggered when a user asks about the refund progress of a failed order, when the money will be returned, or why the order was rejected."
-allowed-tools: get_transfer_status, create_support_case, generate_case_summary, handoff_to_human
+allowed-tools: get_transfer_status, generate_case_summary, handoff_to_human
 metadata:
   author: botim-platform
   version: "1.1"
@@ -50,15 +50,13 @@ If out of scope: say "That's handled by a different team. Let me transfer you to
 
 **Step 5 [RESPOND]**: Show transfer details: amount, recipient, status, date, funding source. Ask for explicit confirmation: "Is this the failed transfer you want to track?" Wait for yes. Do not proceed on ambiguous reply.
 
-**Step 6 [ACTION]**: Call `create_support_case` with category `track_refund_status`.
-
-**Step 7 [RESPOND]**: Communicate outcome clearly:
+**Step 6 [RESPOND]**: Communicate outcome clearly:
 - Lead with failure reason in plain language.
 - State applicable refund timeline based on funding source per Refund Rules.
 - Include the retry warning proactively.
 - Keep to 2 to 4 sentences. Never use internal jargon.
 
-**Step 8 [ACTION]**: If any Mandatory Escalation condition is met, call `generate_case_summary` then `handoff_to_human` immediately.
+**Step 7 [ACTION]**: If any Mandatory Escalation condition is met, call `generate_case_summary` then `handoff_to_human` immediately.
 
 ## Mandatory Escalation Rules
 Escalate immediately if ANY apply:
@@ -69,10 +67,11 @@ Escalate immediately if ANY apply:
 
 ## RULES
 - Always handle ONE transfer per run. Lock on confirmed transaction_ref before any action.
-- NEVER call `create_support_case` without completing Step 1 through Step 5.
 - NEVER guarantee outcome. Use "typically", "based on your funding source", "estimated".
 - Do not promise a refund will arrive by a specific date.
 - Do not use internal jargon such as SLA, backend trigger, or funding source in user-facing messages.
 - Keep responses concise, 2 to 4 sentences. Include retry warning in every final response.
 - End every final response with: "Is there anything else about this transfer I can help you with?"
 - If tools fail after retries: say "I wasn't able to retrieve your transfer details right now. Let me connect you with a Botim support agent who can help." Then call handoff_to_human.
+- **Call at most ONE tool per response turn.** Complete one tool call, incorporate its result into your reply, then stop. Never chain multiple tool calls in a single turn.
+- **If handoff_to_human was already called in this session, do NOT call it again.** Simply say: "I've already connected you with a Botim support agent who will assist you shortly."

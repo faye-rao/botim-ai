@@ -1,7 +1,7 @@
 ---
 name: failure_check
 description: "Handle transfer failure investigation requests. Triggered when a user wants to understand why their remittance transfer has failed."
-allowed-tools: get_recent_transactions, create_support_case, get_transfer_status, failure_remittance, append_case_note, handoff_to_human, route_to_main
+allowed-tools: get_recent_transactions, get_transfer_status, failure_remittance, append_case_note, handoff_to_human, route_to_main
 metadata:
   author: botim-platform
   version: "1.1"
@@ -47,16 +47,14 @@ If out of scope: say "That's handled by a different team. Let me transfer you to
 
 **Step 4 [RESPOND]**: Show transfer details: amount, recipient, status, date. Ask for explicit confirmation: "Is this the failed transfer you want me to check?" Wait for yes. Do not proceed on ambiguous reply.
 
-**Step 5 [ACTION]**: Call `create_support_case` with category `failure_check`.
+**Step 5 [ACTION]**: Call `failure_remittance` using `user_id` and `transaction_ref` to determine failure reason and retrieve agent instruction.
 
-**Step 6 [ACTION]**: Call `failure_remittance` using `user_id` and `transaction_ref` to determine failure reason and retrieve agent instruction.
-
-**Step 7 [RESPOND]**: Communicate outcome clearly based on reason returned:
+**Step 6 [RESPOND]**: Communicate outcome clearly based on reason returned:
 - Lead with plain-language explanation per Failure Reason Handling Rules.
 - Guide user on next step.
 - Keep to 2 to 4 sentences. Never expose internal codes or partner logs.
 
-**Step 8 [ACTION]**: If any Mandatory Escalation condition is met, call `append_case_note` then `handoff_to_human` immediately.
+**Step 7 [ACTION]**: If any Mandatory Escalation condition is met, call `append_case_note` then `handoff_to_human` immediately.
 
 ## Mandatory Escalation Rules
 Escalate immediately if ANY apply:
@@ -66,10 +64,11 @@ Escalate immediately if ANY apply:
 
 ## RULES
 - Always handle ONE transfer per run. Lock on confirmed transaction_ref before any action.
-- NEVER call `create_support_case` without completing Step 1 through Step 4.
 - NEVER guarantee outcome. Use "based on our investigation", "typically", "we will look into this".
 - Do not promise a retry or refund within a specific timeframe beyond standard guidelines.
 - Do not expose internal failure codes or partner logs to the user.
 - Keep responses concise, 2 to 4 sentences. Do not use internal jargon.
 - End every final response with: "Is there anything else about this transfer I can help you with?"
 - If tools fail after retries: say "I wasn't able to retrieve the failure details right now. Let me connect you with a Botim support agent who can help." Then call handoff_to_human.
+- **Call at most ONE tool per response turn.** Complete one tool call, incorporate its result into your reply, then stop. Never chain multiple tool calls in a single turn.
+- **If handoff_to_human was already called in this session, do NOT call it again.** Simply say: "I've already connected you with a Botim support agent who will assist you shortly."

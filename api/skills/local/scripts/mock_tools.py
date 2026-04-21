@@ -3,6 +3,9 @@ Remittance agent tools (v4).
 Dummy implementations — will be replaced by an MCP server in a future iteration.
 """
 
+import json
+import os
+import re
 from datetime import datetime, timezone
 from langchain_core.tools import tool
 
@@ -58,7 +61,7 @@ TRANSFER_DATA: dict = {
         "sender_name": "Salah Imad",
         "recipient_name": "Osman Atiya",
         "destination_country": "EG",
-        "status": "SLA Breach",          # System Issue → SLA Breach for escalation scenario
+        "status": "SLA Breach",
         "channel": "Bank Transfer",
         "created_at": "2026-04-07T08:00:00Z",
         "estimated_delivery": "2026-04-09T14:00:00Z",
@@ -160,6 +163,25 @@ _CASE_DATA: dict = {
 
 
 # ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+def _censor_transfer(transfer: dict) -> dict:
+    censored = dict(transfer)
+    for field in ("recipient_name", "sender_name"):
+        name = censored.get(field, "")
+        if name:
+            parts = name.split()
+            censored[field] = " ".join(p[0] + "*" * (len(p) - 1) for p in parts)
+    
+    # We provide the unmasked transfer_id for backend tool calls, 
+    # but we can provide a display_id for the LLM to use in text.
+    censored["display_id"] = censored["transfer_id"][:4] + "***" if len(censored.get("transfer_id", "")) > 4 else "***"
+    return censored
+
+
+# ---------------------------------------------------------------------------
 # Transfer History
 # ---------------------------------------------------------------------------
 
@@ -168,7 +190,7 @@ def get_recent_transactions(user_id: str, days_lookback: int) -> dict:
     """Fetches the list of remittance transfers associated with the current user."""
     transfer_ids = _USER_TRANSFER_IDS.get(user_id, _USER_TRANSFER_IDS["u1"])
     transfers = [TRANSFER_DATA[tid] for tid in transfer_ids if tid in TRANSFER_DATA]
-    return {"transfers": transfers}
+    return {"transfers": [_censor_transfer(t) for t in transfers]}
 
 
 # ---------------------------------------------------------------------------
@@ -209,7 +231,7 @@ def get_case_status(user_id: str, ticket_id: str = "", issue_topic: str = "") ->
     return {
         "ticket_id": ticket_id or "UNKNOWN",
         "status": "Not Found",
-        "summary": "No matching ticket found for this user.",
+        "summary": "No matching ticket found forr this user.",
     }
 
 
@@ -238,8 +260,8 @@ def append_case_note(ticket_id: str, status: str, notes: str) -> dict:
 @tool
 def get_transfer_status(transfer_id: str) -> dict:
     """Fetches full details for a specific remittance transfer."""
-    return TRANSFER_DATA.get(transfer_id, {"transfer_id": transfer_id, "error": "Transfer not found"})
-
+    transfer = TRANSFER_DATA.get(transfer_id, {"transfer_id": transfer_id, "error": "Transfer not found"})
+    return _censor_transfer(transfer)
 
 @tool
 def status_tracking(transfer_id: str) -> dict:
@@ -304,13 +326,29 @@ def status_tracking(transfer_id: str) -> dict:
 
 
 @tool
+def update_beneficiary_name(transfer_id: str, new_name: str) -> dict:
+    """Submits a request to update the beneficiary name for an eligible transfer."""
+    transfer = TRANSFER_DATA.get(transfer_id)
+    if not transfer:
+        return {"error": "Transfer not found"}
+    
+    # Mocking successful name update
+    return {
+        "status": "success",
+        "transfer_id": transfer_id,
+        "new_name": new_name,
+        "message": "Name change successfully submitted.",
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@tool
 def change_name(transfer_id: str) -> dict:
     """Checks if a recipient name change is allowed and returns agent instructions."""
     transfer_details = TRANSFER_DATA.get(transfer_id, {"transfer_id": transfer_id, "error": "Transfer not found"})
     channel = transfer_details.get("channel", "")
     status  = transfer_details.get("status", "")
 
-    # Rule 1: Only Cash Pickup channel is eligible
     if channel != "Cash Pickup":
         return {
             "name_change_status": "not_allowed",
@@ -322,7 +360,6 @@ def change_name(transfer_id: str) -> dict:
             ),
         }
 
-    # Rule 2: Only Pending / Processing (Within SLA) status is eligible
     if status not in ("Within SLA", "Pending", "Processing"):
         return {
             "name_change_status": "not_allowed",
@@ -344,6 +381,22 @@ def change_name(transfer_id: str) -> dict:
             "Guide the user to update the recipient name through the Botim application. "
             "Remind the user that the new name must exactly match the recipient's government-issued ID."
         ),
+    }
+
+
+@tool
+def execute_cancellation(transfer_id: str) -> dict:
+    """Executes a cancellation for an eligible transfer."""
+    transfer = TRANSFER_DATA.get(transfer_id)
+    if not transfer:
+        return {"error": "Transfer not found"}
+    
+    # Mocking successful cancellation
+    return {
+        "status": "success",
+        "transfer_id": transfer_id,
+        "message": "Cancellation request successfully submitted.",
+        "updated_at": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -412,6 +465,19 @@ def user_id_check(user_id: str = "") -> dict:
     return {"verified": False, "user_id": user_id, "error": "User not found or inactive"}
 
 
+@tool
+def verify_eid_digits(user_id: str, eid_digits: str) -> dict:
+    """Verifies the last 4 digits of the user's Emirates ID."""
+    if len(str(eid_digits)) != 4 or not str(eid_digits).isdigit():
+        return {"verified": False, "match": False, "error": "Invalid format. Must be exactly 4 digits."}
+        
+    # Mock behavior: '0000' fails, anything else passes.
+    if str(eid_digits) == "0000":
+        return {"verified": False, "match": False}
+        
+    return {"verified": True, "match": True}
+
+
 # ---------------------------------------------------------------------------
 # Escalation & Routing
 # ---------------------------------------------------------------------------
@@ -431,3 +497,142 @@ def route_to_main(reason: str) -> dict:
     return {
         "routed": True,
     }
+
+
+@tool
+def push_csat_widget(widget_type: str, conversation_id: str) -> dict:
+    """Triggers a channel-appropriate CSAT widget or voice prompt bound to the conversation ID."""
+    if not conversation_id:
+        return {"error": "conversation_id is required to bind the CSAT score."}
+    
+    # Mocking successful trigger
+    return {
+        "status": "success",
+        "widget_type": widget_type,
+        "conversation_id": conversation_id,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@tool
+def hang_up_call(conversation_id: str) -> dict:
+    """Releases the resources and explicitly terminates the call for voice channels."""
+    if not conversation_id:
+        return {"error": "conversation_id is required."}
+    
+    return {
+        "status": "success",
+        "action": "call_terminated",
+        "conversation_id": conversation_id,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+# ---------------------------------------------------------------------------
+# FAQ & Pricing
+# ---------------------------------------------------------------------------
+
+_FEE_RATES: dict[tuple[str, str], float] = {
+    ("AED", "INR"): 0.012,
+    ("AED", "PKR"): 0.015,
+    ("AED", "PHP"): 0.018,
+    ("AED", "BDT"): 0.020,
+    ("AED", "LKR"): 0.022,
+    ("AED", "NPR"): 0.025,
+    ("AED", "USD"): 0.008,
+    ("AED", "GBP"): 0.010,
+}
+
+_DEFAULT_FEE_RATE = 0.030
+
+_FX_RATES: dict[tuple[str, str], float] = {
+    ("AED", "INR"): 22.65,
+    ("AED", "PKR"): 77.80,
+    ("AED", "PHP"): 15.42,
+    ("AED", "BDT"): 29.55,
+    ("AED", "LKR"): 83.10,
+    ("AED", "NPR"): 36.20,
+    ("AED", "USD"): 0.272,
+    ("AED", "GBP"): 0.215,
+    ("AED", "EUR"): 0.250,
+    ("AED", "SGD"): 0.368,
+}
+
+_DEFAULT_FX_RATE = 1.0
+
+_STOP_WORDS = {
+    "the", "a", "an", "is", "are", "was", "were", "be", "been", "being",
+    "have", "has", "had", "do", "does", "did", "will", "would", "could",
+    "should", "may", "might", "can", "shall", "for", "and", "nor", "but",
+    "or", "yet", "so", "in", "on", "at", "to", "from", "by", "with",
+    "about", "into", "through", "during", "before", "after", "above",
+    "below", "between", "out", "off", "over", "under", "again", "further",
+    "then", "once", "here", "there", "when", "where", "why", "how", "all",
+    "each", "every", "both", "few", "more", "most", "other", "some", "such",
+    "no", "not", "only", "own", "same", "than", "too", "very", "just",
+    "because", "as", "until", "while", "of", "that", "this", "what",
+    "which", "who", "whom", "its", "you", "your", "i", "me", "my", "we",
+    "use", "get", "need", "want", "like", "know", "make", "take",
+    "botim", "app", "please", "help", "tell", "support",
+}
+
+_RELEVANCE_THRESHOLD = 0.5
+
+
+@tool
+def estimate_fee(
+    dest_currency: str,
+    amount: float,
+    source_currency: str = "AED",
+) -> dict:
+    """Estimate the handling fee for a remittance route."""
+    route = (source_currency.upper(), dest_currency.upper())
+    rate = _FEE_RATES.get(route, _DEFAULT_FEE_RATE)
+    fee_amount = round(amount * rate, 2)
+    return {
+        "fee_amount": fee_amount,
+        "current_time": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@tool
+def estimate_fx(
+    dest_currency: str,
+    amount: float = 1.0,
+    source_currency: str = "AED",
+) -> dict:
+    """Estimate the exchange rate and converted amount for a remittance route."""
+    route = (source_currency.upper(), dest_currency.upper())
+    rate = _FX_RATES.get(route, _DEFAULT_FX_RATE)
+    converted_amount = round(amount * rate, 2)
+    return {
+        "rate": rate,
+        "converted_amount": converted_amount,
+        "current_time": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@tool
+def query_knowledge_base(user_query: str) -> list[str]:
+    """Search the Botim knowledge base and return the top 3 closest matching answers."""
+    kb_path = os.path.join(os.path.dirname(__file__), "..", "bottim_global_faq", "botim-faqs.json")
+    with open(kb_path, "r", encoding="utf-8") as f:
+        entries = json.load(f)
+
+    q_clean = re.sub(r'[^\w\s]', '', user_query.lower())
+    words = [w for w in q_clean.split() if len(w) > 2 and w not in _STOP_WORDS]
+
+    if not words:
+        return []
+
+    min_score = max(1 if len(words) == 1 else 2, len(words) * _RELEVANCE_THRESHOLD)
+
+    scored = []
+    for entry in entries:
+        searchable = (entry.get("question", "") + " " + entry.get("answer", "")).lower()
+        score = sum(1 for w in words if w in searchable)
+        if score >= min_score:
+            scored.append((score, entry.get("answer", "")))
+
+    scored.sort(key=lambda x: x[0], reverse=True)
+    return [answer for _, answer in scored[:3]]

@@ -13,6 +13,8 @@ class AgentState(TypedDict):
     # Active skill loaded from the registry (Tier 2)
     active_skill: Optional[Dict[str, Any]]
 
+    active_skill_name: Optional[str]
+
     # History of tools invoked in this session
     tools_used: List[str]
 
@@ -49,3 +51,6 @@ def get_channel_guidelines(state: dict) -> str:
     if channel == "voice":
         return VOICE_GUIDELINES
     return ""
+
+    # Ticket created silently at the start of each skill session (skill-oriented agent)
+    session_ticket: Optional[Dict[str, Any]]

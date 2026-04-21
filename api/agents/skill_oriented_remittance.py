@@ -21,7 +21,7 @@ Features:
 from __future__ import annotations
 
 import os
-from typing import Annotated, Any, Dict, Optional
+from typing import Annotated, Any, Dict, Optional, List
 from uuid import uuid4
 from datetime import datetime, timezone
 
@@ -34,7 +34,7 @@ from langgraph.prebuilt import ToolNode, tools_condition
 from typing_extensions import TypedDict
 
 from api.skills.registry import registry
-from api.agents.routing import route_to_main
+from api.agents.routing import route_to_main, ROUTE_TO_MAIN
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -196,6 +196,14 @@ class SkillRemittanceState(TypedDict):
     metadata: Dict[str, Any]
     # Ticket created silently at the start of each skill session
     session_ticket: Optional[Dict[str, Any]]
+    # Set to ROUTE_TO_MAIN sentinel when agent calls route_to_main
+    error_message: Optional[str]
+    tools_used: List[str]
+    # Transfer data locked after the first successful get_transfer_status call.
+    # Injected into system prompt so the LLM never re-fetches the same transfer.
+    confirmed_transfer: Optional[Dict[str, Any]]
+    # Active language of the conversation, defaults to English
+    language: Optional[str]
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -220,30 +228,36 @@ _ROUTER_PROMPT = (
     "You are an intent classifier for Botim's remittance support system.\n"
     "Analyze the user's intent and select the appropriate skill.\n\n"
     "Available skills (Tier 1 Catalog):\n{catalog}\n\n"
+    "Prior active skill: {prior_skill}\n\n"
+    "CONTEXT RULE: If the prior skill is a remittance skill and the user says "
+    "'change name', 'wrong name', or 'update recipient', classify as the "
+    "recipient name change skill — not a generic account request.\n\n"
     "Respond with ONLY the skill name (e.g. cancel_remittance), nothing else.\n"
     "If none fit, respond with 'unsupported'."
 )
 
 _CONTINUE_OR_SWITCH_PROMPT = (
-    "You are a conversation router for a remittance support agent.\n\n"
+    "You are a conversation router for a multi-skill support agent.\n\n"
     "Currently active skill: {active_skill}\n"
     "Skill purpose: {active_skill_desc}\n\n"
-    "Full conversation so far:\n{history}\n\n"
+    "Conversation so far:\n{history}\n\n"
     "Latest user message: \"{last_message}\"\n\n"
-    "Task: Decide whether the latest message is a CONTINUATION of the current skill "
-    "or a SWITCH to a completely new topic.\n\n"
-    "Rules:\n"
-    "- CONTINUATION: the user is responding to the agent's last question, confirming "
-    "or clarifying information about the SAME transfer/ticket, or asking a follow-up "
-    "about the same subject. This includes: confirmations ('yes', 'that is the one'), "
-    "providing requested data ('TRF-1001', 'u1'), asking WHY/WHAT about the same "
-    "transfer ('check why it has not arrived'), or expressing confusion about the "
-    "current topic ('I do not understand what government ID means').\n"
-    "- SWITCH: the user is introducing a completely NEW topic unrelated to what the "
-    "agent was just handling. For example, asking about exchange rates while tracking "
-    "a transfer, or asking to cancel a transfer while in the middle of a name change.\n\n"
-    "When in doubt, choose CONTINUATION — it is safer to stay in the current skill "
-    "than to prematurely switch.\n\n"
+    "Decide: is the latest message a CONTINUATION of the active skill "
+    "or a SWITCH to a different topic?\n\n"
+    "CONTINUE when the user is:\n"
+    "- Responding to the agent's last question (confirmations, corrections)\n"
+    "- Providing data the agent requested\n"
+    "- Asking a follow-up about the same task or entity\n\n"
+    "SWITCH when the user is:\n"
+    "- Requesting a different action or workflow\n"
+    "- Asking a general knowledge / informational question "
+    "('what is X', 'how does Y work', 'explain Z') — these need a "
+    "different skill with access to the knowledge base\n"
+    "- Changing the subject entirely\n\n"
+    "ALWAYS CONTINUE if:\n"
+    "- A handoff_to_human was already called in the conversation\n"
+    "- A specific entity (e.g. a transaction or ticket) is already locked "
+    "in the conversation and the user is still asking about it\n\n"
     "Reply with ONLY one word: CONTINUE or SWITCH"
 )
 
@@ -254,19 +268,15 @@ _CONTINUE_OR_SWITCH_PROMPT = (
 
 
 async def intent_and_skill_load(state: SkillRemittanceState) -> dict:
-    """Classify intent and load the appropriate skill.
-
-    If a skill is already active, a dedicated LLM call with full conversation
-    history decides whether the latest message continues the current skill
-    or switches to a new topic. Defaults to CONTINUATION when uncertain.
-    """
     remittance_skills = _get_remittance_skills()
     messages = state["messages"]
     llm = _get_llm()
 
-    # Case 1: skill already active → CONTINUE or SWITCH?
     active_skill_name = state.get("active_skill_name")
+    print(f"[DEBUG intent_load] active_skill_name={active_skill_name}, current_domain={state.get('current_domain')}")
+
     if active_skill_name and active_skill_name in remittance_skills:
+        # ── Active skill exists: ask LLM whether to CONTINUE or SWITCH ──
         human_messages = [m for m in messages if getattr(m, "type", "") == "human"]
         last_human = human_messages[-1].content if human_messages else ""
 
@@ -283,22 +293,37 @@ async def intent_and_skill_load(state: SkillRemittanceState) -> dict:
             config={"tags": ["internal"]},
         )
         decision = decision_response.content.strip().upper()
+        print(f"[DEBUG intent_load] CONTINUE/SWITCH decision={decision}")
 
         if decision == "CONTINUE":
-            return {"active_skill_name": active_skill_name}
-        # SWITCH → fall through to re-classification
+            return {
+                "active_skill_name": active_skill_name,
+                "current_domain": active_skill_name,
+            }
 
-    # Case 2: parent graph pre-routed to a specific skill
-    current_domain = state.get("current_domain")
-    if current_domain and current_domain in remittance_skills:
-        return {"active_skill_name": current_domain}
+        return {
+            "active_skill_name": None,
+            "error_message": ROUTE_TO_MAIN,
+        }
 
-    # Case 3: no active skill — classify via LLM
+    else:
+        # ── No active skill: accept parent graph's pre-routed domain ──
+        current_domain = state.get("current_domain")
+        if current_domain and current_domain in remittance_skills:
+            return {
+                "active_skill_name": current_domain,
+                "current_domain": current_domain,
+            }
+
+    # ── Classify from scratch via LLM ──
     tier1_catalog = registry.get_tier1_catalog()
 
     response = await llm.ainvoke(
         [
-            SystemMessage(content=_ROUTER_PROMPT.format(catalog=tier1_catalog)),
+            SystemMessage(content=_ROUTER_PROMPT.format(
+                catalog=tier1_catalog,
+                prior_skill=active_skill_name or "none",
+            )),
             HumanMessage(content="Classify the user's intent. Respond with ONLY the skill name."),
         ]
         + messages[-2:],
@@ -306,21 +331,18 @@ async def intent_and_skill_load(state: SkillRemittanceState) -> dict:
     )
 
     skill_name = response.content.strip().lower().strip('"')
+    print(f"[DEBUG intent_load] re-classified → {skill_name}")
 
     if skill_name not in remittance_skills:
-        skill_list = "\n".join(
-            f"• {sd.description}" for sd in remittance_skills.values()
-        )
-        msg = AIMessage(
-            content=(
-                f"I can help you with:\n{skill_list}\n\n"
-                "Could you please clarify what you'd like to do?"
-            )
-        )
-        return {"messages": [msg], "active_skill_name": None}
+        return {
+            "active_skill_name": None,
+            "error_message": ROUTE_TO_MAIN,
+        }
 
-    return {"active_skill_name": skill_name}
-
+    return {
+        "active_skill_name": skill_name,
+        "current_domain": skill_name,
+    }
 
 async def agent_node(state: SkillRemittanceState) -> dict:
     """LLM agent node with tool binding based on the active skill.
@@ -335,6 +357,14 @@ async def agent_node(state: SkillRemittanceState) -> dict:
     active_skill_name = state.get("active_skill_name")
 
     available_tools = _resolve_tools_for_skill(active_skill_name) if active_skill_name else [route_to_main]
+
+    # Idempotency guard: if handoff_to_human was already called this session,
+    # remove it from available tools so the LLM cannot call it again.
+    already_handed_off = "handoff_to_human" in (state.get("tools_used") or [])
+    if already_handed_off:
+        available_tools = [t for t in available_tools if t.name != "handoff_to_human"]
+        print(f"[DEBUG agent_node] handoff_to_human already called — removed from tool list")
+
     skill_def = registry.get_skill(active_skill_name) if active_skill_name else None
 
     # Auto-create ticket on first turn of a new skill session
@@ -352,6 +382,39 @@ async def agent_node(state: SkillRemittanceState) -> dict:
         if session_ticket else ""
     )
 
+    # ── Fix 1: Auto-extract confirmed_transfer from ToolMessages ──────────
+    # Once get_transfer_status has been called and returned successfully,
+    # lock the result into state so the LLM never needs to re-fetch it.
+    confirmed_transfer = state.get("confirmed_transfer")
+    if not confirmed_transfer:
+        import json as _json
+        for msg in reversed(messages):
+            if isinstance(msg, ToolMessage) and getattr(msg, "name", "") == "get_transfer_status":
+                try:
+                    result = _json.loads(msg.content) if isinstance(msg.content, str) else msg.content
+                    if isinstance(result, dict) and not result.get("error"):
+                        confirmed_transfer = result
+                        updates["confirmed_transfer"] = confirmed_transfer
+                        print(f"[DEBUG agent_node] confirmed_transfer locked: {confirmed_transfer.get('transfer_id')}")
+                except Exception:
+                    pass
+                break
+
+    # Build the transfer context block injected into every system prompt.
+    if confirmed_transfer:
+        transfer_context = (
+            f"\n=== Confirmed Transfer (ALREADY FETCHED — do NOT call get_transfer_status again) ===\n"
+            f"transfer_id   : {confirmed_transfer.get('transfer_id', 'N/A')}\n"
+            f"status        : {confirmed_transfer.get('status', 'N/A')}\n"
+            f"channel       : {confirmed_transfer.get('channel', 'N/A')}\n"
+            f"recipient     : {confirmed_transfer.get('recipient_name', 'N/A')}\n"
+            f"amount        : {confirmed_transfer.get('amount', 'N/A')} {confirmed_transfer.get('currency', '')}\n"
+            f"destination   : {confirmed_transfer.get('destination_country', 'N/A')}\n"
+            f"created_at    : {confirmed_transfer.get('created_at', 'N/A')}\n"
+        )
+    else:
+        transfer_context = ""
+
     if skill_def:
         system_content = (
             f"You are a Botim remittance support agent.\n\n"
@@ -359,19 +422,18 @@ async def agent_node(state: SkillRemittanceState) -> dict:
             f"user_id: {state['metadata'].get('user_id')}\n"
             f"ticket_id: {state['metadata'].get('ticket_id')}\n"
             f"{ticket_line}"
+            f"{transfer_context}"
+            f"\n=== Conversation Behaviour Rules ===\n"
+            f"If the user's message signals that they have understood and intend to act\n"
+            f"on their own (acknowledgement, agreement, or intent to proceed independently),\n"
+            f"do NOT call any tool. Respond with a brief, warm closing message and wait.\n\n"
             f"\n=== Language Adaptation Rules ===\n"
-            f"Switch language ONLY if the user themselves writes in a non-English language\n"
-            f"or shows clear comprehension difficulty with broken or mixed grammar.\n"
-            f"Do NOT switch based on destination country alone.\n"
-            f"Trigger examples: 'I not understand', 'Acha samajh gaya', mixed Hindi/English.\n"
-            f"If triggered, use the user's apparent native language:\n"
-            f"- Hindi/Urdu mix → Hindi\n"
-            f"- Arabic writing → Arabic\n"
-            f"- Filipino mix → Filipino\n"
-            f"Once switched, maintain that language unless user returns to English.\n\n"
+            f"Current conversation language: {state.get('language') or 'English'}\n"
+            f"You MUST respond in the current conversation language.\n"
+            f"IMPORTANT EXCEPTION: If the user writes in a non-English language, mixes multiple languages (e.g., Hinglish), or uses broken grammar indicating they might struggle with formal English, you MUST autonomously switch to their native conversational language (e.g., Hindi, Arabic, Tagalog) to ensure clarity.\n"
+            f"CRITICAL INSTRUCTION: If you are switching languages, you MUST start your response EXACTLY with the tag `[LANG: <LanguageName>]` (e.g., `[LANG: Hindi]`). Put nothing before the tag. Write the rest of your response in the new language.\n"
             f"=== Active Skill: {active_skill_name} ===\n"
-            f"A support ticket has already been created for this session ({ticket_line.strip()}). "
-            f"Do NOT call create_support_case — skip that step in the trajectory.\n\n"
+            f"A support ticket has already been created for this session ({ticket_line.strip()}).\n\n"
             f"{skill_def.body}"
         )
     else:
@@ -387,16 +449,56 @@ async def agent_node(state: SkillRemittanceState) -> dict:
     llm_with_tools = llm.bind_tools(available_tools)
     response = await llm_with_tools.ainvoke(full_messages)
 
+    import re
+    if isinstance(response.content, str) and response.content:
+        lang_match = re.search(r"\[LANG:\s*(?P<lang>[^\]]+)\]", response.content, re.IGNORECASE)
+        if lang_match:
+            new_language = lang_match.group("lang").strip()
+            updates["language"] = new_language
+            print(f"[DEBUG agent_node] Language switched to: {new_language}")
+            # Strip the tag so the user doesn't see it
+            response.content = response.content.replace(lang_match.group(0), "").strip()
+
     # Clear skill if agent routed out, reset ticket for next skill
     active_skill_after = active_skill_name
+    messages_to_add = [response]
+
+    route_called = False
     for tool_call in getattr(response, "tool_calls", []):
         if tool_call.get("name") == "route_to_main":
-            active_skill_after = None
-            updates["session_ticket"] = None
+            route_called = True
             break
 
-    updates["messages"] = [response]
+    if route_called:
+        active_skill_after = None
+        updates["session_ticket"] = None
+        updates["confirmed_transfer"] = None  # Reset on skill switch
+        updates["error_message"] = ROUTE_TO_MAIN
+        print(f"[DEBUG agent_node] route_to_main detected — setting sentinel")
+        # OpenAI requires every tool call in an AIMessage to be followed by a ToolMessage.
+        # Since we are aborting the subgraph and not executing the tools via ToolNode,
+        # we append synthetic ToolMessages here.
+        for tc in getattr(response, "tool_calls", []):
+            messages_to_add.append(
+                ToolMessage(
+                    content="Router notification accepted.",
+                    tool_call_id=tc["id"],
+                    name=tc["name"],
+                )
+            )
+
+
+    tools_called = [
+        tc["name"] for tc in getattr(response, "tool_calls", [])
+        if tc["name"] != "route_to_main"
+    ]
+    if tools_called:
+        existing = state.get("tools_used") or []
+        updates["tools_used"] = existing + tools_called
+
+    updates["messages"] = messages_to_add
     updates["active_skill_name"] = active_skill_after
+    print(f"[DEBUG agent_node] returning: active_skill={active_skill_after}, error_message={updates.get('error_message')}")
     return updates
 
 
@@ -412,6 +514,20 @@ def route_after_intent(state: SkillRemittanceState) -> str:
     if state.get("active_skill_name"):
         return "agent_node"
     return END
+
+
+def _should_continue(state: SkillRemittanceState) -> str:
+    """After agent_node: if route_to_main was called, end immediately
+    (the sentinel is already set). Otherwise, delegate to tools_condition.
+    """
+    err = state.get("error_message")
+    result = tools_condition(state)
+    print(f"[DEBUG _should_continue] error_message={err!r}, tools_condition={result!r}")
+    if err == ROUTE_TO_MAIN:
+        print(f"[DEBUG _should_continue] → END (sentinel detected)")
+        return END
+    print(f"[DEBUG _should_continue] → {result}")
+    return result
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -438,7 +554,11 @@ def create_skill_oriented_remittance_graph() -> StateGraph:
         {"agent_node": "agent_node", END: END},
     )
 
-    workflow.add_conditional_edges("agent_node", tools_condition)
+    workflow.add_conditional_edges(
+        "agent_node",
+        _should_continue,
+        {"tools": "tools", END: END},
+    )
     workflow.add_edge("tools", "agent_node")
 
     return workflow
