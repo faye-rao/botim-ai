@@ -37,6 +37,10 @@ from api.skills.registry import registry
 from api.agents.routing import route_to_main, ROUTE_TO_MAIN
 
 
+from api.skills.mcp_manager import build_remittance_tools as _build_mcp_tools
+_MCP_TOOLS_MAP: dict[str, BaseTool] = {t.name: t for t in _build_mcp_tools()}
+
+
 # ────────────────────────────────────────────────────────────────────────────
 # 1. HELPERS
 # ────────────────────────────────────────────────────────────────────────────
@@ -67,15 +71,20 @@ def _resolve_tools_for_skill(skill_name: str) -> list[BaseTool]:
     if not skill_def:
         return [route_to_main]
 
+    from api.skills.mcp_manager import build_remittance_tools as _build_mcp_tools
     import api.skills.local.scripts.mock_tools_olds as _mock_tools
+
+    _mcp_tools_map = {t.name: t for t in _build_mcp_tools()}
 
     resolved: list[BaseTool] = [route_to_main]
     for tool_name in skill_def.allowed_tools:
-        # Handled directly in agent_node — exclude from LLM tool list
         if tool_name == "create_support_case":
             continue
 
-        tool_fn = registry.local_tools.get(tool_name)
+        # Önce MCP, sonra registry, sonra mock fallback
+        tool_fn = _mcp_tools_map.get(tool_name)
+        if tool_fn is None:
+            tool_fn = registry.local_tools.get(tool_name)
         if tool_fn is None:
             tool_fn = getattr(_mock_tools, tool_name, None)
 

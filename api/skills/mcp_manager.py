@@ -155,4 +155,112 @@ def build_remittance_tools() -> list:
 
         return {"transfers": transfers}
 
-    return [get_transfer_status, get_recent_transactions]
+    @tool
+    async def user_id_check(user_id: str = "") -> dict:
+        """Verifies that the user_id is valid and matches an active account."""
+        if not user_id:
+            return {"error": "user_id is strictly required. You MUST ask the user for their user ID before proceeding."}
+
+        raw = _parse_mcp_response(await _call_remittance_tool("verify_customer", {"payerId": user_id}))
+
+        if isinstance(raw, dict) and raw.get("error"):
+            return raw
+
+        verified = raw.get("verified", False)
+        return {
+            "verified": verified,
+            "user_id": user_id,
+            "name": raw.get("payerName", ""),
+            "order_count": raw.get("totalOrders", 0),
+            "latest_status": _human_status(raw.get("latestOrderStatus", "")),
+        }
+    
+
+    @tool
+    async def status_tracking(transfer_id: str) -> dict:
+        """Returns agent instructions for handling a status tracking request."""
+        try:
+            order_no = int(transfer_id)
+        except (ValueError, TypeError):
+            return {"error": f"Invalid transfer_id: '{transfer_id}'."}
+
+        # Önce transfer status'unu al
+        raw = _parse_mcp_response(await _call_remittance_tool("get_transaction", {"orderNo": order_no}))
+        if isinstance(raw, dict) and raw.get("error"):
+            return raw
+
+        status_code = raw.get("orderStatus", "")
+        aml_flag = raw.get("amlHoldFlag", "NORMAL")
+
+        if aml_flag != "NORMAL":
+            return {
+                "transfer_id": transfer_id,
+                "status": _human_status(status_code),
+                "requires_escalation": True,
+                "agent_instruction": (
+                    "The transfer is currently on hold due to a compliance review. "
+                    "Inform the user that a diagnostic report will be prepared and their case will be redirected to the Operations Expert."
+                ),
+            }
+        elif status_code in ("F", "SF"):
+            return {
+                "transfer_id": transfer_id,
+                "status": _human_status(status_code),
+                "requires_escalation": True,
+                "agent_instruction": (
+                    "The transfer has failed. "
+                    "Inform the user that a diagnostic report will be prepared and their case will be redirected to the Operations Expert."
+                ),
+            }
+        elif status_code == "RS":
+            return {
+                "transfer_id": transfer_id,
+                "status": _human_status(status_code),
+                "requires_escalation": True,
+                "agent_instruction": (
+                    "The transfer is currently suspended. "
+                    "Inform the user that a diagnostic report will be prepared and their case will be redirected to the Operations Expert."
+                ),
+            }
+        elif status_code in ("WF", "WC"):
+            return {
+                "transfer_id": transfer_id,
+                "status": _human_status(status_code),
+                "requires_escalation": False,
+                "agent_instruction": (
+                    "The transfer is pending refund. "
+                    "Inform the user that a refund is being processed automatically."
+                ),
+            }
+        elif status_code in ("PS", "P"):
+            return {
+                "transfer_id": transfer_id,
+                "status": _human_status(status_code),
+                "requires_escalation": False,
+                "agent_instruction": (
+                    "The transfer is currently in progress and within normal processing time. "
+                    "Inform the user that their transfer is processing normally."
+                ),
+            }
+        elif status_code == "S":
+            return {
+                "transfer_id": transfer_id,
+                "status": _human_status(status_code),
+                "requires_escalation": False,
+                "agent_instruction": (
+                    "The transfer has been successfully delivered to the recipient. "
+                    "Inform the user that their transfer has been successfully delivered."
+                ),
+            }
+        else:
+            return {
+                "transfer_id": transfer_id,
+                "status": _human_status(status_code),
+                "requires_escalation": True,
+                "agent_instruction": (
+                    "The transfer status is unclear. "
+                    "Inform the user that a diagnostic report will be prepared and their case will be redirected to the Operations Expert."
+                ),
+            }
+
+    return [get_transfer_status, get_recent_transactions, user_id_check, status_tracking]
