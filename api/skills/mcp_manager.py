@@ -1,22 +1,158 @@
-import logging
-from langchain_mcp_adapters.client import MultiServerMCPClient
-from .token_manager import token_manager
+# api/skills/mcp_manager.py
 
-logger = logging.getLogger(__name__)
+import httpx
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+from langchain_mcp_adapters.tools import load_mcp_tools as _load_mcp_tools
+from langchain_core.tools import tool
+import json
 
-async def get_mcp_tools():
-    """Helper to initialize client with the latest fresh token and return tools."""
-    token = await token_manager.start()
-    client = MultiServerMCPClient({
-        "cs-connector": {
-            "url": "https://proxy-uat-ae.botim.me/csconnector/api/v1/mcp",
-            "transport": "streamable_http",
-            "headers": {
-                "Authorization": f"Bearer {token}",
-                "X-App-Id": "botim",
-                "Content-Type": "application/json",
-                "Accept": "application/json, text/event-stream",
-            },
+REMITTANCE_MCP_URL = "https://uat-api-intra.test2pay.com/remittance-cs-mcp/mcp"
+REMITTANCE_MCP_TOKEN = "Bearer MIIEvgIBADANBgkqhkiG9w0BAQEFAASC"
+
+_STATUS_MAP = {
+    "I":  "Initializing",
+    "WP": "Waiting Payment",
+    "PS": "Payment Success",
+    "P":  "In Progress",
+    "S":  "Delivered",
+    "F":  "Failed",
+    "C":  "Cancelled",
+    "WF": "Pending Refund",
+    "WC": "Pending Cancellation Refund",
+    "RS": "Suspended",
+    "SF": "Commit Failed",
+}
+
+_CHANNEL_MAP = {
+    "CASH_PICK_UP": "Cash Pickup",
+    "BANK_TRANSFER": "Bank Transfer",
+    "MOBILE_WALLET": "Wallet",
+    "UPI": "UPI",
+}
+
+def _human_status(code: str) -> str:
+    return _STATUS_MAP.get(code, code)
+
+def _normalize_channel(code: str) -> str:
+    return _CHANNEL_MAP.get(code, code)
+
+def _parse_mcp_response(raw) -> dict:
+    """MCP liste response'unu dict'e çevirir."""
+    if isinstance(raw, list):
+        for item in raw:
+            if isinstance(item, dict) and item.get("type") == "text":
+                try:
+                    return json.loads(item["text"])
+                except Exception:
+                    return {"error": "Failed to parse MCP response"}
+    return raw
+
+# ---------------------------------------------------------------------------
+# Session-scoped tool caller
+# ---------------------------------------------------------------------------
+
+async def _call_remittance_tool(tool_name: str, params: dict):
+    headers = {"Authorization": REMITTANCE_MCP_TOKEN}
+    async with httpx.AsyncClient(
+        headers=headers,
+        timeout=httpx.Timeout(60.0, read=300.0),
+        verify=False,
+    ) as http_client:
+        async with streamable_http_client(REMITTANCE_MCP_URL, http_client=http_client) as (read, write, _):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                tools = await _load_mcp_tools(session)
+                target = next((t for t in tools if t.name == tool_name), None)
+                if not target:
+                    return {"error": f"Tool '{tool_name}' not found on MCP server"}
+                return await target.ainvoke(params)
+
+async def get_remittance_mcp_tools() -> list:
+    headers = {"Authorization": REMITTANCE_MCP_TOKEN}
+    async with httpx.AsyncClient(
+        headers=headers,
+        timeout=httpx.Timeout(60.0, read=300.0),
+        verify=False,
+    ) as http_client:
+        async with streamable_http_client(REMITTANCE_MCP_URL, http_client=http_client) as (read, write, _):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                return await _load_mcp_tools(session)
+
+# ---------------------------------------------------------------------------
+# Wrapped tools
+# ---------------------------------------------------------------------------
+
+def build_remittance_tools() -> list:
+
+    @tool
+    async def get_transfer_status(transfer_id: str) -> dict:
+        """Fetches full details for a specific remittance transfer."""
+        try:
+            order_no = int(transfer_id)
+        except (ValueError, TypeError):
+            return {"error": f"Invalid transfer_id: '{transfer_id}'. Must be numeric."}
+
+        raw = _parse_mcp_response(await _call_remittance_tool("get_transaction", {"orderNo": order_no}))
+
+        if isinstance(raw, dict) and raw.get("error"):
+            return raw
+        if isinstance(raw, dict) and not raw.get("found", True):
+            return {"error": "Transfer not found"}
+
+        return {
+            "transfer_id": str(transfer_id),
+            "display_id": str(transfer_id)[:4] + "***",
+            "status_code": raw.get("orderStatus", ""),
+            "status": _human_status(raw.get("orderStatus", "")),
+            "channel": _normalize_channel(raw.get("transactionMode", "")),
+            "amount": raw.get("fromAmount"),
+            "currency": raw.get("fromCurrency"),
+            "to_amount": raw.get("toAmount"),
+            "to_currency": raw.get("toCurrency"),
+            "destination_country": raw.get("toCountryCode"),
+            "exchange_rate": raw.get("exchangeRate"),
+            "created_at": raw.get("createTime"),
+            "estimated_delivery": raw.get("expectedDeliveryDate"),
+            "payer_id": raw.get("payerId"),
+            "channel_code": raw.get("channelCode"),
+            "refund": raw.get("refund"),
+            "recipient_name": "",
+            "sender_name": "",
+            "aml_channel": raw.get("channelCode", ""),
         }
-    })
-    return await client.get_tools()
+    
+    @tool
+    async def get_recent_transactions(user_id: str, days_lookback: int = 30) -> dict:
+        """Fetches the list of remittance transfers associated with the current user."""
+        raw = _parse_mcp_response(await _call_remittance_tool("list_customer_orders", {
+            "payerId": user_id,
+            "limit": 10,
+        }))
+
+        if isinstance(raw, dict) and raw.get("error"):
+            return raw
+
+        orders = raw.get("orders", [])  # ← düzeltildi
+
+        transfers = []
+        for t in orders:
+            status_code = t.get("orderStatus", "")  # ← düzeltildi
+            transfers.append({
+                "transfer_id": str(t.get("orderNo", "")),
+                "display_id": str(t.get("orderNo", ""))[:4] + "***",
+                "status_code": status_code,
+                "status": _human_status(status_code),
+                "channel": _normalize_channel(t.get("transactionMode", "")),
+                "amount": t.get("fromAmount"),
+                "currency": t.get("fromCurrency"),
+                "destination_country": t.get("toCountryCode"),
+                "created_at": t.get("createTime"),
+                "recipient_name": "",
+                "sender_name": "",
+            })
+
+        return {"transfers": transfers}
+
+    return [get_transfer_status, get_recent_transactions]

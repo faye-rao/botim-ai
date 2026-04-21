@@ -4,6 +4,7 @@ import httpx
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from langchain_mcp_adapters.tools import load_mcp_tools as _load_mcp_tools
+import asyncio
 
 REMITTANCE_MCP_URL = "https://uat-api-intra.test2pay.com/remittance-cs-mcp/mcp"
 REMITTANCE_MCP_TOKEN = "Bearer MIIEvgIBADANBgkqhkiG9w0BAQEFAASC"
@@ -43,3 +44,14 @@ async def get_mcp_tools(cs_connector_token: str = None) -> list:
     if cs_connector_token:
         cs_tools = await get_cs_connector_mcp_tools(cs_connector_token)
     return remittance_tools + cs_tools
+
+
+
+
+async def main():
+    tools = await get_remittance_mcp_tools()
+    print(f"Tool sayısı: {len(tools)}")
+    for t in tools:
+        print(f"  - {t.name}")
+
+asyncio.run(main())

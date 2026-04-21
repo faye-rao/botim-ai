@@ -67,7 +67,7 @@ def _resolve_tools_for_skill(skill_name: str) -> list[BaseTool]:
     if not skill_def:
         return [route_to_main]
 
-    import api.skills.local.scripts.mock_tools as _mock_tools
+    import api.skills.local.scripts.mock_tools_olds as _mock_tools
 
     resolved: list[BaseTool] = [route_to_main]
     for tool_name in skill_def.allowed_tools:
