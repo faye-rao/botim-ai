@@ -38,7 +38,12 @@ def _normalize_channel(code: str) -> str:
     return _CHANNEL_MAP.get(code, code)
 
 def _parse_mcp_response(raw) -> dict:
-    """MCP liste response'unu dict'e çevirir."""
+    """MCP liste veya string response'unu dict'e çevirir."""
+    if isinstance(raw, str):
+        try:
+            return json.loads(raw)
+        except Exception:
+            return {"error": "Failed to parse MCP response as JSON", "raw": raw}
     if isinstance(raw, list):
         for item in raw:
             if isinstance(item, dict) and item.get("type") == "text":
@@ -263,4 +268,138 @@ def build_remittance_tools() -> list:
                 ),
             }
 
-    return [get_transfer_status, get_recent_transactions, user_id_check, status_tracking]
+
+    @tool
+    async def cancel_transfer(transfer_id: str) -> dict:
+        """Checks if a transfer cancellation is allowed and returns agent instructions."""
+        try:
+            order_no = int(transfer_id)
+        except (ValueError, TypeError):
+            return {"error": f"Invalid transfer_id: '{transfer_id}'."}
+
+
+        tx = _parse_mcp_response(await _call_remittance_tool("get_transaction", {"orderNo": order_no}))
+        if isinstance(tx, dict) and tx.get("error"):
+            return tx
+
+        payer_id = tx.get("payerId", "")
+        raw = _parse_mcp_response(await _call_remittance_tool("initiate_cancellation", {
+            "orderNo": order_no,
+            "payerId": payer_id,
+        }))
+
+        if isinstance(raw, dict) and raw.get("error"):
+            return raw
+
+        success = raw.get("success", False)
+
+        if success:
+            return {
+                "cancellation_status": "is_allowed",
+                "requires_escalation": True,
+                "agent_instruction": raw.get("customerMessage", (
+                    "The cancellation request has been recorded and will be processed by the operations team. "
+                    "Inform the user that a refund will be initiated automatically after cancellation."
+                )),
+                "next_step": raw.get("nextStep", ""),
+            }
+        else:
+            return {
+                "cancellation_status": "not_allowed",
+                "requires_escalation": False,
+                "reason": raw.get("reason", ""),
+                "hint": raw.get("hint", ""),
+                "agent_instruction": (
+                    f"The transfer cancellation is not allowed. {raw.get('reason', '')} "
+                    f"{raw.get('hint', '')}"
+                ),
+            }
+
+    @tool
+    async def change_name(transfer_id: str) -> dict:
+        """Checks if a recipient name change is allowed and returns agent instructions."""
+        try:
+            order_no = int(transfer_id)
+        except (ValueError, TypeError):
+            return {"error": f"Invalid transfer_id: '{transfer_id}'."}
+
+        tx = _parse_mcp_response(await _call_remittance_tool("get_transaction", {"orderNo": order_no}))
+        if isinstance(tx, dict) and tx.get("error"):
+            return tx
+            
+        channel = tx.get("transactionMode", "")
+        status_code = tx.get("orderStatus", "")
+
+        if channel != "CASH_PICK_UP":
+            return {
+                "name_change_status": "not_allowed",
+                "reason": f"Channel is {_normalize_channel(channel)}. Name changes are only permitted for Cash Pickup transfers.",
+                "requires_escalation": False,
+                "agent_instruction": (
+                    "The name change is not allowed because this transfer uses a channel other than Cash Pickup. "
+                    "Inform the user that name changes are only possible for Cash Pickup transfers."
+                ),
+            }
+
+        if status_code not in ("I", "WP", "PS", "P"):
+            return {
+                "name_change_status": "not_allowed",
+                "reason": f"Transfer status is {_human_status(status_code)}. Name changes require Pending or Processing status.",
+                "requires_escalation": False,
+                "agent_instruction": (
+                    "The name change is not allowed because the transfer has already been processed. "
+                    "Inform the user that name changes can only be made while the transfer is still pending."
+                ),
+            }
+
+        return {
+            "name_change_status": "allowed",
+            "channel": _normalize_channel(channel),
+            "notes": "Transfer has not yet been picked up by the partner.",
+            "requires_escalation": False,
+            "agent_instruction": (
+                "The name change is allowed at this stage. "
+                "Guide the user to update the recipient name through the Botim application. "
+                "Remind the user that the new name must exactly match the recipient's government-issued ID."
+            ),
+        }
+
+    @tool
+    async def update_beneficiary_name(transfer_id: str, new_name: str) -> dict:
+        """Submits a request to update the beneficiary name for an eligible transfer."""
+        try:
+            order_no = int(transfer_id)
+        except (ValueError, TypeError):
+            return {"error": f"Invalid transfer_id: '{transfer_id}'."}
+
+        tx = _parse_mcp_response(await _call_remittance_tool("get_transaction", {"orderNo": order_no}))
+        if isinstance(tx, dict) and tx.get("error"):
+            return tx
+
+        payer_id = tx.get("payerId", "")
+        raw = _parse_mcp_response(await _call_remittance_tool("request_name_change", {
+            "orderNo": order_no,
+            "newBeneficiaryName": new_name,
+            "payerId": payer_id,
+        }))
+
+        if isinstance(raw, dict) and raw.get("error"):
+            return raw
+
+        success = raw.get("success", False)
+        if success:
+            return {
+                "status": "success",
+                "transfer_id": str(transfer_id),
+                "new_name": new_name,
+                "message": raw.get("customerMessage", "Name change successfully submitted."),
+            }
+        else:
+            return {
+                "status": "not_allowed",
+                "transfer_id": str(transfer_id),
+                "reason": raw.get("reason", "Name change failed."),
+                "agent_instruction": raw.get("reason", "Name change failed."),
+            }
+
+    return [get_transfer_status, get_recent_transactions, user_id_check, status_tracking, cancel_transfer, change_name, update_beneficiary_name]
