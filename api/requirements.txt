@@ -14,3 +14,4 @@ dotenv
 jinja2
 langchain-mcp-adapters
 livekit-api
+mcp
