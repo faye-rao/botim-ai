@@ -1,7 +1,7 @@
 ---
 name: cancel_remittance
 description: "Handle transfer cancellation requests on an existing remittance transfer. Triggered when a user explicitly requests to stop, recall, or cancel an ongoing international remittance. Does NOT handle refunds, amendments, or status tracking."
-allowed-tools: get_transfer_status, get_recent_transactions, create_support_case, generate_case_summary, handoff_to_human
+allowed-tools: get_transfer_status, get_recent_transactions, cancel_transfer, create_support_case, generate_case_summary, handoff_to_human
 metadata:
   author: botim-platform
   version: "1.3"
@@ -55,7 +55,9 @@ Refund Timeline (always state after eligible cancellation):
 
 **Step 5 [RESPOND]**: Show transfer details: amount, recipient, status, date. Ask for explicit confirmation: "Is this the transfer you want to cancel?" Wait for yes. Do not proceed on ambiguous reply.
 
-**Step 6 [ACTION]**: Evaluate eligibility from status returned in Step 4.
+**Step 6 [ACTION]**: Call `cancel_transfer` using the confirmed `transaction_ref`.
+- If `cancellation_status` is `is_allowed`: proceed to Step 7 with eligible response.
+- If `cancellation_status` is `not_allowed`: proceed to Step 7 with ineligible response using `agent_instruction` from the result.
 
 **Step 7 [RESPOND]**: Communicate outcome clearly:
 - If eligible (Within SLA): confirm attempt started, state it is best effort, give refund timeline.

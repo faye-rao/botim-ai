@@ -1,7 +1,7 @@
 ---
 name: change_beneficiary_name
 description: "Handle recipient name change requests on an existing remittance transfer. Triggered when a user states the name was written incorrectly and requests to modify or correct the beneficiary's name."
-allowed-tools: get_recent_transactions, get_transfer_status, create_support_case, generate_case_summary, handoff_to_human
+allowed-tools: get_recent_transactions, get_transfer_status, change_name, update_beneficiary_name, create_support_case, generate_case_summary, handoff_to_human
 metadata:
   author: botim-platform
   version: "1.4"
@@ -57,13 +57,16 @@ Firmly reject if:
 
 **Step 6 [RESPOND]**: Ask for the corrected full name. Then ask: "Does this name exactly match the recipient's government ID?" Do not proceed unless user confirms yes.
 
-**Step 7 [ACTION]**: Evaluate eligibility using the Eligibility Rules above based on status and channel from Step 4.
+
+**Step 7 [ACTION]**: Call `change_name` using the confirmed `transaction_ref`.
+- If `name_change_status` is `not_allowed`: proceed to Step 8 with ineligible response using `agent_instruction` from the result.
+- If `name_change_status` is `allowed`: proceed to Step 9.
 
 **Step 8 [RESPOND]**: If NOT eligible, explain reason briefly in plain language and stop.
 
 **Step 9 [RESPOND]**: If eligible, output compliance disclaimer first: "We will attempt to update the recipient's name, but this is subject to approval by the partner. We cannot guarantee the change will be applied."
 
-**Step 10 [RESPOND]**: Confirm attempt started, provide in-app operation guide, state refund timeline if change fails (Wallet instant, Bank or Card 3 to 5 business days).
+**Step 10 [ACTION]**: Call `update_beneficiary_name` using the confirmed `transaction_ref` and the corrected name provided by the user.
 
 **Step 11 [ACTION]**: If any Mandatory Escalation condition is met, call `generate_case_summary` then `handoff_to_human` immediately.
 

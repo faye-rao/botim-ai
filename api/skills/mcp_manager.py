@@ -401,5 +401,159 @@ def build_remittance_tools() -> list:
                 "reason": raw.get("reason", "Name change failed."),
                 "agent_instruction": raw.get("reason", "Name change failed."),
             }
+        
+    @tool
+    async def failure_remittance(transfer_id: str) -> dict:
+            """Checks failure reasons for a failed transfer and returns agent instructions."""
+            try:
+                order_no = int(transfer_id)
+            except (ValueError, TypeError):
+                return {"error": f"Invalid transfer_id: '{transfer_id}'."}
 
-    return [get_transfer_status, get_recent_transactions, user_id_check, status_tracking, cancel_transfer, change_name, update_beneficiary_name]
+            raw = _parse_mcp_response(await _call_remittance_tool("get_failure_details", {"orderNo": order_no}))
+
+            if isinstance(raw, dict) and raw.get("error"):
+                return raw
+
+            if not raw.get("found", False):
+                return {
+                    "failure_status": "not_found",
+                    "requires_escalation": True,
+                    "agent_instruction": (
+                        "No failure details found for this transfer. "
+                        "Inform the user that a diagnostic report will be prepared and their case will be redirected to the Operations Expert."
+                    ),
+                }
+
+            failure_logs = raw.get("failureLogs", [])
+            latest = failure_logs[0] if failure_logs else {}
+            response_code = latest.get("responseCode", "")
+            response_msg = latest.get("responseMsg", "")
+            fail_from = latest.get("failFrom", "")
+
+            partner_codes = {"REJECTED", "TIMEOUT", "ERR_503", "ERR_401", "COMPLIANCE_BLOCK", "ORDER_NOT_FOUND", "FAN"}
+            is_partner_failure = response_code in partner_codes or fail_from in ("SDQ", "ST", "CBK")
+
+            if is_partner_failure:
+                return {
+                    "failure_status": "partner_failure",
+                    "response_code": response_code,
+                    "response_msg": response_msg,
+                    "requires_escalation": True,
+                    "agent_instruction": (
+                        "The transfer failed due to a partner system issue. "
+                        "Inform the user that this was not caused by their account and that a refund will be initiated automatically. "
+                        "Escalate to a human agent if the user requests further follow-up."
+                    ),
+                }
+
+            return {
+                "failure_status": "channel_failure",
+                "response_code": response_code,
+                "response_msg": response_msg,
+                "requires_escalation": True,
+                "agent_instruction": (
+                    "The transfer failed due to a channel error. "
+                    "Inform the user that a refund will be initiated automatically."
+                ),
+            }
+    
+    @tool
+    async def check_refund_status(transfer_id: str) -> dict:
+        """Checks the refund status for a failed transfer and returns agent instructions."""
+        try:
+            order_no = int(transfer_id)
+        except (ValueError, TypeError):
+            return {"error": f"Invalid transfer_id: '{transfer_id}'."}
+
+        raw = _parse_mcp_response(await _call_remittance_tool("check_refund_status", {"orderNo": order_no}))
+
+        if isinstance(raw, dict) and raw.get("error"):
+            return raw
+
+        if not raw.get("found", False):
+            return {
+                "refund_status": "not_found",
+                "requires_escalation": True,
+                "agent_instruction": "No refund record found for this transfer. Inform the user that a diagnostic report will be prepared and their case will be redirected to the Operations Expert.",
+            }
+
+        refund_triggered = raw.get("refundTriggered", False)
+        needs_ticket = raw.get("needsTicket", False)
+        refund_status = raw.get("refundStatus", "")
+        sla_breached = raw.get("slaBreached", False)
+        recommendation = raw.get("recommendation", "")
+
+        if not refund_triggered:
+            return {
+                "refund_status": "not_triggered",
+                "requires_escalation": needs_ticket,
+                "agent_instruction": recommendation or "No refund has been triggered yet. Inform the user that their case will be escalated for manual review.",
+            }
+
+        return {
+            "refund_status": refund_status,
+            "refund_amount": raw.get("refundAmount"),
+            "refund_currency": raw.get("refundCurrency"),
+            "refund_type": raw.get("refundType"),
+            "source": raw.get("source"),
+            "sla_breached": sla_breached,
+            "sla_hours": raw.get("slaHours"),
+            "refund_eta": raw.get("refundEta"),
+            "needs_ticket": needs_ticket,
+            "requires_escalation": needs_ticket,
+            "agent_instruction": recommendation,
+        }
+    
+
+
+    @tool
+    async def initiate_recall(transfer_id: str, reason: str) -> dict:
+        """Initiates a recall request for a completed or in-transit transfer."""
+        try:
+            order_no = int(transfer_id)
+        except (ValueError, TypeError):
+            return {"error": f"Invalid transfer_id: '{transfer_id}'."}
+
+        tx = _parse_mcp_response(await _call_remittance_tool("get_transaction", {"orderNo": order_no}))
+        if isinstance(tx, dict) and tx.get("error"):
+            return tx
+
+        payer_id = tx.get("payerId", "")
+
+        raw = _parse_mcp_response(await _call_remittance_tool("initiate_recall", {
+            "orderNo": order_no,
+            "reason": reason,
+            "payerId": payer_id,
+        }))
+
+        if isinstance(raw, dict) and raw.get("error"):
+            return raw
+
+        success = raw.get("success", False)
+
+        if success:
+            return {
+                "recall_status": "initiated",
+                "requires_escalation": True,
+                "transfer_id": transfer_id,
+                "recall_reason": raw.get("recallReason", ""),
+                "expected_timeframe": raw.get("expectedTimeframe", "5-10 business days"),
+                "warning": raw.get("warning", ""),
+                "next_step": raw.get("nextStep", ""),
+                "agent_instruction": raw.get("customerMessage", ""),
+            }
+
+        return {
+            "recall_status": "not_allowed",
+            "requires_escalation": False,
+            "reason": raw.get("reason", ""),
+            "hint": raw.get("hint", ""),
+            "agent_instruction": f"Recall not allowed. {raw.get('reason', '')} {raw.get('hint', '')}",
+        }
+
+
+
+    return [get_transfer_status, get_recent_transactions, user_id_check, 
+            status_tracking, cancel_transfer, change_name, update_beneficiary_name,
+            failure_remittance, check_refund_status, initiate_recall]
