@@ -1,5 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { AccessToken } from 'livekit-server-sdk';
+import { AccessToken, RoomAgentDispatch, RoomConfiguration } from 'livekit-server-sdk';
 
 const LIVEKIT_API_KEY = process.env.LIVEKIT_API_KEY ?? '';
 const LIVEKIT_API_SECRET = process.env.LIVEKIT_API_SECRET ?? '';
@@ -26,10 +26,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   const at = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, {
     identity,
+    name: 'user',
     ttl: '10m',
     attributes: stringAttributes,
   });
   at.addGrant({ roomJoin: true, room, canPublish: true, canSubscribe: true });
+
+  // Dispatch our specific named agent when the participant joins
+  at.roomConfig = new RoomConfiguration({
+    agents: [
+      new RoomAgentDispatch({
+        agentName: 'elevenlabs-voice-agent',
+      }),
+    ],
+  });
 
   const token = await at.toJwt();
   // Normalize URL: livekit-client expects ws:// or wss://
