@@ -1,7 +1,7 @@
 ---
 name: track_refund_status
 description: "Handle failed order refund tracking requests. Triggered when a user asks about the refund progress of a failed order, when the money will be returned, or why the order was rejected."
-allowed-tools: get_transfer_status, generate_case_summary, handoff_to_human
+allowed-tools: get_recent_transactions, get_transfer_status, check_refund_status, generate_case_summary, handoff_to_human
 metadata:
   author: botim-platform
   version: "1.1"
@@ -42,18 +42,19 @@ If out of scope: say "That's handled by a different team. Let me transfer you to
 
 **Step 1 [ACTION]**: Check the Session Context for `user_id`. If `user_id` is missing, ask the user for it first.
 
-**Step 2 [ACTION]**: Check for `transaction_ref`. If the user has not provided a specific transaction reference, ask the user for it directly. Wait for reply.
 
-**Step 3 [ACTION]**: Call `get_transfer_status` using `user_id` and the full `transaction_ref`.
+**Step 2 [ACTION]**: Check for `transaction_ref`. If not provided, call `get_recent_transactions(user_id, days_lookback=30)`. Display masked list and ask user to confirm which transfer. Wait for reply.
 
-**Step 4 [ACTION]**: Verify status from Step 3. If status is not Failed, inform the user this skill only handles failed transfers, then say "That's handled by a different team. Let me transfer you to the right place now." and call handoff_to_human. Stop.
+**Step 3 [ACTION]**: Call `get_transfer_status` using the confirmed `transaction_ref`.
 
-**Step 5 [RESPOND]**: Show transfer details: amount, recipient, status, date, funding source. Ask for explicit confirmation: "Is this the failed transfer you want to track?" Wait for yes. Do not proceed on ambiguous reply.
+**Step 4 [ACTION]**: Verify status. If not Failed, route to appropriate skill.
 
-**Step 6 [RESPOND]**: Communicate outcome clearly:
-- Lead with failure reason in plain language.
-- State applicable refund timeline based on funding source per Refund Rules.
-- Include the retry warning proactively.
+**Step 5 [ACTION]**: Call `check_refund_status` using `transaction_ref` to get refund details, SLA status, and recommendation.
+
+**Step 6 [RESPOND]**: Communicate outcome based on `check_refund_status` result:
+- If `refund_status` is "Refund successful": inform user refund is complete, advise to check account.
+- If `refund_status` is "Refund in progress": state timeline based on channel SLA.
+- If `needs_ticket` is true: escalate immediately per Mandatory Escalation Rules.
 - Keep to 2 to 4 sentences. Never use internal jargon.
 
 **Step 7 [ACTION]**: If any Mandatory Escalation condition is met, call `generate_case_summary` then `handoff_to_human` immediately.

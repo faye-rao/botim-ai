@@ -1,7 +1,7 @@
 ---
 name: failure_check
 description: "Handle transfer failure investigation requests. Triggered when a user wants to understand why their remittance transfer has failed."
-allowed-tools: get_recent_transactions, get_transfer_status, failure_remittance, append_case_note, handoff_to_human, route_to_main
+allowed-tools: get_recent_transactions, get_transfer_status, failure_remittance, check_refund_status, append_case_note, handoff_to_human, route_to_main
 metadata:
   author: botim-platform
   version: "1.1"
@@ -47,7 +47,8 @@ If out of scope: say "That's handled by a different team. Let me transfer you to
 
 **Step 4 [RESPOND]**: Show transfer details: amount, recipient, status, date. Ask for explicit confirmation: "Is this the failed transfer you want me to check?" Wait for yes. Do not proceed on ambiguous reply.
 
-**Step 5 [ACTION]**: Call `failure_remittance` using `user_id` and `transaction_ref` to determine failure reason and retrieve agent instruction.
+
+**Step 5 [ACTION]**: Call `failure_remittance` using `transaction_ref` to determine failure reason and retrieve agent instruction. If `requires_escalation` is true and refund info is needed, also call `check_refund_status` to get refund timeline and status.
 
 **Step 6 [RESPOND]**: Communicate outcome clearly based on reason returned:
 - Lead with plain-language explanation per Failure Reason Handling Rules.

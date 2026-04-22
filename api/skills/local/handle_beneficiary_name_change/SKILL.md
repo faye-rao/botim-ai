@@ -1,7 +1,7 @@
 ---
 name: handle_beneficiary_name_change
 description: "Handle recipient name change requests on existing remittance. Executes name update for eligible Cash Pickup transfers, with strict eligibility checks and mandatory disclaimer."
-allowed-tools: get_transfer_status, update_beneficiary_name, get_recent_transactions
+allowed-tools: get_transfer_status, get_recent_transactions, change_name, update_beneficiary_name
 metadata:
   author: botim-platform
   version: "2.0"
@@ -52,6 +52,12 @@ Firmly reject if:
 
 **Step 5 [ACTION]**: Evaluate eligibility using Eligibility Rules based on channel and status from Step 2.
 
+
+**Step 5 [ACTION]**: Call `change_name` using `transaction_ref` to check eligibility.
+- If `name_change_status` is `not_allowed`: go to Step 6 with rejection response using `agent_instruction`.
+- If `name_change_status` is `allowed`: go to Step 7.
+
+
 **Step 6 [RESPOND]**: If NOT eligible, explain reason clearly:
 - For non-Cash Pickup: "Name changes are only possible for cash pickup transfers. Bank transfers and wallet transfers cannot be modified."
 - For wrong status: "This transfer is already [status]. Name changes are only allowed while pending or processing."
@@ -59,7 +65,9 @@ Stop flow after rejection.
 
 **Step 7 [RESPOND]**: If eligible, output mandatory disclaimer first: "We will attempt to update the recipient's name, but this is subject to approval by the partner bank. We cannot guarantee the change will be applied."
 
-**Step 8 [ACTION]**: Call update_beneficiary_name with transaction_ref and new_name.
+**Step 8 [ACTION]**: Call `update_beneficiary_name` with `transaction_ref` and `new_name`.
+- If `status` is `success`: proceed to Step 9.
+- If `status` is `failed`: proceed to Step 10.
 
 **Step 9 [RESPOND]**: If update successful: "Name change request submitted. The recipient's name has been updated to '[new_name]' in our system. Please allow up to 24 hours for partner confirmation." Provide guide: "The recipient should bring their ID showing '[new_name]' when collecting." End with: "Is there anything else about this transfer I can help you with?"
 
