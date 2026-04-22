@@ -11,11 +11,13 @@ pipeline {
                 withCredentials([
                         file(credentialsId: 'botim-ai-env', variable: 'ENV_FILE'),
                         file(credentialsId: 'botim-ai-voice-env', variable: 'VOICE_ENV_FILE'),
-                        file(credentialsId: 'botim-ai-livekit-env', variable: 'LIVEKIT_ENV_FILE')
+                        file(credentialsId: 'botim-ai-livekit-env', variable: 'LIVEKIT_ENV_FILE'),
+                        file(credentialsId: 'botim-ai-web-env', variable: 'WEB_ENV_FILE')
                     ]) {
                         sh "cp \$ENV_FILE ./api/.env"
                         sh "cp \$VOICE_ENV_FILE ./voice/.env"
                         sh "cat \$LIVEKIT_ENV_FILE >> ./api/.env"
+                        sh "cp \$WEB_ENV_FILE ./web/.env"
                     }
             }
         }
@@ -42,7 +44,7 @@ pipeline {
     post {
         always {
             // Güvenlik: .env dosyasını temizle
-            sh "rm -f ./api/.env ./voice/.env"
+            sh "rm -f ./api/.env ./voice/.env ./web/.env"
             echo 'Deployment Pipeline Completed.'
         }
         success {
