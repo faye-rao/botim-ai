@@ -117,10 +117,11 @@ async def _close_client():
 
 
 def _merge_tools(mcp_tools: dict[str, BaseTool]) -> dict[str, BaseTool]:
-    """Merge MCP tools with mock tools. MCP wins on name collision."""
+    """Merge MCP tools with native and mock tools. MCP wins on name collision."""
     from api.core.mock_tools import MOCK_TOOLS
+    from api.core.native_tools import NATIVE_TOOLS
     from api.agents.routing import route_to_main
-    return {**MOCK_TOOLS, "route_to_main": route_to_main, **mcp_tools}
+    return {**MOCK_TOOLS, **NATIVE_TOOLS, "route_to_main": route_to_main, **mcp_tools}
 
 
 # ── Public API ────────────────────────────────────────────────────────────────
