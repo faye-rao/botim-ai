@@ -267,13 +267,28 @@ def _make_agent_node(tools_map: dict[str, BaseTool]):
             for msg in reversed(messages):
                 if isinstance(msg, ToolMessage) and getattr(msg, "name", "") == "get_transaction":
                     try:
-                        result = json.loads(msg.content) if isinstance(msg.content, str) else msg.content
+                        raw_content = msg.content
+                        if isinstance(raw_content, str):
+                            parsed = json.loads(raw_content)
+                        else:
+                            parsed = raw_content
+
+                        # Handle MCP adapter format: [{"type": "text", "text": "{\"orderNo\": ...}"}]
+                        if isinstance(parsed, list) and len(parsed) > 0 and isinstance(parsed[0], dict):
+                            inner_text = parsed[0].get("text", "")
+                            if inner_text:
+                                result = json.loads(inner_text)
+                            else:
+                                result = parsed[0]
+                        else:
+                            result = parsed
+
                         if isinstance(result, dict) and not result.get("error"):
                             confirmed_transfer = result
                             updates["confirmed_transfer"] = confirmed_transfer
                             print(f"[DEBUG agent_node] confirmed_transfer locked: {result.get('orderNo')}")
-                    except Exception:
-                        pass
+                    except Exception as e:
+                        print(f"[DEBUG agent_node] failed to parse get_transaction: {e}")
                     break
 
         transfer_context = ""
