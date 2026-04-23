@@ -1,0 +1,17 @@
+{
+  "remittance": {
+    "transport": "streamable_http",
+    "url": "${REMITTANCE_MCP_URL}",
+    "headers": {
+      "Authorization": "${REMITTANCE_MCP_TOKEN}"
+    }
+  },
+  "cs_connector": {
+    "transport": "streamable_http",
+    "url": "${CS_CONNECTOR_MCP_URL}",
+    "headers": {
+      "x-app-id": "${CS_CONNECTOR_APP_ID}"
+    },
+    "_auth": "dynamic_bearer"
+  }
+}

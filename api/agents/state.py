@@ -6,27 +6,39 @@ from langgraph.graph.message import add_messages
 class AgentState(TypedDict):
     # Appends and deduplicates messages by message ID
     messages: Annotated[list[AnyMessage], add_messages]
-    
-    # Set by the routing layer 
+
+    # Set by the routing layer
     current_domain: str
-    
+
     # Active skill loaded from the registry (Tier 2)
     active_skill: Optional[Dict[str, Any]]
-    
+
+    active_skill_name: Optional[str]
+
     # History of tools invoked in this session
     tools_used: List[str]
-    
+
     # The result of the guardrail pass
     guardrail_result: Optional[Dict[str, Any]]
-    
+
     # Immutable session info read by nodes
     metadata: Dict[str, Any]
-    
+
     # User's cross-ticket profile logic
     user_profile: Optional[Dict[str, Any]]
 
     # Set by subgraph skills to signal cross-skill routing (e.g. ROUTE_TO_MAIN)
     error_message: Optional[str]
+
+    # ── Universal skill agent fields ──────────────────────────────────────────
+    # Locked after first successful get_transaction call — prevents re-fetching
+    confirmed_transfer: Optional[Dict[str, Any]]
+
+    # Silent ticket created at the start of each skill session
+    session_ticket: Optional[Dict[str, Any]]
+
+    # Active conversation language (auto-detected, defaults to English)
+    language: Optional[str]
 
 
 VOICE_GUIDELINES = (
@@ -49,3 +61,6 @@ def get_channel_guidelines(state: dict) -> str:
     if channel == "voice":
         return VOICE_GUIDELINES
     return ""
+
+    # Ticket created silently at the start of each skill session (skill-oriented agent)
+    session_ticket: Optional[Dict[str, Any]]
