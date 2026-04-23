@@ -53,8 +53,16 @@ async def discover():
     tools = await client.get_tools()
 
     print(f"Total tools discovered: {len(tools)}\n")
-    for t in sorted(tools, key=lambda x: x.name):
-        print(f"  {t.name:40s} {(t.description or '')[:80]}")
+    sorted_tools = sorted(tools, key=lambda x: x.name)
+    col1 = max((len(t.name) for t in sorted_tools), default=4)
+    descs = [(t.description or '').replace('\n', ' ').replace('\r', '') for t in sorted_tools]
+    col2 = max((len(d) for d in descs), default=11)
+    header = f"| {'Tool':<{col1}} | {'Description':<{col2}} |"
+    sep = f"|{'-' * (col1 + 2)}|{'-' * (col2 + 2)}|"
+    print(header)
+    print(sep)
+    for t, desc in zip(sorted_tools, descs):
+        print(f"| {t.name:<{col1}} | {desc:<{col2}} |")
 
     if "--smoke" in sys.argv and tools:
         target = sorted(tools, key=lambda x: x.name)[0]
