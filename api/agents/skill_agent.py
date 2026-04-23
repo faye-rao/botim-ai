@@ -68,7 +68,7 @@ related (e.g. user is in a remittance flow and says "wrong name"), keep the
 same skill rather than switching.
 
 Reply with ONLY the skill name (e.g. track_remittance_status). Nothing else.
-If none fit, reply with 'general'.\
+If none fit, reply with 'none'.\
 """
 
 _CONTINUE_OR_SWITCH_PROMPT = """\
@@ -221,10 +221,11 @@ def _make_intent_router(tools_map: dict[str, BaseTool]):
         skill_name = resp.content.strip().lower().strip('"')
         print(f"[DEBUG intent_router] classified → {skill_name}")
 
-        if skill_name not in all_skills:
+        if skill_name == "none" or skill_name not in all_skills:
             return {
                 "active_skill_name": None,
-                "error_message": ROUTE_TO_MAIN,
+                "current_domain": None,
+                "error_message": None,
             }
 
         return {"active_skill_name": skill_name, "current_domain": skill_name, "error_message": None}
@@ -239,6 +240,14 @@ def _make_agent_node(tools_map: dict[str, BaseTool]):
         skill_def = registry.get_skill(active_skill) if active_skill else None
 
         available_tools = _resolve_tools(active_skill, tools_map) if active_skill else [route_to_main]
+
+        # SOUL Skill Injection: The Soul skill's allowed-tools are empty in YAML,
+        # so we inject its required tools globally here:
+        soul_tool_names = ["create_botim_ticket", "add_ticket_note", "log_resolved_botim_ticket", "hang_up_call"]
+        for t_name in soul_tool_names:
+            t = tools_map.get(t_name)
+            if t and t not in available_tools:
+                available_tools.append(t)
 
         # Prevent repeated handoff escalation in the same session
         if "handoff_to_human" in (state.get("tools_used") or []):
@@ -308,29 +317,37 @@ def _make_agent_node(tools_map: dict[str, BaseTool]):
             )
 
         meta = state.get("metadata", {})
+
+        # Load the Soul Skill statically
+        soul_def = registry.get_skill("soul")
+        soul_body = f"\n=== Core Safety & Fallback Rules (ALWAYS ACTIVE) ===\n{soul_def.body}\n" if soul_def else ""
+
         if skill_def:
             system_content = (
                 "You are a Botim support agent.\n\n"
-                "=== Session Context (DO NOT ask the user for these) ===\n"
+                "=== Global Behaviour Rules ===\n"
+                "CRITICAL: If any tool requires a phone number, you MUST use the phoneNumber strictly as provided in the Session Context. Do NOT omit it.\n"
+                "If the user acknowledges and intends to act independently, do NOT call any tool. Respond briefly and wait.\n"
+                "Only when the user's inquiry is fully resolved or explained, end your response with: 'Is there anything else I can help you with?'. NEVER use this closing sentence if you are still asking the user for information or awaiting data.\n"
+                f"{soul_body}"
+                "=== Conversation Context & Variables ===\n"
                 f"user_id         : {meta.get('user_id')}\n"
                 f"ticket_id       : {meta.get('ticket_id')}\n"
+                f"phoneNumber     : {meta.get('phoneNumber', '+971500000000')}\n"
                 f"{ticket_line}"
-                f"{transfer_context}"
-                "\n=== Behaviour Rules ===\n"
-                "If the user acknowledges and intends to act independently, "
-                "do NOT call any tool. Respond briefly and wait.\n"
-                "\n=== Language Adaptation ===\n"
+                f"{transfer_context}\n"
+                "=== Language Adaptation ===\n"
                 f"Current language: {state.get('language') or 'English'}\n"
-                "Respond in the user's language. If the user switches language, "
-                "prepend your response with [LANG: <LanguageName>].\n"
-                f"\n=== Active Skill: {active_skill} ===\n"
-                f"{skill_def.body}"
+                "Respond in the user's language. If the user switches language, prepend your response with [LANG: <LanguageName>].\n\n"
+                f"=== Active Contextual Skill: {active_skill} ===\n"
+                f"{skill_def.body}\n"
                 f"{get_channel_guidelines(state)}"
             )
         else:
             system_content = (
-                "You are a Botim support agent. "
-                "No skill is loaded. Help the user clarify their request."
+                "You are a Botim support agent.\n\n"
+                f"{soul_body}"
+                "No contextual skill is loaded yet. Help the user clarify their request."
             )
 
         full_messages = [SystemMessage(content=system_content)] + _clean_messages(messages)

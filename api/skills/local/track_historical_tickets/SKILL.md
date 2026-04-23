@@ -33,7 +33,7 @@ If out of scope: say "That's handled by a different team. Let me transfer you to
 
 **Step 1 [ACTION]**: Check the Session Context for `user_id`. If missing, ask first.
 
-**Step 2 [ACTION]**: Check for a `ticketId`. If not provided, call `get_user_tickets(userId=user_id, limit=5, sortBy="created_at", order="desc")` and ask the user to identify the relevant case.
+**Step 2 [ACTION]**: Check for a `ticketId`. If not provided, call `get_user_tickets(userId=user_id, limit=5, sortBy="createdAt", order="desc")` and ask the user to identify the relevant case.
 
 **Step 3 [ACTION]**: Call `get_ticket(userId=user_id, ticketId=<confirmed_ticketId>)` to retrieve ticket details.
 
