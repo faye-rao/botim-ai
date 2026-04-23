@@ -1,7 +1,7 @@
 ---
-name: faq
+name: botim_global_faq
 description: "Answer questions about Botim app features: account management, cards, wallet, loans, KYC, mobile recharge, and pre-transfer remittance inquiries (exchange rates, fees, supported countries, limits)."
-allowed-tools: query_knowledge_base, estimate_fee, estimate_fx
+allowed-tools: query_knowledge_base, query_exchange_rate
 metadata:
   author: botim-platform
   version: "1.3"
@@ -44,8 +44,8 @@ If out of scope: say "That's handled by our remittance support team. Let me tran
 
 ## Tool Usage Rules
 1. For feature or account questions: call query_knowledge_base
-2. For exchange rate questions: call estimate_fx. If corridor unknown, call query_knowledge_base first
-3. For transfer fee questions: call estimate_fee
+2. For exchange rate questions: call `query_exchange_rate(uid=user_id, toCountry=country, toCurrency=currency)`. If corridor unknown, call query_knowledge_base first to find the correct destination country code.
+3. For transfer fee questions: state fees may vary and direct to the Botim app fee calculator — no fee estimation tool is available via this channel.
 4. Never answer from memory alone. Always call a tool before composing answer
 
 ## Currency Inference Rule

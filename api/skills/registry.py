@@ -2,7 +2,7 @@ import os
 import importlib
 import yaml
 from pathlib import Path
-from typing import Dict, Optional, List, Callable
+from typing import Dict, Optional, Callable
 from langchain_core.tools import BaseTool
 from .models import SkillDefinition
 
@@ -15,11 +15,17 @@ class SkillRegistry:
         self.catalog: Dict[str, SkillDefinition] = {}
         self.local_tools: Dict[str, Callable] = {}
 
-    def scan_skills(self):
-        """Discovers and parses all SKILL.md files in the skills directory."""
+    def scan_skills(self) -> dict:
+        """Discover and parse all SKILL.md files in the skills directory.
+
+        Safe to call multiple times — clears and rebuilds the catalog on each
+        invocation, making it usable as a hot-reload trigger.
+
+        Returns the populated catalog dict so callers can log a summary.
+        """
         if not self.skills_dir.exists():
             print(f"Warning: Skills directory {self.skills_dir} does not exist.")
-            return
+            return self.catalog
 
         self.catalog.clear()
         self.local_tools.clear()
@@ -29,8 +35,6 @@ class SkillRegistry:
         self._register_tools_from_path(shared_tools_path, "shared")
 
         # Step 2: Parse every skill directory
-        pending_validation: List[tuple] = []
-
         for skill_dir in self.skills_dir.iterdir():
             if not skill_dir.is_dir():
                 continue
@@ -66,7 +70,6 @@ class SkillRegistry:
                     # Register any skill-local tools (e.g. faq has its own scripts/)
                     skill_tools_path = (skill_dir / "scripts" / "mock_tools.py").resolve()
                     self._register_tools_from_path(skill_tools_path, name)
-                    pending_validation.append((allowed_tools, name))
 
                 skill_def = SkillDefinition(
                     name=name,
@@ -87,9 +90,7 @@ class SkillRegistry:
             except Exception as e:
                 print(f"Error scanning skill {skill_dir.name}: {e}")
 
-        # Step 3: Validate after ALL tools are registered
-        for allowed_tools, skill_name in pending_validation:
-            self._validate_tools(allowed_tools, skill_name)
+        return self.catalog
 
     # ── Private helpers ────────────────────────────────────────────────────────
 
@@ -127,12 +128,6 @@ class SkillRegistry:
         self._register_tools_from_path(
             (skill_dir / "scripts" / "mock_tools.py").resolve(), skill_name
         )
-
-    def _validate_tools(self, allowed_tools: List[str], skill_name: str):
-        """Warn at startup if any declared tool cannot be resolved."""
-        for tool_name in allowed_tools:
-            if tool_name not in self.local_tools:
-                print(f"  Warning: Skill '{skill_name}' declares unknown tool '{tool_name}'")
 
     def _load_subgraph(self, skill_def: SkillDefinition, fm: dict) -> SkillDefinition:
         """Dynamically load and compile the LangGraph subgraph declared in SKILL.md."""

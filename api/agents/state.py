@@ -30,6 +30,16 @@ class AgentState(TypedDict):
     # Set by subgraph skills to signal cross-skill routing (e.g. ROUTE_TO_MAIN)
     error_message: Optional[str]
 
+    # ── Universal skill agent fields ──────────────────────────────────────────
+    # Locked after first successful get_transaction call — prevents re-fetching
+    confirmed_transfer: Optional[Dict[str, Any]]
+
+    # Silent ticket created at the start of each skill session
+    session_ticket: Optional[Dict[str, Any]]
+
+    # Active conversation language (auto-detected, defaults to English)
+    language: Optional[str]
+
 
 VOICE_GUIDELINES = (
     "IMPORTANT — Voice Mode Instructions:\n"

@@ -1,7 +1,7 @@
 ---
 name: search_remittance_order
 description: "Handle transaction search requests. Triggered when a user requests to check recent remittance records, find a specific transaction reference, or provides fuzzy time or amount ranges to search for an order."
-allowed-tools: user_id_check, get_recent_transactions, handoff_to_human
+allowed-tools: verify_customer, list_customer_orders, remittance_order_query, create_botim_ticket
 metadata:
   author: botim-platform
   version: "1.1"
@@ -40,11 +40,11 @@ If out of scope: say "That's handled by a different team. Let me transfer you to
 
 ## Trajectory (FOLLOW IN ORDER - DO NOT SKIP STEPS)
 
-**Step 1 [ACTION]**: Call user_id_check to verify identity. Do not search before verification passes.
+**Step 1 [ACTION]**: Call `verify_customer(payerId=user_id)` to confirm the user exists in the system. If `verified` is false, inform the customer and stop.
 
-**Step 2 [RESPOND]**: Parse user input. If exact 13-digit reference provided, go to Step 4. If fuzzy, check for date or amount. If missing, ask: "Can you share the approximate date and amount?" Wait for reply.
+**Step 2 [RESPOND]**: Parse user input. If an exact numeric `orderNo` is provided, go to Step 4. If fuzzy, check for date or amount hint. If missing, ask: "Can you share the approximate date and amount?" Wait for reply.
 
-**Step 3 [ACTION]**: Call get_recent_transactions with user_id and available filters (time_range, amount, dest_country). Use only provided filters. Never call without at least one filter.
+**Step 3 [ACTION]**: If user provides date or country filters, call `remittance_order_query(uid=user_id, orderDate=date, country=country, orderCount=5)`. Otherwise call `list_customer_orders(payerId=user_id, limit=5)`. Never call without at least one filter or identifier.
 
 **Step 4 [RESPOND]**: Display results as a masked list. For each item show: masked reference, amount, destination country, status, date. Keep list to 5 items max.
 
