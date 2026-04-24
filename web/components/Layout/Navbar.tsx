@@ -16,20 +16,19 @@ interface NavbarProps {
   onMobileClose: () => void;
 }
 
-const hoverTransparent = { root: { '&:hover': { background: 'transparent' } } } as const;
 
 function NavItems({ onClose }: { onClose: () => void }) {
   return (
     <>
-      <NavLink component={Link} href={ROUTES.playground} label="Playground" onClick={onClose} leftSection={<Image src={TerminalSquareIcon} alt="Playground" width={16} height={16} />} styles={hoverTransparent} />
-      <NavLink component={Link} href={ROUTES.tools} label="Tools" onClick={onClose} leftSection={<Image src={SettingsIcon} alt="Tools" width={16} height={16} />} styles={hoverTransparent} />
-      <NavLink label="Analytics" childrenOffset={28} leftSection={<Image src={BarChartIcon} alt="Analytics" width={16} height={16} />} styles={hoverTransparent}>
-        <NavLink component={Link} href={ROUTES.analytics.dashboard} label="Dashboard" onClick={onClose} styles={hoverTransparent} />
-        <NavLink component={Link} href={ROUTES.analytics.sessions} label="Sessions" onClick={onClose} styles={hoverTransparent} />
-        <NavLink component={Link} href={ROUTES.analytics.traces} label="Traces" onClick={onClose} styles={hoverTransparent} />
+      <NavLink component={Link} href={ROUTES.playground} label="Playground" onClick={onClose} leftSection={<Image src={TerminalSquareIcon} alt="Playground" width={16} height={16} />} bg="transparent" />
+      <NavLink component={Link} href={ROUTES.tools} label="Tools" onClick={onClose} leftSection={<Image src={SettingsIcon} alt="Tools" width={16} height={16} />} bg="transparent" />
+      <NavLink label="Analytics" childrenOffset={28} leftSection={<Image src={BarChartIcon} alt="Analytics" width={16} height={16} />} bg="transparent">
+        <NavLink component={Link} href={ROUTES.analytics.dashboard} label="Dashboard" onClick={onClose} bg="transparent" />
+        <NavLink component={Link} href={ROUTES.analytics.sessions} label="Sessions" onClick={onClose} bg="transparent" />
+        <NavLink component={Link} href={ROUTES.analytics.traces} label="Traces" onClick={onClose} bg="transparent" />
       </NavLink>
-      <NavLink component={Link} href={ROUTES.evaluation} label="Evaluation" onClick={onClose} leftSection={<Image src={PresentationChartIcon} alt="Evaluation" width={16} height={16} />} styles={hoverTransparent} />
-      <NavLink component={Link} href={ROUTES.traces} label="Traces" onClick={onClose} leftSection={<Image src={FileSearchIcon} alt="Traces" width={16} height={16} />} styles={hoverTransparent} />
+      <NavLink component={Link} href={ROUTES.evaluation} label="Evaluation" onClick={onClose} leftSection={<Image src={PresentationChartIcon} alt="Evaluation" width={16} height={16} />} bg="transparent" />
+      <NavLink component={Link} href={ROUTES.traces} label="Traces" onClick={onClose} leftSection={<Image src={FileSearchIcon} alt="Traces" width={16} height={16} />} bg="transparent" />
     </>
   );
 }
@@ -58,7 +57,7 @@ export function Navbar({ desktopOpened, onDesktopToggle, onMobileClose }: Navbar
               <Image src={CollapseNavbarIcon} width={16} height={16} alt="Collapse navbar" />
             </UnstyledButton>
           </Group>
-          <NavItems onClose={() => {}} />
+          <NavItems onClose={() => { }} />
         </Stack>
       )}
 
