@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Accordion, ActionIcon, Avatar, Badge, Box, Button, Group, Loader,
-  ScrollArea, SegmentedControl, Stack, Text, TextInput,
+  Menu, ScrollArea, SegmentedControl, Stack, Text, TextInput,
 } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { SSE } from 'sse.js';
@@ -19,9 +19,14 @@ import VoiceIcon from '/public/voice-only-icon.svg'
 // ── Config ─────────────────────────────────────────────────────────────────────
 
 const AGENT_URL = '/api/agent/chat/stream';
-const MOCK_USER_ID = 'u1';
-const MOCK_TICKET_ID = 't1'
+const MOCK_TICKET_ID = 't1';
 const IS_ADMIN = true;
+
+const SCENARIOS: Record<string, { label: string; userId: string; question: string }> = {
+  '1': { label: 'Scenario 1', userId: '100000079354', question: 'Hi, I sent money to India a couple of days ago and I am wondering where it is.' },
+  '2': { label: 'Scenario 2', userId: '100000085002', question: 'Hi there! I need to cancel a transfer I just made. I dont have the order number with me.' },
+  '3': { label: 'Scenario 3', userId: '100000083449', question: 'I sent 800 AED to India two days ago and it is still not moving. What is happening?' },
+};
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -212,6 +217,9 @@ export default function PlaygroundPage() {
   const [traceOpen, { toggle: toggleTrace }] = useDisclosure(true);
   const [traceView, setTraceView] = useState('Timeline');
 
+  const [userId, setUserId] = useState(SCENARIOS['1'].userId);
+  const [scenarioQuestion, setScenarioQuestion] = useState<string | null>(SCENARIOS['1'].question);
+
   const [isRecording, setIsRecording] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
   const [livekitToken, setLivekitToken] = useState<string | null>(null);
@@ -343,7 +351,7 @@ export default function PlaygroundPage() {
     }
     setMicError(null);
     try {
-      const params = new URLSearchParams({ userId: MOCK_USER_ID, sessionId, ticketId: MOCK_TICKET_ID });
+      const params = new URLSearchParams({ userId, sessionId, ticketId: MOCK_TICKET_ID });
       const res = await fetch(`/api/livekit/token?${params}`);
       if (!res.ok) throw new Error('Token alınamadı');
       const { token, url } = await res.json();
@@ -358,7 +366,7 @@ export default function PlaygroundPage() {
     }
   };
 
-  const handleNewSession = () => {
+  const handleNewSession = (scenarioKey?: string) => {
     sourceRef.current?.close();
     sourceRef.current = null;
     stopRecording();
@@ -368,12 +376,15 @@ export default function PlaygroundPage() {
     setTraceEntries([]);
     setExpandedEntry(null);
     setInput('');
+    setScenarioQuestion(null);
+    if (scenarioKey && SCENARIOS[scenarioKey]) {
+      setUserId(SCENARIOS[scenarioKey].userId);
+      setScenarioQuestion(SCENARIOS[scenarioKey].question);
+    }
   };
 
-  const handleSend = () => {
-    const text = input.trim();
+  const doSend = (text: string, uid: string) => {
     if (!text || isStreaming) return;
-    setInput('');
 
     const userMsg: Message = { id: Date.now(), role: 'user', time: formatTime(), text };
     const botId = Date.now() + 1;
@@ -389,7 +400,7 @@ export default function PlaygroundPage() {
       headers: { 'Content-Type': 'application/json' },
       payload: JSON.stringify({
         user_input: text,
-        user_id: MOCK_USER_ID,
+        user_id: uid,
         ticket_id: MOCK_TICKET_ID,
         is_admin: IS_ADMIN,
         session_id: sessionId
@@ -412,20 +423,16 @@ export default function PlaygroundPage() {
       ));
     };
 
-    // Backend "event: token" ile her token'ı ayrı gönderiyor
     source.addEventListener('token', (e: any) => {
       try {
         const parsed = JSON.parse(e.data ?? '{}');
         const chunk: string = parsed.token ?? '';
         if (chunk) {
-          setMessages(prev =>
-            prev.map(m => m.id === botId ? { ...m, text: m.text + chunk } : m)
-          );
+          setMessages(prev => prev.map(m => m.id === botId ? { ...m, text: m.text + chunk } : m));
         }
       } catch { }
     });
 
-    // Backend "event: domain" ile domain alanını gönderiyor
     source.addEventListener('domain', (e: any) => {
       try {
         const parsed = JSON.parse(e.data ?? '{}');
@@ -437,7 +444,6 @@ export default function PlaygroundPage() {
       } catch { }
     });
 
-    // Backend "event: graph" ile mermaid diyagramı gönderiyor
     source.addEventListener('graph', (e: any) => {
       try {
         const parsed = JSON.parse(e.data ?? '{}');
@@ -462,15 +468,22 @@ export default function PlaygroundPage() {
       } catch { }
     });
 
-    // Stream bitince bağlantı kapanır
     source.addEventListener('readystatechange', (e: any) => {
-      if (e.readyState === 2 /* CLOSED */) finishStreaming();
+      if (e.readyState === 2) finishStreaming();
     });
 
     source.addEventListener('error', finishStreaming);
-
     source.stream();
   };
+
+  const handleSend = () => {
+    const text = input.trim();
+    if (!text || isStreaming) return;
+    setInput('');
+    setScenarioQuestion(null);
+    doSend(text, userId);
+  };
+
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -503,10 +516,24 @@ export default function PlaygroundPage() {
         <Group justify="space-between">
           <Group gap={12}>
             <Text fw={500} size='sm' c="#011EE6" pt={9} pb={9} style={{ borderBottom: '2px solid #011EE6' }}>Playground</Text>
-            <Button variant="subtle" size="xs" color="#4E5969" px={8} onClick={handleNewSession}>
-              + New Session
-            </Button>
+
+            {/* New Session dropdown */}
+            <Menu shadow="md" width={150}>
+              <Menu.Target>
+                <Button variant="subtle" size="xs" color="#4E5969" px={8}>
+                  + New Session ▾
+                </Button>
+              </Menu.Target>
+              <Menu.Dropdown>
+                {Object.entries(SCENARIOS).map(([key, s]) => (
+                  <Menu.Item key={key} onClick={() => handleNewSession(key)}>
+                    {s.label}
+                  </Menu.Item>
+                ))}
+              </Menu.Dropdown>
+            </Menu>
           </Group>
+
           <Button
             size="xs"
             variant={traceOpen ? 'filled' : 'light'}
@@ -575,6 +602,22 @@ export default function PlaygroundPage() {
 
             {/* Input */}
             <Box p="sm" style={{ borderTop: '1px solid #E5E6EB' }}>
+              {scenarioQuestion && (
+                <Group gap={6} mb={8} wrap="wrap">
+                  <Badge
+                    size="sm"
+                    variant="light"
+                    color="blue"
+                    style={{ cursor: 'pointer', maxWidth: '100%' }}
+                    onClick={() => {
+                      doSend(scenarioQuestion, userId);
+                      setScenarioQuestion(null);
+                    }}
+                  >
+                    {scenarioQuestion}
+                  </Badge>
+                </Group>
+              )}
               {micError && (
                 <Text size="xs" c="red" mb={6}>{micError}</Text>
               )}
