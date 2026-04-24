@@ -89,25 +89,41 @@ def _build_client_config(server_configs: dict) -> dict:
 # ── Client lifecycle ──────────────────────────────────────────────────────────
 
 async def _open_client(server_configs: dict) -> tuple[Optional[MultiServerMCPClient], dict[str, BaseTool]]:
-    """Create a MultiServerMCPClient and call get_tools(). Returns (client, tools_map).
-
-    As of langchain-mcp-adapters 0.1.0, MultiServerMCPClient is NOT a context
-    manager. Simply instantiate it and call get_tools() — sessions are managed
-    internally per tool call (stateless by default).
+    """Create a MultiServerMCPClient and discover tools.
+    
+    We attempt to discover tools from all configured servers. If one server fails
+    (e.g. 401 or network error), we log the error but continue discovering from
+    others so that the agent isn't completely crippled.
     """
     if not server_configs:
         return None, {}
 
     client_cfg = _build_client_config(server_configs)
-    client = MultiServerMCPClient(client_cfg)
-    try:
-        tools = await client.get_tools()
-        tools_map = {t.name: t for t in tools}
-        logger.info("MCP tools discovered (%d): %s", len(tools_map), sorted(tools_map))
-        return client, tools_map
-    except Exception as exc:
-        logger.error("Failed to connect to MCP servers: %s", exc)
+    all_mcp_tools = {}
+    
+    for name, config in client_cfg.items():
+        try:
+            logger.info("Discovering tools from MCP server: %s", name)
+            # Create a single-server client for discovery
+            single_client = MultiServerMCPClient({name: config})
+            tools = await single_client.get_tools()
+            for t in tools:
+                all_mcp_tools[t.name] = t
+            logger.info("Successfully discovered %d tools from %s", len(tools), name)
+        except Exception as exc:
+            if "401" in str(exc):
+                logger.error("CRITICAL AUTH ERROR: MCP server '%s' rejected credentials (401 Unauthorized). Check your tokens or .env variables.", name)
+            else:
+                logger.error("Failed to discover tools from MCP server '%s': %s", name, exc)
+
+    if not all_mcp_tools:
+        logger.warning("No MCP tools could be discovered from any server.")
         return None, {}
+
+    # Return a multi-server client for the actual execution
+    client = MultiServerMCPClient(client_cfg)
+    logger.info("MCP discovery complete — %d tools discovered in total", len(all_mcp_tools))
+    return client, all_mcp_tools
 
 
 async def _close_client():

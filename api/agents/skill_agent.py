@@ -436,7 +436,7 @@ def build_skill_graph(tools_map: dict[str, BaseTool]) -> StateGraph:
     checkpointer and storing the compiled result.
     """
     all_tools = list({t.name: t for t in tools_map.values()}.values())
-    tool_node = ToolNode(all_tools)
+    tool_node = ToolNode(all_tools, handle_tool_errors=True)
 
     intent_router = _make_intent_router(tools_map)
     agent_node = _make_agent_node(tools_map)

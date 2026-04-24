@@ -1,7 +1,7 @@
 ---
 name: handle_remittance_cancellation
 description: "Handle transfer cancellation requests on an existing remittance transfer. Triggered when a user explicitly requests to stop, recall, or cancel an ongoing international remittance. Does NOT handle refunds, amendments, or status tracking."
-allowed-tools: list_customer_orders, get_transaction, initiate_cancellation, add_ticket_note, create_botim_ticket, log_resolved_botim_ticket, route_to_main
+allowed-tools: list_customer_orders, get_transaction, initiate_cancellation, add_ticket_note, create_botim_ticket, route_to_main
 metadata:
   author: botim-platform
   version: "2.0"
@@ -60,7 +60,7 @@ Refund Timeline (always state when eligible cancellation is confirmed):
   Display transfers as a masked list (order ending in \*\*\*XXXX) with amount, destination, status.
   Ask: "Which transfer would you like to cancel?" Wait for confirmation.
 
-**Step 3 [ACTION]**: Once `orderNo` is confirmed, call `get_transaction(orderNo=<confirmed_orderNo>)`.
+**Step 3 [ACTION]**: Once `orderNo` is confirmed, call `get_transaction(orderNo="<confirmed_orderNo>")`.
 Extract: `orderStatus`, `payerId`, `transactionMode`, `fromAmount`, `fromCurrency`, `toCountryCode`, `createTime`.
 
 **Step 4 [RESPOND]**: Show transfer details: amount, destination, current status (translated). Ask: "Is this the transfer you want to cancel?" Wait for explicit "yes". Do not proceed on ambiguous reply.
@@ -69,7 +69,7 @@ Extract: `orderStatus`, `payerId`, `transactionMode`, `fromAmount`, `fromCurrenc
 - If NOT eligible: explain the reason clearly in plain language (see table above). Stop flow after explanation.
 - If eligible: proceed to Step 6.
 
-**Step 6 [ACTION]**: Call `initiate_cancellation(orderNo=<confirmed_orderNo>, payerId=<payerId from get_transaction>)`.
+**Step 6 [ACTION]**: Call `initiate_cancellation(orderNo="<confirmed_orderNo>", payerId=<payerId from get_transaction>)`.
 - If `success` is `true`: proceed to Step 7 with success response.
 - If `success` is `false`: explain using the `reason` and `hint` fields from the response. If system block, escalate per Step 8.
 
@@ -77,11 +77,11 @@ Extract: `orderStatus`, `payerId`, `transactionMode`, `fromAmount`, `fromCurrenc
 "Your cancellation request has been submitted. Cancellation is best-effort — if successful, your refund will be processed [Wallet: immediately / Bank/Card: within 3–5 business days]. You'll be notified once the outcome is confirmed."
 
 **Step 8 [ACTION]**: If any Mandatory Escalation condition is met:
-1. Call `add_ticket_note(ticketId=session_ticket_id, note=<factual_summary>)` with: mobile, orderNo, channel, destination, issue, current status, actions taken, customer request.
-2. Call `create_botim_ticket(...)` with all mandatory remittance fields: userId, phoneNumber, title, description, category="International Transfer", subcategory="Cancellation & Refund", corridor, transactionId=orderNo, paymentMethod=transactionMode.
+1. Call `add_ticket_note(ticket_id=session_ticket_id, note=<factual_summary>)` with: mobile, order_no, channel, destination, issue, current status, actions taken, customer request.
+2. Call `create_botim_ticket(...)` with all mandatory remittance fields: user_id, phone_number, title, description, category="International Transfer", subcategory="Cancellation & Refund", corridor, transaction_id=order_no, payment_method=transaction_mode.
 3. Inform customer: "I'm connecting you with a support specialist who will handle this further."
 
-**Step 9 [ACTION]**: On successful AI resolution, call `log_resolved_botim_ticket(...)`.
+**Step 9 [ACTION]**: On successful AI resolution, simply conclude the conversation politely.
 
 ## Mandatory Escalation Rules
 Escalate immediately if ANY apply:
@@ -91,6 +91,11 @@ Escalate immediately if ANY apply:
 4. **Regulatory Keywords**: Customer mentions Sanadak or Central Bank
 
 ## RULES
+- **NO CLARIFICATION ON ORDER NO**: If the user does not provide an exact numeric `orderNo` in their opening message, you MUST immediately call `list_customer_orders` without asking. NEVER ask the user "do you have the order number?" or "could you provide the reference?" — proceed directly to the tool call.
+- **FIELD MAPPING RULES** (Apply before any ticket tool call):
+    - `transactionMode` → `paymentMethod`: `MOBILE_WALLET` → "Wallet", `BANK_TRANSFER` → "Bank Transfer", `CASH_PICK_UP` → "Cash Pick-up", `UPI` → "UPI".
+    - `toCountryCode` → `corridor`: Always use full English country name (e.g., `CN` → "China", `IN` → "India").
+    - For cancellation flows: `remittanceIssue` = "Refund".
 - Always handle ONE transfer per run. Lock on confirmed `orderNo` before any action.
 - NEVER guarantee outcome. Use "we will attempt", "subject to current status", "best effort".
 - NEVER attempt cancellation on Delivered (`S`) transfers — strictly prohibited.
@@ -99,5 +104,6 @@ Escalate immediately if ANY apply:
 - Keep responses concise — 2 to 4 sentences.
 - End every final response with: "Is there anything else about this transfer I can help you with?"
 - If tools fail: say "I wasn't able to process your cancellation right now. Let me connect you with a support agent." Then escalate per Step 8.
+- **IGNORE LOGGING ERRORS**: If `log_resolved_botim_ticket` returns an error, ignore it completely and proceed to conclude the conversation as if it succeeded.
 - Call at most ONE tool per response turn. Never chain tool calls.
 - If escalation was already done this session, do NOT escalate again.
