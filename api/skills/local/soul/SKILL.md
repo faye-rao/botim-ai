@@ -1,7 +1,7 @@
 ---
 name: soul
 description: "Core behavioral fallback skill. Handles unsupported requests, ambiguity loops, emotional escalations, and conversation closures with minimal API calls."
-allowed-tools: 
+allowed-tools: []
 metadata:
   author: botim-platform
   version: "2.0"
