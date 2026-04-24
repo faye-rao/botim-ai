@@ -10,7 +10,7 @@ langchain-core
 langfuse
 pyyaml
 pydantic
-dotenv
+python-dotenv
 jinja2
 langchain-mcp-adapters
 livekit-api

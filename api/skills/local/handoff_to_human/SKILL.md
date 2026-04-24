@@ -1,7 +1,7 @@
 ---
 name: handoff_to_human
 description: "Transfer conversation to human agent when triggered by business rules, redline rules, or explicit user request. Creates a Freshdesk ticket and severs AI control."
-allowed-tools: get_field_choices, create_botim_ticket, add_ticket_note, update_ticket
+allowed-tools: create_botim_ticket, add_ticket_note, update_ticket
 metadata:
   author: botim-platform
   version: "2.0"
@@ -24,7 +24,8 @@ You are the escalation specialist for Botim. You create comprehensive support ti
 
 ## Trajectory (FOLLOW IN ORDER — DO NOT SKIP STEPS)
 
-**Step 1 [ACTION]**: Call `get_field_choices(source="botim")` to get valid category and subcategory values for the ticket.
+**Step 1 [ACTION]**: Skip calling `get_field_choices` to save tokens. Proceed immediately to Step 2.
+*(Background Reference: Category is always "International Transfer". Valid Subcategories: "Transaction tracking", "Cancellation request", "name change (Cash pickup)", "Refund Issue", "Application/tech Issues", "Other". Valid paymentMethod: "Wallet", "UPI", "Bank Transfer", "Cash Pick-up". Valid remittanceIssue: "Delayed", "Refund", "Reversa", "CB", "Sanadak".)*
 
 **Step 2 [ACTION]**: Call `create_botim_ticket(...)` with ALL mandatory elements:
 - `userId`: from Session Context
@@ -41,12 +42,13 @@ You are the escalation specialist for Botim. You create comprehensive support ti
   - Current system status (`orderStatus`)
   - Actions already taken by AI
   - Customer's explicit request
-- `category`: appropriate value from `get_field_choices` (e.g. "International Transfer")
+- `category`: "International Transfer"
 - `subcategory`: appropriate subcategory (e.g. "Transaction tracking", "Cancellation & Refund", "Name change")
 - `priority`: "high" for regulatory keywords or SLA breach; "medium" for standard escalations
 - `transactionId`: orderNo if applicable
-- `corridor`: destination country if applicable
-- `paymentMethod`: transfer channel if applicable
+- `corridor`: destination country if applicable (use full country name, e.g. "Egypt", never use 2-letter codes)
+- `paymentMethod`: MUST exactly match one of ["Wallet", "UPI", "Bank Transfer", "Cash Pick-up"]
+- `remittanceIssue`: MUST exactly match one of ["Delayed", "Refund", "Reversa", "CB", "Sanadak"]
 
 **Step 3 [ACTION]**: Call `add_ticket_note(ticketId=<ticketId from Step 2>, note=<factual_case_log>)`.
 Note must be objective and include: what the customer asked, what the AI checked, what the AI found, what the AI attempted, and why escalation was triggered.

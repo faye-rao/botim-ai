@@ -42,9 +42,11 @@ Limit to 3 most recent matching candidates.
 
 **Step 5 [ACTION]**: Push masked order data into session context (max 3 entries).
 
-**Step 6 [RESPOND]**: If orders found: "I found your recent transfer. Let me pull up the details." Proceed to next skill.
+**Step 6 [RESPOND — STAY ACTIVE]**: If orders found, present the masked transfer details and ask the user what they need help with. Do NOT call `route_to_main` yet — wait for the user to state their intent.
 
-**Step 7 [RESPOND]**: If no orders found: "I couldn't find a matching transfer. Could you check the reference number or provide the approximate amount and date?" If still no match after one clarification attempt, offer human transfer.
+**Step 7 [ACTION]**: Once the user states their intent, call `route_to_main` to hand off to the appropriate skill.
+
+**Step 8 [RESPOND]**: If no orders found: "I couldn't find a matching transfer. Could you check the reference number or provide the approximate amount and date?" If still no match after one clarification attempt, offer human transfer.
 
 ## Data Masking Rules
 - Always mask the full `orderNo` — show last 4 digits only

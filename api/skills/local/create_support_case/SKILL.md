@@ -1,7 +1,7 @@
 ---
 name: create_support_case
 description: "Create support ticket in Freshdesk when business exception occurs. Generates a new ticket and binds it to the current conversation with strict anti-duplicate protection."
-allowed-tools: get_field_choices, get_user_tickets, create_botim_ticket, add_ticket_note
+allowed-tools: get_user_tickets, create_botim_ticket, add_ticket_note
 metadata:
   author: botim-platform
   version: "2.0"
@@ -24,7 +24,8 @@ You are the case creation specialist for Botim. You generate support tickets in 
 
 ## Trajectory (FOLLOW IN ORDER — DO NOT SKIP STEPS)
 
-**Step 1 [ACTION]**: Call `get_field_choices(source="botim")` to get valid category, subcategory, and priority values.
+**Step 1 [ACTION]**: Skip calling `get_field_choices` to save tokens. Proceed immediately to Step 2.
+*(Background Reference: Category is always "International Transfer". Valid Subcategories: "Transaction tracking", "Cancellation request - bank / wallet", "Cancellation request - cash pickup", "Recall Request", "name change (Cash pickup)", "Refund Issue", "Application/tech Issues", "Other".)*
 
 **Step 2 [ACTION]**: Call `get_user_tickets(userId=user_id, category=<relevant_category>, limit=5)` to check for existing open tickets on the same issue type.
 - If a matching open ticket exists for the same transaction and issue type: DO NOT create a new one. Proceed to Step 6.
@@ -34,7 +35,7 @@ You are the case creation specialist for Botim. You generate support tickets in 
 - `userId`, `userName`, `phoneNumber`
 - `title`: concise issue summary
 - `description`: full context — phone, orderNo, channel, destination, issue, current status, actions taken, customer request
-- `category`: from `get_field_choices` (e.g. "International Transfer")
+- `category`: "International Transfer"
 - `subcategory`: relevant sub-type
 - `priority`: "high" for regulatory/SLA breach, "medium" for standard
 - `transactionId`, `corridor`, `paymentMethod` if applicable

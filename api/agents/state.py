@@ -40,6 +40,9 @@ class AgentState(TypedDict):
     # Active conversation language (auto-detected, defaults to English)
     language: Optional[str]
 
+    # Counts internal skill-to-skill hops within one skill_agent invocation
+    internal_hop_count: Optional[int]
+
 
 VOICE_GUIDELINES = (
     "IMPORTANT — Voice Mode Instructions:\n"

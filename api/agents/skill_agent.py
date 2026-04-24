@@ -3,6 +3,7 @@ Universal Skill Agent — single LangGraph subgraph for ALL skills.
 
 Graph shape:
     __start__ → intent_router → agent_node ⟷ tool_node → __end__
+                     ↑_____________________↑  (internal handoff via ROUTE_TO_MAIN)
 
 Replaces skill_oriented_remittance.py (domain-specific subgraph) and the
 old skill_agent function in utils.py (manual tool-call loop).
@@ -62,13 +63,13 @@ Available skills:
 {catalog}
 
 Prior active skill: {prior_skill}
-
+{completed_hint}
 CONTEXT RULE: If a skill is already active and the user message is clearly
 related (e.g. user is in a remittance flow and says "wrong name"), keep the
 same skill rather than switching.
 
 Reply with ONLY the skill name (e.g. track_remittance_status). Nothing else.
-If none fit, reply with 'general'.\
+If none fit, reply with 'none'.\
 """
 
 _CONTINUE_OR_SWITCH_PROMPT = """\
@@ -174,9 +175,17 @@ def _make_intent_router(tools_map: dict[str, BaseTool]):
         messages = state["messages"]
         active_skill = state.get("active_skill_name")
         all_skills = registry.catalog
+        just_completed: str | None = None
 
-        # Active skill exists → CONTINUE or SWITCH
-        if active_skill and active_skill in all_skills:
+        # ── Internal handoff: agent_node called route_to_main ─────────────────
+        if state.get("error_message") == ROUTE_TO_MAIN:
+            # current_domain still holds the name of the skill that just finished
+            just_completed = state.get("current_domain")
+            active_skill = None
+            # Fall through to fresh classification below
+
+        # ── Active skill: decide CONTINUE or SWITCH ───────────────────────────
+        elif active_skill and active_skill in all_skills:
             human_msgs = [m for m in messages if getattr(m, "type", "") == "human"]
             last_human = human_msgs[-1].content if human_msgs else ""
             skill_desc = all_skills[active_skill].description
@@ -194,24 +203,26 @@ def _make_intent_router(tools_map: dict[str, BaseTool]):
             print(f"[DEBUG intent_router] CONTINUE/SWITCH → {decision}")
 
             if decision == "CONTINUE":
-                return {"active_skill_name": active_skill}
+                return {"active_skill_name": active_skill, "error_message": None}
 
-            # SWITCH: clear current skill state
-            return {
-                "active_skill_name": None,
-                "confirmed_transfer": None,
-                "session_ticket": None,
-                "error_message": ROUTE_TO_MAIN,
-            }
+            # SWITCH: re-classify inline, no round-trip to main graph
+            just_completed = active_skill
+            active_skill = None
+            # Fall through to fresh classification below
 
-        # No active skill → classify from scratch.
-        # Only pass HumanMessages as context — ToolMessages cause OpenAI 400.
+        # ── Fresh classification ───────────────────────────────────────────────
+        completed_hint = (
+            f"NOTE: '{just_completed}' just completed and handed off. "
+            f"Do NOT re-select it. Classify what the user wants next.\n"
+        ) if just_completed else ""
+
         recent_human = [m for m in messages[-4:] if isinstance(m, HumanMessage)]
         resp = await _llm().ainvoke(
             [
                 SystemMessage(content=_ROUTER_PROMPT.format(
                     catalog=registry.get_tier1_catalog(),
-                    prior_skill=active_skill or "none",
+                    prior_skill=just_completed or active_skill or "none",
+                    completed_hint=completed_hint,
                 )),
                 HumanMessage(content="Classify the user intent. Skill name only."),
             ]
@@ -221,11 +232,13 @@ def _make_intent_router(tools_map: dict[str, BaseTool]):
         skill_name = resp.content.strip().lower().strip('"')
         print(f"[DEBUG intent_router] classified → {skill_name}")
 
-        if skill_name not in all_skills:
-            return {
-                "active_skill_name": None,
-                "error_message": ROUTE_TO_MAIN,
-            }
+        # Hard loop guard: if LLM ignores the hint and re-selects the just-completed skill
+        if skill_name == just_completed:
+            print(f"[DEBUG intent_router] loop detected: {skill_name} re-selected after handoff, exiting")
+            return {"active_skill_name": None, "current_domain": None, "error_message": None}
+
+        if skill_name == "none" or skill_name not in all_skills:
+            return {"active_skill_name": None, "current_domain": None, "error_message": None}
 
         return {"active_skill_name": skill_name, "current_domain": skill_name, "error_message": None}
 
@@ -239,6 +252,14 @@ def _make_agent_node(tools_map: dict[str, BaseTool]):
         skill_def = registry.get_skill(active_skill) if active_skill else None
 
         available_tools = _resolve_tools(active_skill, tools_map) if active_skill else [route_to_main]
+
+        # SOUL Skill Injection: The Soul skill's allowed-tools are empty in YAML,
+        # so we inject its required tools globally here:
+        soul_tool_names = ["create_botim_ticket", "add_ticket_note", "log_resolved_botim_ticket", "hang_up_call"]
+        for t_name in soul_tool_names:
+            t = tools_map.get(t_name)
+            if t and t not in available_tools:
+                available_tools.append(t)
 
         # Prevent repeated handoff escalation in the same session
         if "handoff_to_human" in (state.get("tools_used") or []):
@@ -308,29 +329,37 @@ def _make_agent_node(tools_map: dict[str, BaseTool]):
             )
 
         meta = state.get("metadata", {})
+
+        # Load the Soul Skill statically
+        soul_def = registry.get_skill("soul")
+        soul_body = f"\n=== Core Safety & Fallback Rules (ALWAYS ACTIVE) ===\n{soul_def.body}\n" if soul_def else ""
+
         if skill_def:
             system_content = (
                 "You are a Botim support agent.\n\n"
-                "=== Session Context (DO NOT ask the user for these) ===\n"
+                "=== Global Behaviour Rules ===\n"
+                "CRITICAL: If any tool requires a phone number, you MUST use the phoneNumber strictly as provided in the Session Context. Do NOT omit it.\n"
+                "If the user acknowledges and intends to act independently, do NOT call any tool. Respond briefly and wait.\n"
+                "Only when the user's inquiry is fully resolved or explained, end your response with: 'Is there anything else I can help you with?'. NEVER use this closing sentence if you are still asking the user for information or awaiting data.\n"
+                f"{soul_body}"
+                "=== Conversation Context & Variables ===\n"
                 f"user_id         : {meta.get('user_id')}\n"
                 f"ticket_id       : {meta.get('ticket_id')}\n"
+                f"phoneNumber     : {meta.get('phoneNumber', '+971500000000')}\n"
                 f"{ticket_line}"
-                f"{transfer_context}"
-                "\n=== Behaviour Rules ===\n"
-                "If the user acknowledges and intends to act independently, "
-                "do NOT call any tool. Respond briefly and wait.\n"
-                "\n=== Language Adaptation ===\n"
+                f"{transfer_context}\n"
+                "=== Language Adaptation ===\n"
                 f"Current language: {state.get('language') or 'English'}\n"
-                "Respond in the user's language. If the user switches language, "
-                "prepend your response with [LANG: <LanguageName>].\n"
-                f"\n=== Active Skill: {active_skill} ===\n"
-                f"{skill_def.body}"
+                "Respond in the user's language. If the user switches language, prepend your response with [LANG: <LanguageName>].\n\n"
+                f"=== Active Contextual Skill: {active_skill} ===\n"
+                f"{skill_def.body}\n"
                 f"{get_channel_guidelines(state)}"
             )
         else:
             system_content = (
-                "You are a Botim support agent. "
-                "No skill is loaded. Help the user clarify their request."
+                "You are a Botim support agent.\n\n"
+                f"{soul_body}"
+                "No contextual skill is loaded yet. Help the user clarify their request."
             )
 
         full_messages = [SystemMessage(content=system_content)] + _clean_messages(messages)
@@ -389,7 +418,7 @@ def _route_after_intent(state: AgentState) -> str:
 
 def _should_continue(state: AgentState) -> str:
     if state.get("error_message") == ROUTE_TO_MAIN:
-        return END
+        return "intent_router"
     return tools_condition(state)
 
 
@@ -426,7 +455,7 @@ def build_skill_graph(tools_map: dict[str, BaseTool]) -> StateGraph:
     workflow.add_conditional_edges(
         "agent_node",
         _should_continue,
-        {"tools": "tools", END: END},
+        {"tools": "tools", "intent_router": "intent_router", END: END},
     )
     workflow.add_edge("tools", "agent_node")
 
