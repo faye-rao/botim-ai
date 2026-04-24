@@ -3,6 +3,7 @@ Universal Skill Agent — single LangGraph subgraph for ALL skills.
 
 Graph shape:
     __start__ → intent_router → agent_node ⟷ tool_node → __end__
+                     ↑_____________________↑  (internal handoff via ROUTE_TO_MAIN)
 
 Replaces skill_oriented_remittance.py (domain-specific subgraph) and the
 old skill_agent function in utils.py (manual tool-call loop).
@@ -62,7 +63,7 @@ Available skills:
 {catalog}
 
 Prior active skill: {prior_skill}
-
+{completed_hint}
 CONTEXT RULE: If a skill is already active and the user message is clearly
 related (e.g. user is in a remittance flow and says "wrong name"), keep the
 same skill rather than switching.
@@ -174,9 +175,17 @@ def _make_intent_router(tools_map: dict[str, BaseTool]):
         messages = state["messages"]
         active_skill = state.get("active_skill_name")
         all_skills = registry.catalog
+        just_completed: str | None = None
 
-        # Active skill exists → CONTINUE or SWITCH
-        if active_skill and active_skill in all_skills:
+        # ── Internal handoff: agent_node called route_to_main ─────────────────
+        if state.get("error_message") == ROUTE_TO_MAIN:
+            # current_domain still holds the name of the skill that just finished
+            just_completed = state.get("current_domain")
+            active_skill = None
+            # Fall through to fresh classification below
+
+        # ── Active skill: decide CONTINUE or SWITCH ───────────────────────────
+        elif active_skill and active_skill in all_skills:
             human_msgs = [m for m in messages if getattr(m, "type", "") == "human"]
             last_human = human_msgs[-1].content if human_msgs else ""
             skill_desc = all_skills[active_skill].description
@@ -194,24 +203,26 @@ def _make_intent_router(tools_map: dict[str, BaseTool]):
             print(f"[DEBUG intent_router] CONTINUE/SWITCH → {decision}")
 
             if decision == "CONTINUE":
-                return {"active_skill_name": active_skill}
+                return {"active_skill_name": active_skill, "error_message": None}
 
-            # SWITCH: clear current skill state
-            return {
-                "active_skill_name": None,
-                "confirmed_transfer": None,
-                "session_ticket": None,
-                "error_message": ROUTE_TO_MAIN,
-            }
+            # SWITCH: re-classify inline, no round-trip to main graph
+            just_completed = active_skill
+            active_skill = None
+            # Fall through to fresh classification below
 
-        # No active skill → classify from scratch.
-        # Only pass HumanMessages as context — ToolMessages cause OpenAI 400.
+        # ── Fresh classification ───────────────────────────────────────────────
+        completed_hint = (
+            f"NOTE: '{just_completed}' just completed and handed off. "
+            f"Do NOT re-select it. Classify what the user wants next.\n"
+        ) if just_completed else ""
+
         recent_human = [m for m in messages[-4:] if isinstance(m, HumanMessage)]
         resp = await _llm().ainvoke(
             [
                 SystemMessage(content=_ROUTER_PROMPT.format(
                     catalog=registry.get_tier1_catalog(),
-                    prior_skill=active_skill or "none",
+                    prior_skill=just_completed or active_skill or "none",
+                    completed_hint=completed_hint,
                 )),
                 HumanMessage(content="Classify the user intent. Skill name only."),
             ]
@@ -221,12 +232,13 @@ def _make_intent_router(tools_map: dict[str, BaseTool]):
         skill_name = resp.content.strip().lower().strip('"')
         print(f"[DEBUG intent_router] classified → {skill_name}")
 
+        # Hard loop guard: if LLM ignores the hint and re-selects the just-completed skill
+        if skill_name == just_completed:
+            print(f"[DEBUG intent_router] loop detected: {skill_name} re-selected after handoff, exiting")
+            return {"active_skill_name": None, "current_domain": None, "error_message": None}
+
         if skill_name == "none" or skill_name not in all_skills:
-            return {
-                "active_skill_name": None,
-                "current_domain": None,
-                "error_message": None,
-            }
+            return {"active_skill_name": None, "current_domain": None, "error_message": None}
 
         return {"active_skill_name": skill_name, "current_domain": skill_name, "error_message": None}
 
@@ -406,7 +418,7 @@ def _route_after_intent(state: AgentState) -> str:
 
 def _should_continue(state: AgentState) -> str:
     if state.get("error_message") == ROUTE_TO_MAIN:
-        return END
+        return "intent_router"
     return tools_condition(state)
 
 
@@ -443,7 +455,7 @@ def build_skill_graph(tools_map: dict[str, BaseTool]) -> StateGraph:
     workflow.add_conditional_edges(
         "agent_node",
         _should_continue,
-        {"tools": "tools", END: END},
+        {"tools": "tools", "intent_router": "intent_router", END: END},
     )
     workflow.add_edge("tools", "agent_node")
 

@@ -10,6 +10,7 @@ and recompile.
 """
 
 from langgraph.graph import StateGraph, END
+from langchain_core.messages import AIMessage
 from langchain_core.tools import BaseTool
 
 from .state import AgentState
@@ -29,17 +30,12 @@ def _route_after_guardrails(state: AgentState) -> str:
     return "passed"
 
 
-def _route_after_intent(state: AgentState) -> str:
-    """Route to the skill subgraph or fall through to END."""
-    domain = state.get("current_domain", "general")
-    # All domains are handled by the universal skill subgraph
-    return "skill_agent"
-
-
 def _route_after_skill(state: AgentState) -> str:
-    """After the skill subgraph: re-route if route_to_main was signalled."""
+    """After the skill subgraph: re-route only if ROUTE_TO_MAIN fired without a final answer."""
     if state.get("error_message") == ROUTE_TO_MAIN:
-        return "router"
+        last = state["messages"][-1] if state.get("messages") else None
+        if not (isinstance(last, AIMessage) and last.content):
+            return "router"
     return "__end__"
 
 
@@ -145,11 +141,7 @@ def create_graph(tools_map: dict[str, BaseTool]) -> StateGraph:
         {"blocked": END, "passed": "router"},
     )
 
-    workflow.add_conditional_edges(
-        "router",
-        _route_after_intent,
-        {"skill_agent": "skill_agent"},
-    )
+    workflow.add_edge("router", "skill_agent")
 
     workflow.add_conditional_edges(
         "skill_agent",
