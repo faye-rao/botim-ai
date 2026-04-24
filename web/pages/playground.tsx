@@ -141,7 +141,7 @@ function MermaidDiagram({ code }: { code: string }) {
     return () => { cancelled = true; };
   }, [code]);
 
-  return <div ref={containerRef} style={{ width: '100%', padding: 12 }} />;
+  return <div ref={containerRef} style={{ width: '100%' }} />;
 }
 
 // ── Trace timeline row (recursive) ────────────────────────────────────────────

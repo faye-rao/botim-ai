@@ -19,6 +19,7 @@ import { useDisclosure } from '@mantine/hooks';
 import Image from 'next/image';
 import ReactMarkdown from 'react-markdown';
 import BotimAnswerLogo from '/public/botim-answer-logo.svg';
+import SessionPlaybackIcon from '/public/session-playback-icon.svg';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -336,52 +337,52 @@ export default function SessionsPage() {
           )}
           {sessions.length > 0 && (
             <ScrollArea h={350}>
-            <Table striped highlightOnHover>
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th>Title</Table.Th>
-                  <Table.Th>Session ID</Table.Th>
-                  <Table.Th>Agent</Table.Th>
-                  <Table.Th>Messages</Table.Th>
-                  <Table.Th />
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {sessions.map(session => (
-                  <Table.Tr key={session.session_id}>
-                    <Table.Td>
-                      <Text
-                        size="xs"
-                        c="#1D2129"
-                        style={{ fontFamily: 'monospace', wordBreak: 'break-all', maxWidth: 300 }}
-                      >
-                        {session.title}
-                      </Text>
-                    </Table.Td>
-                    <Table.Td>
-                      <Text
-                        size="xs"
-                        c="#1D2129"
-                        style={{ fontFamily: 'monospace', wordBreak: 'break-all', maxWidth: 300 }}
-                      >
-                        {session.session_id}
-                      </Text>
-                    </Table.Td>
-                    <Table.Td>
-                      <Text size="sm" c="#1D2129" fw={500}>{session.last_domain ?? 'Unknown'}</Text>
-                    </Table.Td>
-                    <Table.Td>
-                      <Text size="sm" c="#1D2129" fw={500}>{session.message_count ?? 0}</Text>
-                    </Table.Td>
-                    <Table.Td>
-                      <Button size="xs" variant="light" color="blue" onClick={() => handleViewSession(session)}>
-                        Playback
-                      </Button>
-                    </Table.Td>
+              <Table striped highlightOnHover>
+                <Table.Thead>
+                  <Table.Tr>
+                    <Table.Th>Title</Table.Th>
+                    <Table.Th>Session ID</Table.Th>
+                    <Table.Th>Agent</Table.Th>
+                    <Table.Th>Messages</Table.Th>
+                    <Table.Th />
                   </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
+                </Table.Thead>
+                <Table.Tbody>
+                  {sessions.map(session => (
+                    <Table.Tr key={session.session_id}>
+                      <Table.Td>
+                        <Text
+                          size="xs"
+                          c="#1D2129"
+                          style={{ fontFamily: 'monospace', wordBreak: 'break-all', maxWidth: 300 }}
+                        >
+                          {session.title}
+                        </Text>
+                      </Table.Td>
+                      <Table.Td>
+                        <Text
+                          size="xs"
+                          c="#1D2129"
+                          style={{ fontFamily: 'monospace', wordBreak: 'break-all', maxWidth: 300 }}
+                        >
+                          {session.session_id}
+                        </Text>
+                      </Table.Td>
+                      <Table.Td>
+                        <Text size="sm" c="#1D2129" fw={500}>{session.last_domain ?? 'Unknown'}</Text>
+                      </Table.Td>
+                      <Table.Td>
+                        <Text size="sm" c="#1D2129" fw={500}>{session.message_count ?? 0}</Text>
+                      </Table.Td>
+                      <Table.Td>
+                        <Button size="xs" variant="light" color="#86909C" onClick={() => handleViewSession(session)} bg="transparent" leftSection={<Image src={SessionPlaybackIcon} alt='session-playback-icon' />} >
+                          Playback
+                        </Button>
+                      </Table.Td>
+                    </Table.Tr>
+                  ))}
+                </Table.Tbody>
+              </Table>
             </ScrollArea>
           )}
         </Card.Section>
@@ -459,20 +460,20 @@ export default function SessionsPage() {
                           <Badge size="xs" color="red" variant="light">Blocked</Badge>
                         )}
                       </Group>
-                        <Box
-                          maw="82%"
-                          px="sm"
-                          py="xs"
-                          style={{
-                            backgroundColor: isUser ? '#F0F2FF' : '#FFFFFF',
-                            border: '1px solid #E5E6EB',
-                            borderRadius: isUser ? '12px 2px 12px 12px' : '2px 12px 12px 12px',
-                          }}
-                        >
-                          <Text size="sm" c="#1D2129" lh={1.6} component="div">
-                            <ReactMarkdown>{msg.content}</ReactMarkdown>
-                          </Text>
-                        </Box>
+                      <Box
+                        maw="82%"
+                        px="sm"
+                        py="xs"
+                        style={{
+                          backgroundColor: isUser ? '#F0F2FF' : '#FFFFFF',
+                          border: '1px solid #E5E6EB',
+                          borderRadius: isUser ? '12px 2px 12px 12px' : '2px 12px 12px 12px',
+                        }}
+                      >
+                        <Text size="sm" c="#1D2129" lh={1.6} component="div">
+                          <ReactMarkdown>{msg.content}</ReactMarkdown>
+                        </Text>
+                      </Box>
                     </Stack>
                   );
                 })}

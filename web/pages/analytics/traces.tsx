@@ -22,34 +22,11 @@ import {
 import Image from "next/image";
 import { GetServerSideProps } from "next";
 import { useRouter } from "next/router";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import SearchIcon from "/public/search.svg";
-import { langfuseFetch } from "../../lib/langfuse";
+import { fetchTraces, TraceRow, ConversationMessage } from "../../lib/traceUtils";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-
-interface ConversationMessage {
-  type: "human" | "ai";
-  content: string;
-}
-
-interface TraceRow {
-  id: string;
-  inputMessage: string;
-  conversation: ConversationMessage[];
-  domain: string;
-  channel: string;
-  toolNames: string[];
-  latencyMs: number;
-  totalCost: number;
-  timestamp: string;
-  status: string;
-  errorMessage: string | null;
-  guardrailResult: string | null;
-  userId: string;
-  sessionId: string;
-  langfuseUrl: string;
-}
 
 interface TracesProps {
   traces: TraceRow[];
@@ -67,16 +44,6 @@ interface TracesProps {
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function channelFromTags(tags: string[]): string {
-  for (const tag of tags) {
-    const t = tag.toLowerCase();
-    if (t.includes("voice")) return "voice";
-    if (t.includes("call")) return "call";
-    if (t.includes("chat")) return "chat";
-  }
-  return "chat";
-}
 
 const CHANNEL_LABELS: Record<string, string> = {
   voice: "Voice",
@@ -382,6 +349,37 @@ export default function TracesPage({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isDeleting, setIsDeleting] = useState(false);
 
+  const [liveTraces, setLiveTraces] = useState<TraceRow[]>(traces);
+  const [liveTotalItems, setLiveTotalItems] = useState(totalItems);
+  const [liveTotalPages, setLiveTotalPages] = useState(totalPages);
+
+  useEffect(() => {
+    setLiveTraces(traces);
+    setLiveTotalItems(totalItems);
+    setLiveTotalPages(totalPages);
+  }, [traces, totalItems, totalPages]);
+
+  const refetchTraces = async (excludeIds?: Set<string>) => {
+    const q: Record<string, string> = { page: String(page) };
+    if (activeUserId) q.userId = activeUserId;
+    if (activeFromDate) q.fromDate = activeFromDate;
+    if (activeToDate) q.toDate = activeToDate;
+    try {
+      const res = await fetch(`/api/traces/list?${new URLSearchParams(q)}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const freshTraces: TraceRow[] = excludeIds
+        ? data.traces.filter((t: TraceRow) => !excludeIds.has(t.id))
+        : data.traces;
+      const excluded = excludeIds?.size ?? 0;
+      setLiveTraces(freshTraces);
+      setLiveTotalItems(Math.max(0, data.totalItems - excluded));
+      setLiveTotalPages(Math.max(1, Math.ceil(Math.max(0, data.totalItems - excluded) / (data.limit ?? 10))));
+    } catch (err) {
+      console.error("refetchTraces error:", err);
+    }
+  };
+
   // ── Server-side filter state ───────────────────────────────────────────────
   const [userIdInput, setUserIdInput] = useState(activeUserId);
   const [fromDate, setFromDate] = useState(activeFromDate);
@@ -392,7 +390,7 @@ export default function TracesPage({
   const [domainFilter, setDomainFilter] = useState<string | null>(null);
   const [channelFilter, setChannelFilter] = useState<string | null>(null);
 
-  const filteredTraces = traces.filter((t) => {
+  const filteredTraces = liveTraces.filter((t) => {
     if (statusFilter && t.status !== statusFilter) return false;
     if (domainFilter && t.domain !== domainFilter) return false;
     if (channelFilter && t.channel !== channelFilter) return false;
@@ -417,14 +415,20 @@ export default function TracesPage({
     if (selectedIds.size === 0) return;
     setIsDeleting(true);
     try {
-     const data=  await fetch("/api/traces/delete", {
+      const res = await fetch("/api/traces/delete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ids: [...selectedIds] }),
       });
-      console.log("🚀 ~ handleDelete ~ data:", data)
+      const data = await res.json();
+      console.log("Delete result:", { httpStatus: res.status, ...data });
+      if (!res.ok) {
+        console.error("Delete failed:", data);
+        return;
+      }
+      const deletedIds = new Set(selectedIds);
       setSelectedIds(new Set());
-      router.replace(router.asPath);
+      await refetchTraces(deletedIds);
     } finally {
       setIsDeleting(false);
     }
@@ -461,7 +465,7 @@ export default function TracesPage({
     statusFilter || domainFilter || channelFilter;
 
   const start = (page - 1) * limit + 1;
-  const end = Math.min(page * limit, totalItems);
+  const end = Math.min(page * limit, liveTotalItems);
 
   return (
     <>
@@ -611,7 +615,7 @@ export default function TracesPage({
               </Table.Thead>
 
               <Table.Tbody>
-                {traces.length === 0 && (
+                {liveTraces.length === 0 && (
                   <Table.Tr>
                     <Table.Td colSpan={8}>
                       <Text ta="center" c="#86909C" py="xl">No traces found.</Text>
@@ -696,15 +700,15 @@ export default function TracesPage({
             </Table>
           </Box>
 
-          {totalPages > 1 && (
+          {liveTotalPages > 1 && (
             <>
               <Divider />
               <Group justify="space-between" px="md" py="sm">
                 <Text fz={13} c="#86909C">
-                  Showing {start}–{end} of {totalItems.toLocaleString()}
+                  Showing {start}–{end} of {liveTotalItems.toLocaleString()}
                 </Text>
                 <Pagination
-                  total={totalPages}
+                  total={liveTotalPages}
                   value={page}
                   onChange={handlePageChange}
                   size="sm"
@@ -720,110 +724,27 @@ export default function TracesPage({
 
 // ─── Data fetching ─────────────────────────────────────────────────────────────
 
-export const getServerSideProps: GetServerSideProps<TracesProps> = async ({
-  query,
-}) => {
-  const LIMIT = 10;
-  const page = Math.max(1, Number(query.page ?? 1));
-  const langfuseHost = process.env.LANGFUSE_BASE_URL ?? "http://localhost:3000";
-
-  // ── Build Langfuse query string ────────────────────────────────────────────
-  const params = new URLSearchParams({ limit: String(LIMIT), page: String(page) });
-  if (query.userId) params.set("userId", String(query.userId));
-  if (query.fromDate) params.set("fromTimestamp", new Date(String(query.fromDate)).toISOString());
-  if (query.toDate) params.set("toTimestamp", new Date(String(query.toDate) + "T23:59:59Z").toISOString());
-
+export const getServerSideProps: GetServerSideProps<TracesProps> = async ({ query }) => {
   try {
-    const data = await langfuseFetch<any>(`/traces?${params.toString()}`);
-
-    const traces: TraceRow[] = (data.data ?? []).map((t: any) => {
-      // ── Output parsing ──────────────────────────────────────────────────────
-      const out =
-        typeof t.output === "string"
-          ? (() => { try { return JSON.parse(t.output); } catch { return {}; } })()
-          : (t.output ?? {});
-
-      const errorMessage: string | null = out.error_message ?? null;
-      const guardrailResultValue: string = out.guardrail_result?.result ?? "unknown";
-      const guardrailResult: string | null =
-        guardrailResultValue !== "passed" && out.guardrail_result != null
-          ? JSON.stringify(out.guardrail_result, null, 2)
-          : null;
-
-      const status: string = errorMessage ? "error" : guardrailResultValue;
-
-      // ── Channel ─────────────────────────────────────────────────────────────
-      const inputMeta = t.input?.metadata ?? {};
-      const rawChannel: string = inputMeta.input_channel ?? channelFromTags(t.tags ?? []);
-      const channelKey = (() => {
-        const c = rawChannel.toLowerCase().trim();
-        if (c === "voice") return "voice";
-        if (c === "call" || c.includes("600")) return "call";
-        return "chat";
-      })();
-
-
-      // ── Input: first human message ─────────────────────────────────────────
-      const inputMsg = t.input?.messages?.[0];
-      const inputMessage: string =
-        typeof inputMsg?.content === "string" ? inputMsg.content.trim() : "";
-
-      // ── Conversation: full history from output.messages ────────────────────
-      const rawMessages: any[] = Array.isArray(out.messages) ? out.messages : [];
-      const conversation: ConversationMessage[] = rawMessages
-        .filter((m: any) => m?.type === "human" || m?.type === "ai")
-        .map((m: any) => ({
-          type: m.type as "human" | "ai",
-          content: typeof m.content === "string" ? m.content.trim() : "",
-        }))
-        .filter((m) => m.content.length > 0);
-
-      // ── Tools ────────────────────────────────────────────────────────────────
-      const toolNames: string[] = Array.isArray(out.tools_used)
-        ? out.tools_used.map((t: any) => String(t).trim()).filter(Boolean)
-        : [];
-
-      return {
-        id: t.id,
-        inputMessage,
-        conversation,
-        domain: (out.current_domain ?? "unknown").toLowerCase().trim(),
-        channel: channelKey,
-        toolNames,
-        latencyMs: typeof t.latency === "number" && t.latency > 0 ? Math.round(t.latency * 1000) : 0,
-        totalCost: typeof t.totalCost === "number" ? t.totalCost : 0,
-        timestamp: t.timestamp ?? t.createdAt ?? new Date().toISOString(),
-        status,
-        errorMessage,
-        guardrailResult,
-        userId: t.userId ?? "",
-        sessionId: t.sessionId ?? "",
-        langfuseUrl: t.htmlPath ? `${langfuseHost}${t.htmlPath}` : `${langfuseHost}/trace/${t.id}`,
-      };
+    const result = await fetchTraces({
+      page: query.page as string,
+      userId: query.userId as string,
+      fromDate: query.fromDate as string,
+      toDate: query.toDate as string,
     });
-
-    const statusOptions = [...new Set(traces.map((t) => t.status))].sort();
-    const domainOptions = [...new Set(traces.map((t) => t.domain).filter((d) => d !== "unknown"))].sort();
-
     return {
       props: {
-        traces,
-        totalItems: data.meta?.totalItems ?? 0,
-        page,
-        totalPages: data.meta?.totalPages ?? 1,
-        limit: LIMIT,
+        ...result,
         activeUserId: String(query.userId ?? ""),
         activeFromDate: String(query.fromDate ?? ""),
         activeToDate: String(query.toDate ?? ""),
-        statusOptions,
-        domainOptions,
       },
     };
   } catch (err) {
     console.error("Langfuse traces fetch error:", err);
     return {
       props: {
-        traces: [], totalItems: 0, page: 1, totalPages: 1, limit: LIMIT,
+        traces: [], totalItems: 0, page: 1, totalPages: 1, limit: 10,
         activeUserId: "", activeFromDate: "", activeToDate: "",
         statusOptions: [], domainOptions: [],
       },

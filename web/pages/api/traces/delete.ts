@@ -19,22 +19,36 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(400).json({ message: "ids array required" });
   }
 
-  const results = await Promise.allSettled(
-    ids.map((id) =>
-      fetch(`${BASE_URL}/api/public/traces/${id}`, {
-        method: "DELETE",
-        headers: { Authorization: authHeader() },
-      })
-    )
-  );
+  const url = `${BASE_URL}/api/public/traces`;
 
-  const failed = results
-    .map((r, i) => (r.status === "rejected" ? ids[i] : null))
-    .filter(Boolean);
+  try {
+    const langfuseRes = await fetch(url, {
+      method: "DELETE",
+      headers: {
+        Authorization: authHeader(),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ traceIds: ids }),
+    });
 
-  if (failed.length > 0) {
-    return res.status(207).json({ message: "Some deletions failed", failed });
+    const responseText = await langfuseRes.text();
+    console.log(`[delete traces] status=${langfuseRes.status} body=${responseText}`);
+
+    if (!langfuseRes.ok && langfuseRes.status !== 202) {
+      return res.status(502).json({
+        message: "Langfuse deletion failed",
+        langfuseStatus: langfuseRes.status,
+        langfuseBody: responseText,
+      });
+    }
+
+    return res.status(200).json({
+      message: "Deletion queued successfully",
+      count: ids.length,
+      langfuseStatus: langfuseRes.status,
+    });
+  } catch (err: any) {
+    console.error("[delete traces] fetch error:", err);
+    return res.status(500).json({ message: "Internal error", error: err?.message });
   }
-
-  return res.status(200).json({ message: "Deleted successfully", count: ids.length });
 }
