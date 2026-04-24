@@ -46,8 +46,8 @@ from livekit.agents import (
     cli,
 )
 from livekit.agents.voice.room_io import AudioInputOptions, RoomOptions
-from livekit.plugins import openai
 
+from langgraph_llm import LangGraphLLM
 from registry import (
     AudioBuffer,
     BufferedTTS,
@@ -69,6 +69,8 @@ DEFAULT_STT = "elevenlabs-scribe-v2"
 DEFAULT_TTS = "elevenlabs-multilingual-v2"
 DEFAULT_DETECTOR = "multilingual"
 DEFAULT_AGENT_NAME = "voice-agent"
+
+LANGGRAPH_API_URL = os.getenv("LANGGRAPH_API_URL", "http://localhost:5000/agent/chat/stream/")
 
 
 def _resolve(env_value: str | None, registry: dict, default: str, kind: str) -> str:
@@ -97,6 +99,8 @@ async def entrypoint(ctx: JobContext):
     ctx.log_context_fields = {"room": ctx.room.name}
 
     await ctx.connect()
+    participant = await ctx.wait_for_participant()
+    participant_attributes = participant.attributes
 
     stt_id = _resolve(os.getenv("AGENT_STT"), STT_REGISTRY, DEFAULT_STT, "stt")
     tts_id = _resolve(os.getenv("AGENT_TTS"), TTS_REGISTRY, DEFAULT_TTS, "tts")
@@ -138,10 +142,10 @@ async def entrypoint(ctx: JobContext):
 
     session = AgentSession(
         stt=stt,
-        llm=openai.LLM(
-            model=os.getenv("MODEL_NAME"),
-            base_url=os.getenv("BASE_URL"),
-            api_key=os.getenv("API_KEY"),
+        llm=LangGraphLLM(
+            api_url=LANGGRAPH_API_URL,
+            room=ctx.room,
+            participant_attributes=participant_attributes,
         ),
         tts=tts,
         vad=ctx.proc.userdata["vad"],
