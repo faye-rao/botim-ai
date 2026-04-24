@@ -343,20 +343,8 @@ export default function PlaygroundPage() {
     }
     setMicError(null);
     try {
-      const res = await fetch('/api/livekit/token', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          room: `room_${Math.floor(Math.random() * 10_000)}`,
-          identity: MOCK_USER_ID,
-          attributes: {
-            isAdmin: IS_ADMIN,
-            userId: MOCK_USER_ID,
-            sessionId,
-            ticketId: MOCK_TICKET_ID,
-          },
-        }),
-      });
+      const params = new URLSearchParams({ userId: MOCK_USER_ID, sessionId, ticketId: MOCK_TICKET_ID });
+      const res = await fetch(`/api/livekit/token?${params}`);
       if (!res.ok) throw new Error('Token alınamadı');
       const { token, url } = await res.json();
 
