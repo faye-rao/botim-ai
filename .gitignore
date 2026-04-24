@@ -21,3 +21,5 @@ scratch.ipynb
 forward_ports.sh
 documentation/
 dev/
+
+package-lock.json

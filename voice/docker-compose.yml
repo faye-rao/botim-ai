@@ -1,0 +1,9 @@
+services:
+  voice-agent:
+    build: .
+    env_file:
+      - .env
+    environment:
+      - PYTHONDONTWRITEBYTECODE=1
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped
