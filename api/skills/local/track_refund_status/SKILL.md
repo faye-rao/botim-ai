@@ -1,7 +1,7 @@
 ---
 name: track_refund_status
 description: "Handle failed order refund tracking requests. Triggered when a user asks about the refund progress of a failed order, when the money will be returned, or why the order was rejected."
-allowed-tools: list_customer_orders, get_transaction, get_failure_details, check_refund_status, add_ticket_note, create_botim_ticket, log_resolved_botim_ticket, route_to_main
+allowed-tools: list_customer_orders, get_transaction, get_failure_details, check_refund_status, add_ticket_note, create_botim_ticket, route_to_main
 metadata:
   author: botim-platform
   version: "2.0"
@@ -41,19 +41,20 @@ If out of scope: say "That's handled by a different team. Let me transfer you to
   - Bank / Card: 3 to 5 business days
   - SNPL (loan): Loan is automatically voided — no refund action required
 - **Mistake Prevention**: Always proactively advise customer not to retry the transfer until the root cause is confirmed.
+- **Ticket Logging**: Do NOT call `add_ticket_note` or `create_botim_ticket` during Step 1 to Step 6. These tools must only be used during the Mandatory Escalation phase (Step 7).
 
 ## Trajectory (FOLLOW IN ORDER — DO NOT SKIP STEPS)
 
 **Step 1 [ACTION]**: Check the Session Context for `user_id`. If missing, ask the user for it first.
 
-**Step 2 [ACTION]**: Check for `orderNo` (numeric). If not provided, call `list_customer_orders(payerId=user_id, statusFilter="F", limit=5)` to show failed orders. Display masked list. Ask user to confirm which transfer. Do NOT ask for the payment method or funding source. Wait for reply.
+**Step 2 [ACTION]**: Check for `orderNo`. If not provided, call `list_customer_orders(payerId=user_id, statusFilter="F", limit=5)` to show failed orders. Display masked list. Ask user to confirm which transfer. Do NOT ask for the payment method or funding source. Wait for reply.
 
-**Step 3 [ACTION]**: Call `get_transaction(orderNo=<confirmed_orderNo>)`.
+**Step 3 [ACTION]**: Call `get_transaction(orderNo="<confirmed_orderNo>")`.
 Extract: `orderStatus`, `transactionMode`, `fromAmount`, `fromCurrency`, `toCountryCode`, `payerId`.
 
 **Step 4 [RESPOND]**: Verify `orderStatus`. If NOT `F`, `SF`, `WF`, or `WC`, do NOT proceed with refund flow — inform customer this transfer has not failed and route to appropriate skill. If status confirms failure, show: amount, destination, status, channel.
 
-**Step 5 [ACTION]**: Call `get_failure_details(orderNo=<confirmed_orderNo>)` to determine WHY the transfer failed.
+**Step 5 [ACTION]**: Call `get_failure_details(orderNo="<confirmed_orderNo>")`.
 Interpret the response:
 - If `failureLogs` is non-empty: read `responseCode` and `responseMsg` from the first (most recent) log entry.
 - Common failure types to communicate plainly:
@@ -64,7 +65,7 @@ Interpret the response:
 - If `found` is `false` or failure details unavailable: acknowledge you couldn't retrieve the reason, still proceed with refund status check.
 - NEVER expose raw error codes or internal partner log entries to the customer.
 
-**Step 6 [ACTION]**: Call `check_refund_status(orderNo=<confirmed_orderNo>)`.
+**Step 6 [ACTION]**: Call `check_refund_status(orderNo="<confirmed_orderNo>")`.
 Interpret the response:
 - `refundTriggered: false` → Refund not yet triggered. If `needsTicket` is `true`, escalate per Step 7.
 - `refundTriggered: true` + `refundStatus: "S"` → Refund successful. Inform customer and advise to check their account.
@@ -73,11 +74,11 @@ Interpret the response:
 - `slaBreached: true` → SLA exceeded. Escalate per Step 7.
 
 **Step 7 [ACTION]**: If any Mandatory Escalation condition is met:
-1. Call `add_ticket_note(ticketId=session_ticket_id, note=<factual_summary>)` with: mobile, orderNo, channel, destination, failure reason, refund status, actions taken.
-2. Call `create_botim_ticket(...)` with: userId, phoneNumber, title, description, category="International Transfer", subcategory="Cancellation & Refund", corridor, transactionId=orderNo, remittanceIssue="Refund".
+1. Call `add_ticket_note(ticket_id=session_ticket_id, note=<factual_summary>)` with: mobile, order_no, channel, destination, failure reason, refund status, actions taken.
+2. Call `create_botim_ticket(...)` with: user_id, phone_number, title, description, category="International Transfer", subcategory="Cancellation & Refund", corridor, transaction_id=order_no, remittance_issue="Refund".
 3. Inform customer: "I'm connecting you with a support specialist who will follow up on your refund."
 
-**Step 8 [ACTION]**: On successful AI resolution (no escalation), call `log_resolved_botim_ticket(...)`.
+**Step 8 [ACTION]**: On successful AI resolution (no escalation), simply conclude the conversation politely.
 
 ## Mandatory Escalation Rules
 Escalate immediately if ANY apply:
@@ -89,6 +90,11 @@ Escalate immediately if ANY apply:
 6. **Regulatory Keywords**: Customer mentions Sanadak or Central Bank
 
 ## RULES
+- **NO CLARIFICATION ON ORDER NO**: If the user does not provide an exact numeric `orderNo` in their opening message, you MUST immediately call `list_customer_orders` without asking. NEVER ask the user "do you have the order number?" or "could you provide the reference?" — proceed directly to the tool call.
+- **FIELD MAPPING RULES** (Apply before any ticket tool call):
+    - `transactionMode` → `paymentMethod`: `MOBILE_WALLET` → "Wallet", `BANK_TRANSFER` → "Bank Transfer", `CASH_PICK_UP` → "Cash Pick-up", `UPI` → "UPI".
+    - `toCountryCode` → `corridor`: Always use full English country name (e.g., `CN` → "China", `IN` → "India").
+    - For refund flows: `remittanceIssue` = "Refund".
 - Always handle ONE transfer per run. Lock on confirmed `orderNo` before any action.
 - NEVER guarantee refund timeline as an absolute date.
 - NEVER tell a customer their money is lost or missing.
