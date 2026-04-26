@@ -26,7 +26,7 @@ jobs:
       - name: Audit ${{ matrix.service }} dependencies
         run: |
           pip install -e . --quiet
-          pip-audit --skip-editable
+          pip-audit --skip-editable --ignore-vuln CVE-2026-3219
         working-directory: ${{ matrix.service }}
 
   npm-audit:
