@@ -1,0 +1,111 @@
+# Ruff Configuration — ruff.toml
+# Linter + Formatter for Python projects
+# Docs: https://docs.astral.sh/ruff/
+
+target-version = "py311"
+line-length = 118
+
+exclude = [
+    ".git",
+    ".venv",
+    "venv",
+    "__pycache__",
+    "*.egg-info",
+    "dist",
+    "build",
+    "migrations",
+    "node_modules",
+    ".mypy_cache",
+    ".ruff_cache",
+    ".pytest_cache",
+]
+
+# ==============================================================================
+# LINTER
+# ==============================================================================
+[lint]
+
+select = [
+    "E",      # pycodestyle errors
+    "W",      # pycodestyle warnings
+    "F",      # Pyflakes (undefined names, unused imports, etc.)
+    "I",      # isort (import ordering)
+    "N",      # pep8-naming
+    "UP",     # pyupgrade (modernize syntax)
+    "B",      # flake8-bugbear (common bug patterns)
+    "C4",     # flake8-comprehensions
+    "SIM",    # flake8-simplify
+    "RUF",    # Ruff-specific rules
+    "ANN",    # flake8-annotations (type hint enforcement)
+    "S",      # flake8-bandit (security checks)
+    "PTH",    # flake8-use-pathlib
+    "ERA",    # eradicate (detect commented-out code)
+    "PL",     # Pylint rules
+    "TRY",    # flake8-try-except-raise
+    "PERF",   # Perflint (performance anti-patterns)
+    "LOG",    # flake8-logging
+]
+
+ignore = [
+    "ANN101",   # Missing type annotation for `self` — redundant
+    "ANN102",   # Missing type annotation for `cls` — redundant
+    "ANN401",   # Dynamically typed expressions (Any) — sometimes needed
+    "S101",     # Use of assert — needed in tests
+    "TRY003",   # Long messages in raise — too strict for clarity
+    "PLR0913",  # Too many arguments — context-dependent
+    "SIM108",   # Use ternary operator — sometimes hurts readability
+]
+
+fixable = ["ALL"]
+
+unfixable = [
+    "ERA001",   # Never auto-delete commented-out code
+    "F841",     # Never auto-delete unused local variables
+]
+
+dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+_*))$"
+
+[lint.per-file-ignores]
+"tests/**/*.py" = [
+    "S101",
+    "ANN",
+    "PLR2004",
+]
+"scripts/**/*.py" = [
+    "S603",
+    "S607",
+]
+"__init__.py" = [
+    "F401",
+]
+
+[lint.isort]
+known-first-party = ["api", "voice_agent"]
+force-sort-within-sections = true
+split-on-trailing-comma = true
+
+[lint.pep8-naming]
+classmethod-decorators = ["classmethod", "pydantic.validator", "pydantic.root_validator"]
+
+[lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Header"]
+
+[lint.mccabe]
+max-complexity = 10
+
+[lint.pylint]
+max-args = 6
+max-returns = 4
+max-branches = 10
+
+# ==============================================================================
+# FORMATTER
+# ==============================================================================
+[format]
+
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+line-ending = "auto"
+docstring-code-format = true
+docstring-code-line-length = 88
