@@ -95,9 +95,7 @@ def check_interrupt(graph, config):
 
 async def astream_invoke(graph, payload, config):
     """Run graph via astream and return the final state."""
-    final_messages = []
-    result = {}
-    async for chunk in graph.astream(
+    async for _chunk in graph.astream(
         payload,
         config=config,
         stream_mode=["updates", "messages", "custom"],
