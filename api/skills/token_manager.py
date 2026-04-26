@@ -101,7 +101,7 @@ class TokenManager:
             except asyncio.CancelledError:
                 break
             except Exception as e:
-                logger.error("Error fetching CS token: %s", e)
+                logger.exception("Error fetching CS token: %s", e)
                 await asyncio.sleep(10)
 
 

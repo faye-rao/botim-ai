@@ -22,6 +22,6 @@ async def skill_execution_node(state: AgentState) -> dict:
     # llm = ChatOpenAI(model="gpt-4o-mini", temperature=0).bind_tools(list(tools_dict.values()))
 
     llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)
-    response = await llm.ainvoke([sys_msg] + messages)
+    response = await llm.ainvoke([sys_msg, *messages])
 
     return {"messages": [response], "tools_used": []}

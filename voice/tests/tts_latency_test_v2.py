@@ -187,11 +187,9 @@ async def _run_pipeline_a(length: str, trial_idx: int) -> Trial:
                     except json.JSONDecodeError:
                         continue
                     audio_b64 = msg.get("audio")
-                    if audio_b64 and first_audio_at is None:
-                        # Ensure it's actually audio bytes, not an empty keep-alive
-                        if len(base64.b64decode(audio_b64)) > 0:
-                            first_audio_at = time.perf_counter()
-                            return
+                    if audio_b64 and first_audio_at is None and len(base64.b64decode(audio_b64)) > 0:
+                        first_audio_at = time.perf_counter()
+                        return
                     if msg.get("isFinal"):
                         return
 
@@ -233,16 +231,18 @@ async def _run_pipeline_http(length: str, trial_idx: int, model_id: str, tag: st
 
         tts_start = time.perf_counter()
         first_audio_at: float | None = None
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            async with client.stream("POST", url, headers=headers, json=payload) as resp:
-                if resp.status_code != 200:
-                    body = await resp.aread()
-                    t.error = f"HTTP {resp.status_code}: {body[:200].decode('utf-8', 'replace')}"
-                    return t
-                async for chunk in resp.aiter_bytes():
-                    if chunk:
-                        first_audio_at = time.perf_counter()
-                        break
+        async with (
+            httpx.AsyncClient(timeout=60.0) as client,
+            client.stream("POST", url, headers=headers, json=payload) as resp,
+        ):
+            if resp.status_code != 200:
+                body = await resp.aread()
+                t.error = f"HTTP {resp.status_code}: {body[:200].decode('utf-8', 'replace')}"
+                return t
+            async for chunk in resp.aiter_bytes():
+                if chunk:
+                    first_audio_at = time.perf_counter()
+                    break
 
         if first_audio_at is None:
             t.error = "no audio received"
@@ -275,7 +275,7 @@ def _pct(values: list[float], p: float) -> float:
     if not values:
         return float("nan")
     s = sorted(values)
-    k = max(0, min(len(s) - 1, int(round((p / 100.0) * (len(s) - 1)))))
+    k = max(0, min(len(s) - 1, round((p / 100.0) * (len(s) - 1))))
     return s[k]
 
 
@@ -326,11 +326,11 @@ async def main() -> None:
     total_runs = len(PIPELINES) * len(LENGTH_PROMPTS) * TRIALS_PER_CELL
     run_idx = 0
 
-    for length in LENGTH_PROMPTS:
+    for length, prompt in LENGTH_PROMPTS.items():
         # Warm up right before this length's trials so prefix caching is hot
         # for the measured runs.
         print(f"Warming up LLM for {length} ...", flush=True)
-        warm_text, warm_ttft, warm_total = await _collect_llm(LENGTH_PROMPTS[length])
+        warm_text, warm_ttft, warm_total = await _collect_llm(prompt)
         print(f"  warmup {length}: ttft={warm_ttft:.3f}s total={warm_total:.3f}s chars={len(warm_text)}")
         await asyncio.sleep(INTER_TRIAL_SLEEP)
 

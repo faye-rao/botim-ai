@@ -3,6 +3,8 @@ import os
 import httpx
 from langchain_core.tools import BaseTool, tool
 
+_HTTP_OK = 200
+
 AZURE_SEARCH_ENDPOINT = os.environ.get("AZURE_SEARCH_ENDPOINT")
 AZURE_SEARCH_INDEX = os.environ.get("AZURE_SEARCH_INDEX")
 AZURE_SEARCH_API_KEY = os.environ.get("AZURE_SEARCH_API_KEY")
@@ -21,7 +23,7 @@ async def query_knowledge_base(user_query: str) -> list[str]:
     try:
         async with httpx.AsyncClient() as client:
             response = await client.post(url, headers=headers, json=payload, timeout=10.0)
-            if response.status_code == 200:
+            if response.status_code == _HTTP_OK:
                 data = response.json()
                 results = data.get("value", [])
 

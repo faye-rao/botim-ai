@@ -1,0 +1,51 @@
+name: Lint
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  ruff:
+    name: Python lint & format (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [api, voice]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install ruff --quiet
+      - run: ruff check .
+        working-directory: ${{ matrix.service }}
+      - run: ruff format --check .
+        working-directory: ${{ matrix.service }}
+
+  prettier:
+    name: Prettier format check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --quiet
+        working-directory: web
+      - run: npx prettier --check "**/*.{ts,tsx,js,jsx,json,css,md}"
+        working-directory: web
+
+  oxlint:
+    name: Oxlint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --quiet
+        working-directory: web
+      - run: npx oxlint
+        working-directory: web

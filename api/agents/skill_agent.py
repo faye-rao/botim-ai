@@ -235,8 +235,8 @@ def _make_intent_router(tools_map: dict[str, BaseTool]):
                     )
                 ),
                 HumanMessage(content="Classify the user intent. Skill name only."),
-            ]
-            + recent_human[-1:],
+                *recent_human[-1:],
+            ],
             config={"tags": ["internal"]},
         )
         skill_name = resp.content.strip().lower().strip('"')
@@ -346,9 +346,13 @@ def _make_agent_node(tools_map: dict[str, BaseTool]):
             system_content = (
                 "You are a Botim support agent.\n\n"
                 "=== Global Behaviour Rules ===\n"
-                "CRITICAL: If any tool requires a phone number, you MUST use the phoneNumber strictly as provided in the Session Context. Do NOT omit it.\n"
-                "If the user acknowledges and intends to act independently, do NOT call any tool. Respond briefly and wait.\n"
-                "Only when the user's inquiry is fully resolved or explained, end your response with: 'Is there anything else I can help you with?'. NEVER use this closing sentence if you are still asking the user for information or awaiting data.\n"
+                "CRITICAL: If any tool requires a phone number, you MUST use the phoneNumber "
+                "strictly as provided in the Session Context. Do NOT omit it.\n"
+                "If the user acknowledges and intends to act independently, "
+                "do NOT call any tool. Respond briefly and wait.\n"
+                "Only when the user's inquiry is fully resolved or explained, end your response "
+                "with: 'Is there anything else I can help you with?'. NEVER use this closing "
+                "sentence if you are still asking the user for information or awaiting data.\n"
                 f"{soul_body}"
                 "=== Conversation Context & Variables ===\n"
                 f"user_id         : {meta.get('user_id')}\n"
@@ -358,7 +362,8 @@ def _make_agent_node(tools_map: dict[str, BaseTool]):
                 f"{transfer_context}\n"
                 "=== Language Adaptation ===\n"
                 f"Current language: {state.get('language') or 'English'}\n"
-                "Respond in the user's language. If the user switches language, prepend your response with [LANG: <LanguageName>].\n\n"
+                "Respond in the user's language. If the user switches language, "
+                "prepend your response with [LANG: <LanguageName>].\n\n"
                 f"=== Active Contextual Skill: {active_skill} ===\n"
                 f"{skill_def.body}\n"
                 f"{get_channel_guidelines(state)}"
@@ -370,7 +375,7 @@ def _make_agent_node(tools_map: dict[str, BaseTool]):
                 "No contextual skill is loaded yet. Help the user clarify their request."
             )
 
-        full_messages = [SystemMessage(content=system_content)] + _clean_messages(messages)
+        full_messages = [SystemMessage(content=system_content), *_clean_messages(messages)]
         llm_with_tools = _llm().bind_tools(available_tools)
         response = await llm_with_tools.ainvoke(full_messages)
 
@@ -390,14 +395,14 @@ def _make_agent_node(tools_map: dict[str, BaseTool]):
             updates["confirmed_transfer"] = None
             updates["error_message"] = ROUTE_TO_MAIN
             # Synthetic ToolMessages — OpenAI requires each tool_call to be answered
-            for tc in getattr(response, "tool_calls", []):
-                messages_to_add.append(
-                    ToolMessage(
-                        content="Router notification accepted.",
-                        tool_call_id=tc["id"],
-                        name=tc["name"],
-                    )
+            messages_to_add.extend(
+                ToolMessage(
+                    content="Router notification accepted.",
+                    tool_call_id=tc["id"],
+                    name=tc["name"],
                 )
+                for tc in getattr(response, "tool_calls", [])
+            )
         else:
             updates["active_skill_name"] = active_skill
 

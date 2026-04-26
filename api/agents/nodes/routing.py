@@ -91,7 +91,7 @@ async def route_node(state: AgentState) -> dict:
         base_url=os.getenv("CORE42_BASE_URL"),
         api_key=os.getenv("CORE42_API_KEY"),
     )
-    response = await llm.ainvoke([system_msg] + context_messages, config={"tags": ["internal"]})
+    response = await llm.ainvoke([system_msg, *context_messages], config={"tags": ["internal"]})
     domain = response.content.strip().lower()
     print(f"[DEBUG route_node] LLM classified → {domain}")
 

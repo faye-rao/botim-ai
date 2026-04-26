@@ -1,4 +1,4 @@
-import { AppShell, Box, Burger } from "@mantine/core";
+import { AppShell, Box } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { Navbar } from "./Navbar";
 import CollapseNavbarIcon from "/public/layout-left.svg";

@@ -701,14 +701,13 @@ def build_report(
             val_b = fn(sc_b)
 
             winner = ""
-            if isinstance(val_a, (int, float)) and isinstance(val_b, (int, float)):
-                if direction == "lower":
-                    if val_a < val_b:
-                        winner = f"âœ“ {AGENT_A_NAME}"
-                    elif val_b < val_a:
-                        winner = f"âœ“ {AGENT_B_NAME}"
-                    else:
-                        winner = "Tie"
+            if isinstance(val_a, (int, float)) and isinstance(val_b, (int, float)) and direction == "lower":
+                if val_a < val_b:
+                    winner = f"âœ“ {AGENT_A_NAME}"
+                elif val_b < val_a:
+                    winner = f"âœ“ {AGENT_B_NAME}"
+                else:
+                    winner = "Tie"
 
             _set(ws.cell(r, 1), label, size=10, bg=bg)
             _set(ws.cell(r, 2), val_a, size=10, bg=bg, h="center")

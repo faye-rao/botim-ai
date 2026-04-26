@@ -5,7 +5,7 @@ Dummy implementations — will be replaced by an MCP server in a future iteratio
 
 from datetime import UTC, datetime
 import json
-import os
+from pathlib import Path
 import re
 
 from langchain_core.tools import tool
@@ -162,6 +162,14 @@ _CASE_DATA: dict = {
 }
 
 
+_TRANSFER_ID_DISPLAY_LEN = 4
+_EID_DIGIT_LENGTH = 4
+_MIN_WORD_LEN = 2
+_OPS_REDIRECT = (
+    "Inform the user that a diagnostic report will be prepared and "
+    "their case will be redirected to the Operations Expert."
+)
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -178,7 +186,9 @@ def _censor_transfer(transfer: dict) -> dict:
     # We provide the unmasked transfer_id for backend tool calls,
     # but we can provide a display_id for the LLM to use in text.
     censored["display_id"] = (
-        censored["transfer_id"][:4] + "***" if len(censored.get("transfer_id", "")) > 4 else "***"
+        censored["transfer_id"][:_TRANSFER_ID_DISPLAY_LEN] + "***"
+        if len(censored.get("transfer_id", "")) > _TRANSFER_ID_DISPLAY_LEN
+        else "***"
     )
     return censored
 
@@ -280,19 +290,13 @@ def status_tracking(transfer_id: str) -> dict:
         return {
             "transfer_id": transfer_id,
             "requires_escalation": True,
-            "agent_instruction": (
-                "The transfer is currently on hold due to AML. "
-                "Inform the user that a diagnostic report will be prepared and their case will be redirected to the Operations Expert."
-            ),
+            "agent_instruction": "The transfer is currently on hold due to AML. " + _OPS_REDIRECT,
         }
     elif status == "SLA Breach":
         return {
             "transfer_id": transfer_id,
             "requires_escalation": True,
-            "agent_instruction": (
-                "The transfer is currently outside SLA. "
-                "Inform the user that a diagnostic report will be prepared and their case will be redirected to the Operations Expert."
-            ),
+            "agent_instruction": "The transfer is currently outside SLA. " + _OPS_REDIRECT,
         }
     elif status == "Within SLA":
         return {
@@ -316,19 +320,13 @@ def status_tracking(transfer_id: str) -> dict:
         return {
             "transfer_id": transfer_id,
             "requires_escalation": True,
-            "agent_instruction": (
-                "The transfer is currently on hold due to a system issue. "
-                "Inform the user that a diagnostic report will be prepared and their case will be redirected to the Operations Expert."
-            ),
+            "agent_instruction": "The transfer is currently on hold due to a system issue. " + _OPS_REDIRECT,
         }
     else:
         return {
             "transfer_id": transfer_id,
             "requires_escalation": True,
-            "agent_instruction": (
-                "The transfer is currently on hold. "
-                "Inform the user that a diagnostic report will be prepared and their case will be redirected to the Operations Expert."
-            ),
+            "agent_instruction": "The transfer is currently on hold. " + _OPS_REDIRECT,
         }
 
 
@@ -441,7 +439,8 @@ def failure_remittance(transfer_id: str) -> dict:
             "requires_escalation": True,
             "agent_instruction": (
                 "The transfer failed due to a partner system issue. "
-                "Inform the user that this was not caused by their account and that a refund will be initiated automatically. "
+                "Inform the user that this was not caused by their account "
+                "and that a refund will be initiated automatically. "
                 "Escalate to a human agent if the user requests further follow-up."
             ),
         }
@@ -474,7 +473,7 @@ def user_id_check(user_id: str = "") -> dict:
 @tool
 def verify_eid_digits(user_id: str, eid_digits: str) -> dict:
     """Verifies the last 4 digits of the user's Emirates ID."""
-    if len(str(eid_digits)) != 4 or not str(eid_digits).isdigit():
+    if len(str(eid_digits)) != _EID_DIGIT_LENGTH or not str(eid_digits).isdigit():
         return {"verified": False, "match": False, "error": "Invalid format. Must be exactly 4 digits."}
 
     # Mock behavior: '0000' fails, anything else passes.
@@ -721,12 +720,12 @@ def estimate_fx(
 @tool
 def query_knowledge_base(user_query: str) -> list[str]:
     """Search the Botim knowledge base and return the top 3 closest matching answers."""
-    kb_path = os.path.join(os.path.dirname(__file__), "..", "bottim_global_faq", "botim-faqs.json")
-    with open(kb_path, encoding="utf-8") as f:
+    kb_path = Path(__file__).parent / ".." / "bottim_global_faq" / "botim-faqs.json"
+    with kb_path.open(encoding="utf-8") as f:
         entries = json.load(f)
 
     q_clean = re.sub(r"[^\w\s]", "", user_query.lower())
-    words = [w for w in q_clean.split() if len(w) > 2 and w not in _STOP_WORDS]
+    words = [w for w in q_clean.split() if len(w) > _MIN_WORD_LEN and w not in _STOP_WORDS]
 
     if not words:
         return []

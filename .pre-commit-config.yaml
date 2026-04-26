@@ -15,17 +15,27 @@ repos:
     hooks:
       - id: prettier
         name: prettier
-        entry: npx --no-install prettier --write
-        language: system
+        entry: prettier --write
+        language: node
+        additional_dependencies: ['prettier@^3']
         types_or: [ts, tsx, javascript, jsx, json, css, markdown]
         files: ^web/
 
       - id: oxlint
         name: oxlint
-        entry: npx --no-install oxlint
-        language: system
+        entry: oxlint
+        language: node
+        additional_dependencies: ['oxlint@^1']
         types_or: [ts, tsx, javascript, jsx]
         files: ^web/
+
+      - id: bandit
+        name: bandit
+        entry: bandit -r api/ voice/ -ll --baseline bandit-baseline.json
+        language: python
+        additional_dependencies: [bandit]
+        pass_filenames: false
+        files: ^(api|voice)/.*\.py$
 
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.18.4

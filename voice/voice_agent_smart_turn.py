@@ -129,12 +129,15 @@ class LangGraphLLMStream(llm.LLMStream):
             "input_channel": "voice",
         }
 
-        async with httpx.AsyncClient() as client, client.stream(
-            "POST",
-            self._api_url,
-            json=payload,
-            timeout=60.0,
-        ) as response:
+        async with (
+            httpx.AsyncClient() as client,
+            client.stream(
+                "POST",
+                self._api_url,
+                json=payload,
+                timeout=60.0,
+            ) as response,
+        ):
             response.raise_for_status()
             current_event = None
             async for line in response.aiter_lines():
