@@ -1,11 +1,11 @@
-# test_state_flow.py
+﻿# test_state_flow.py
 import asyncio
 from langchain_core.messages import HumanMessage
 from langgraph.checkpoint.memory import MemorySaver
 from api.skills.registry import registry
 from api.agents.graph import create_graph
 
-# python -m tests.state_test
+# python -m api.tests.agent.state_test
 
 async def main():
     registry.scan_skills()
@@ -13,7 +13,7 @@ async def main():
     graph = create_graph().compile(checkpointer=MemorySaver())
     config = {"configurable": {"thread_id": "test-ticket-1"}}
 
-    # Tur 1 — subgraph'a gir, ticket oluşsun
+    # Tur 1 â€” subgraph'a gir, ticket oluÅŸsun
     print("\n===== TUR 1 =====")
     state1 = await graph.ainvoke(
         {
@@ -31,7 +31,7 @@ async def main():
     print(f"active_skill_name : {state1.get('active_skill_name')}")
     print(f"session_ticket    : {state1.get('session_ticket')}")
 
-    # Tur 2 — aynı skill, ticket korunuyor mu?
+    # Tur 2 â€” aynÄ± skill, ticket korunuyor mu?
     print("\n===== TUR 2 =====")
     state2 = await graph.ainvoke(
         {"messages": [HumanMessage(content="my transfer id is TXN123")]},

@@ -6,7 +6,7 @@ Start server first:
     uvicorn api.app:app --host 0.0.0.0 --port 5000 --reload
 
 Then run:
-    python test_showcase.py
+    python -m api.tests.integration.test_cases
 """
 
 import asyncio

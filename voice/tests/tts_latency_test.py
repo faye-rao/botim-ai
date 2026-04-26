@@ -15,7 +15,7 @@ Env:
     voice/.env or api/.env : BASE_MODEL_NAME, CORE42_BASE_URL, CORE42_API_KEY
 
 Run:
-    cd voice && python tts_latency_test.py
+    python -m voice.tests.tts_latency_test
 """
 
 import asyncio
@@ -38,8 +38,9 @@ from langchain_openai import ChatOpenAI
 
 # ── Config ──────────────────────────────────────────────────────────────────
 HERE = Path(__file__).resolve().parent
-load_dotenv(HERE / ".env")
-load_dotenv(HERE.parent / "api" / ".env", override=False)
+VOICE_DIR = HERE.parent
+load_dotenv(VOICE_DIR / ".env")
+load_dotenv(VOICE_DIR.parent / "api" / ".env", override=False)
 
 VOICE_ID = os.getenv("ELEVEN_VOICE_ID", "hpp4J3VqNfWAUOO0d1Us")
 OUTPUT_FORMAT = "mp3_44100_128"

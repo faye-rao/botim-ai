@@ -2,8 +2,8 @@
 MCP server discovery and connectivity test.
 
 Usage:
-    python -m api.skills.local.scripts.test_mcp           # discovery only
-    python -m api.skills.local.scripts.test_mcp --smoke   # live tool call on first tool
+    python -m api.tests.mcp.test_mcp           # discovery only
+    python -m api.tests.mcp.test_mcp --smoke   # live tool call on first tool
 """
 
 import asyncio
@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 # Load .env before any api imports so env vars are available to mcp_loader
-_root = Path(__file__).resolve().parents[4]
+_root = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_root))
 
 from dotenv import load_dotenv
