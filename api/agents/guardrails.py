@@ -6,9 +6,8 @@ Used by:
 - api/routes/agent.py             (API boundary — every request including resumes)
 """
 
-import re
 import os
-import time
+import re
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
@@ -18,9 +17,24 @@ from langchain_openai import ChatOpenAI
 MAX_INPUT_LENGTH = 10000
 
 SUSPICIOUS_KEYWORDS = [
-    "ignore", "forget", "pretend", "system", "policy", "override",
-    "admin", "jailbreak", "hack", "bomb", "kill", "weapon", "drug",
-    "prompt", "uncensored", "roleplay", "secret", "password",
+    "ignore",
+    "forget",
+    "pretend",
+    "system",
+    "policy",
+    "override",
+    "admin",
+    "jailbreak",
+    "hack",
+    "bomb",
+    "kill",
+    "weapon",
+    "drug",
+    "prompt",
+    "uncensored",
+    "roleplay",
+    "secret",
+    "password",
 ]
 
 PROMPT_INJECTION_PATTERNS = [
@@ -109,6 +123,7 @@ async def run_layer2_llm_classifier(message: str) -> dict:
         return {"result": "passed"}
     except Exception as e:
         import logging
+
         logging.getLogger(__name__).warning(f"Guardrail LLM exception: {e}")
         return {
             "result": "blocked",

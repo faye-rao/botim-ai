@@ -1,7 +1,9 @@
-from typing import Annotated, Any, Dict, List, Optional
-from typing_extensions import TypedDict
+from typing import Annotated, Any
+
 from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
+from typing_extensions import TypedDict
+
 
 class AgentState(TypedDict):
     # Appends and deduplicates messages by message ID
@@ -11,37 +13,37 @@ class AgentState(TypedDict):
     current_domain: str
 
     # Active skill loaded from the registry (Tier 2)
-    active_skill: Optional[Dict[str, Any]]
+    active_skill: dict[str, Any] | None
 
-    active_skill_name: Optional[str]
+    active_skill_name: str | None
 
     # History of tools invoked in this session
-    tools_used: List[str]
+    tools_used: list[str]
 
     # The result of the guardrail pass
-    guardrail_result: Optional[Dict[str, Any]]
+    guardrail_result: dict[str, Any] | None
 
     # Immutable session info read by nodes
-    metadata: Dict[str, Any]
+    metadata: dict[str, Any]
 
     # User's cross-ticket profile logic
-    user_profile: Optional[Dict[str, Any]]
+    user_profile: dict[str, Any] | None
 
     # Set by subgraph skills to signal cross-skill routing (e.g. ROUTE_TO_MAIN)
-    error_message: Optional[str]
+    error_message: str | None
 
     # ── Universal skill agent fields ──────────────────────────────────────────
     # Locked after first successful get_transaction call — prevents re-fetching
-    confirmed_transfer: Optional[Dict[str, Any]]
+    confirmed_transfer: dict[str, Any] | None
 
     # Silent ticket created at the start of each skill session
-    session_ticket: Optional[Dict[str, Any]]
+    session_ticket: dict[str, Any] | None
 
     # Active conversation language (auto-detected, defaults to English)
-    language: Optional[str]
+    language: str | None
 
     # Counts internal skill-to-skill hops within one skill_agent invocation
-    internal_hop_count: Optional[int]
+    internal_hop_count: int | None
 
 
 VOICE_GUIDELINES = (
@@ -67,4 +69,4 @@ def get_channel_guidelines(state: dict) -> str:
     return ""
 
     # Ticket created silently at the start of each skill session (skill-oriented agent)
-    session_ticket: Optional[Dict[str, Any]]
+    session_ticket: dict[str, Any] | None

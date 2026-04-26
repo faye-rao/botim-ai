@@ -37,6 +37,7 @@ import logging
 import os
 
 from dotenv import load_dotenv
+from langgraph_llm import LangGraphLLM
 from livekit.agents import (
     AgentServer,
     AgentSession,
@@ -46,15 +47,13 @@ from livekit.agents import (
     cli,
 )
 from livekit.agents.voice.room_io import AudioInputOptions, RoomOptions
-
-from langgraph_llm import LangGraphLLM
 from registry import (
-    AudioBuffer,
-    BufferedTTS,
-    ConfigurableAgent,
     DETECTOR_REGISTRY,
     STT_REGISTRY,
     TTS_REGISTRY,
+    AudioBuffer,
+    BufferedTTS,
+    ConfigurableAgent,
     prewarm,
 )
 
@@ -104,9 +103,7 @@ async def entrypoint(ctx: JobContext):
 
     stt_id = _resolve(os.getenv("AGENT_STT"), STT_REGISTRY, DEFAULT_STT, "stt")
     tts_id = _resolve(os.getenv("AGENT_TTS"), TTS_REGISTRY, DEFAULT_TTS, "tts")
-    detector_id = _resolve(
-        os.getenv("AGENT_DETECTOR"), DETECTOR_REGISTRY, DEFAULT_DETECTOR, "detector"
-    )
+    detector_id = _resolve(os.getenv("AGENT_DETECTOR"), DETECTOR_REGISTRY, DEFAULT_DETECTOR, "detector")
     language = _resolve_language(os.getenv("AGENT_LANGUAGE"))
     voice_id = os.getenv("AGENT_VOICE_ID") or None
 
@@ -155,6 +152,7 @@ async def entrypoint(ctx: JobContext):
     )
 
     if audio_buffer is not None:
+
         def on_user_state_changed(ev: UserStateChangedEvent) -> None:
             if ev.new_state == "speaking":
                 audio_buffer.reset()

@@ -1,13 +1,13 @@
 import asyncio
+from collections.abc import AsyncIterable
+import json
 import logging
 import os
+from typing import Any
 import uuid
-import json
 
-import httpx
-import numpy as np
-import onnxruntime as ort
 from dotenv import load_dotenv
+import httpx
 from livekit import rtc
 from livekit.agents import (
     Agent,
@@ -15,22 +15,22 @@ from livekit.agents import (
     AgentSession,
     JobContext,
     JobProcess,
+    TurnHandlingOptions,
     UserStateChangedEvent,
     cli,
     llm,
-    TurnHandlingOptions,
 )
 from livekit.agents.types import (
-    APIConnectOptions,
     DEFAULT_API_CONNECT_OPTIONS,
     NOT_GIVEN,
+    APIConnectOptions,
     NotGivenOr,
 )
-from livekit.agents.voice.room_io import RoomOptions, AudioInputOptions
-from livekit.plugins import silero, elevenlabs
+from livekit.agents.voice.room_io import AudioInputOptions, RoomOptions
+from livekit.plugins import elevenlabs, silero
+import numpy as np
+import onnxruntime as ort
 from transformers import WhisperFeatureExtractor
-from typing import Any
-from collections.abc import AsyncIterable
 
 logger = logging.getLogger("agent")
 
@@ -47,6 +47,7 @@ PIPELINE_SAMPLE_RATE = 16000
 # ---------------------------------------------------------------------------
 # LangGraph LLM (unchanged from voice_agent_eleven_labs.py)
 # ---------------------------------------------------------------------------
+
 
 class LangGraphLLM(llm.LLM):
     """Custom LLM that calls a deployed LangGraph /chat/stream/ endpoint."""
@@ -128,53 +129,61 @@ class LangGraphLLMStream(llm.LLMStream):
             "input_channel": "voice",
         }
 
-        async with httpx.AsyncClient() as client:
-            async with client.stream(
-                "POST",
-                self._api_url,
-                json=payload,
-                timeout=60.0,
-            ) as response:
-                response.raise_for_status()
-                current_event = None
-                async for line in response.aiter_lines():
-                    if not line:
-                        continue
+        async with httpx.AsyncClient() as client, client.stream(
+            "POST",
+            self._api_url,
+            json=payload,
+            timeout=60.0,
+        ) as response:
+            response.raise_for_status()
+            current_event = None
+            async for line in response.aiter_lines():
+                if not line:
+                    continue
 
-                    token = ""
-                    if line.startswith("event:"):
-                        current_event = line[len("event:"):].strip()
-                    elif line.startswith("data:"):
-                        raw = line[len("data:"):].strip()
-                        try:
-                            data = json.loads(raw)
-                        except json.JSONDecodeError:
-                            data = {}
+                token = ""
+                if line.startswith("event:"):
+                    current_event = line[len("event:") :].strip()
+                elif line.startswith("data:"):
+                    raw = line[len("data:") :].strip()
+                    try:
+                        data = json.loads(raw)
+                    except json.JSONDecodeError:
+                        data = {}
 
-                        if current_event == "token":
-                            token = data.get("token", "")
+                    if current_event == "token":
+                        token = data.get("token", "")
 
-                        if current_event in ("domain", "graph", "node_start", "node_end", "done", "error", "interrupt"):
-                            event_payload = json.dumps({"event": current_event, **data})
-                            logger.debug(f"Publishing agent event: {event_payload}")
-                            await self._room.local_participant.publish_data(
-                                event_payload.encode(),
-                                reliable=True,
-                                topic="agent_events",
-                            )
-
-                    if token:
-                        self._event_ch.send_nowait(
-                            llm.ChatChunk(
-                                id=request_id,
-                                delta=llm.ChoiceDelta(role="assistant", content=token),
-                            )
+                    if current_event in (
+                        "domain",
+                        "graph",
+                        "node_start",
+                        "node_end",
+                        "done",
+                        "error",
+                        "interrupt",
+                    ):
+                        event_payload = json.dumps({"event": current_event, **data})
+                        logger.debug(f"Publishing agent event: {event_payload}")
+                        await self._room.local_participant.publish_data(
+                            event_payload.encode(),
+                            reliable=True,
+                            topic="agent_events",
                         )
+
+                if token:
+                    self._event_ch.send_nowait(
+                        llm.ChatChunk(
+                            id=request_id,
+                            delta=llm.ChoiceDelta(role="assistant", content=token),
+                        )
+                    )
 
 
 # ---------------------------------------------------------------------------
 # Audio buffer — accumulates frames for the current user utterance
 # ---------------------------------------------------------------------------
+
 
 class AudioBuffer:
     """
@@ -203,6 +212,7 @@ class AudioBuffer:
 # SmartTurn turn detector
 # ---------------------------------------------------------------------------
 
+
 def _build_ort_session(model_path: str) -> ort.InferenceSession:
     so = ort.SessionOptions()
     so.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
@@ -213,10 +223,7 @@ def _build_ort_session(model_path: str) -> ort.InferenceSession:
 
 def _frames_to_numpy(frames: list[rtc.AudioFrame]) -> np.ndarray:
     """Concatenate int16 PCM frames and normalise to float32 in [-1, 1]."""
-    arrays = [
-        np.frombuffer(f.data, dtype=np.int16).astype(np.float32)
-        for f in frames
-    ]
+    arrays = [np.frombuffer(f.data, dtype=np.int16).astype(np.float32) for f in frames]
     audio = np.concatenate(arrays)
     max_val = np.max(np.abs(audio))
     if max_val > 0:
@@ -262,7 +269,7 @@ class SmartTurnDetector:
     @property
     def provider(self) -> str:
         return "pipecat-ai"
-    
+
     async def unlikely_threshold(self, language) -> float | None:
         # smart-turn uses 0.5 as its own decision boundary
         return 0.5
@@ -281,7 +288,9 @@ class SmartTurnDetector:
         t0 = asyncio.get_event_loop().time()
         probability = await asyncio.to_thread(self._infer, frames)
         elapsed_ms = (asyncio.get_event_loop().time() - t0) * 1000
-        logger.info("SmartTurn inference: probability=%.3f duration=%.1fms frames=%d", probability, elapsed_ms, len(frames))
+        logger.info(
+            "SmartTurn inference: probability=%.3f duration=%.1fms frames=%d", probability, elapsed_ms, len(frames)
+        )
         return probability
 
     def _infer(self, frames: list[rtc.AudioFrame]) -> float:
@@ -309,6 +318,7 @@ class SmartTurnDetector:
 # ---------------------------------------------------------------------------
 # Agent subclass — taps audio frames into the shared buffer
 # ---------------------------------------------------------------------------
+
 
 class SmartTurnAgent(Agent):
     def __init__(self, buffer: AudioBuffer, **kwargs) -> None:

@@ -1,4 +1,4 @@
-﻿"""
+"""
 Comparative Test Suite â€” Agent A (port 5000, predefined) vs Agent B (port 5001, skill-based).
 20 scenarios covering all intents, edge cases, language switching, and escalation paths.
 
@@ -20,12 +20,11 @@ Usage:
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass, field
+from datetime import datetime
 import json
 import time
 import uuid
-from dataclasses import dataclass, field
-from datetime import datetime
-from typing import Optional
 
 import httpx
 from openpyxl import Workbook
@@ -33,24 +32,31 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
 # â”€â”€ Configuration â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-AGENT_A_URL  = "http://localhost:5000/agent"
-AGENT_B_URL  = "http://localhost:5001/agent"
+AGENT_A_URL = "http://localhost:5000/agent"
+AGENT_B_URL = "http://localhost:5001/agent"
 AGENT_A_NAME = "Predefined LangGraph"
 AGENT_B_NAME = "Skill-Based Agent"
-TIMEOUT      = 90.0
-REPORT_PATH  = "comparison_report.xlsx"
+TIMEOUT = 90.0
+REPORT_PATH = "comparison_report.xlsx"
 
 # â”€â”€ Terminal colors â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-R = "\033[0m"; B = "\033[1m"; D = "\033[2m"
-RED = "\033[91m"; GRN = "\033[92m"; CYN = "\033[96m"; MAG = "\033[95m"; YLW = "\033[93m"
+R = "\033[0m"
+B = "\033[1m"
+D = "\033[2m"
+RED = "\033[91m"
+GRN = "\033[92m"
+CYN = "\033[96m"
+MAG = "\033[95m"
+YLW = "\033[93m"
 
 
 def sep(text: str, ch: str = "â”", w: int = 72) -> None:
-    print(f"\n{CYN}{ch*w}{R}\n  {B}{text}{R}\n{CYN}{ch*w}{R}")
+    print(f"\n{CYN}{ch * w}{R}\n  {B}{text}{R}\n{CYN}{ch * w}{R}")
 
 
 # â”€â”€ Data models â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
 
 @dataclass
 class TurnResult:
@@ -59,7 +65,7 @@ class TurnResult:
     response: str
     domain: str
     latency_ms: int
-    error: Optional[str] = None
+    error: str | None = None
 
 
 @dataclass
@@ -86,6 +92,7 @@ class ScenarioResult:
 
 # â”€â”€ SSE client â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
+
 async def stream_chat(
     client: httpx.AsyncClient,
     base_url: str,
@@ -107,8 +114,10 @@ async def stream_chat(
 
     try:
         async with client.stream(
-            "POST", f"{base_url}/chat/stream",
-            json=payload, timeout=TIMEOUT,
+            "POST",
+            f"{base_url}/chat/stream",
+            json=payload,
+            timeout=TIMEOUT,
         ) as r:
             r.raise_for_status()
             async for raw_line in r.aiter_lines():
@@ -117,11 +126,11 @@ async def stream_chat(
                     current_event = None
                     continue
                 if line.startswith("event:"):
-                    current_event = line[len("event:"):].strip()
+                    current_event = line[len("event:") :].strip()
                     continue
                 if line.startswith("data:"):
                     try:
-                        obj = json.loads(line[len("data:"):].strip())
+                        obj = json.loads(line[len("data:") :].strip())
                     except json.JSONDecodeError:
                         continue
                     if current_event == "token":
@@ -145,13 +154,14 @@ async def stream_chat(
 
 # â”€â”€ Session â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
+
 class AgentSession:
     def __init__(self, base_url: str, user_id: str, label: str):
-        self.base_url   = base_url
-        self.user_id    = user_id
-        self.ticket_id  = f"{label}-{uuid.uuid4().hex[:6]}"
+        self.base_url = base_url
+        self.user_id = user_id
+        self.ticket_id = f"{label}-{uuid.uuid4().hex[:6]}"
         self.session_id = uuid.uuid4().hex
-        self._step      = 0
+        self._step = 0
 
     async def send(
         self,
@@ -161,8 +171,12 @@ class AgentSession:
     ) -> TurnResult:
         self._step += 1
         result, latency = await stream_chat(
-            client, self.base_url, text,
-            self.user_id, self.ticket_id, self.session_id,
+            client,
+            self.base_url,
+            text,
+            self.user_id,
+            self.ticket_id,
+            self.session_id,
         )
         turn = TurnResult(
             step=self._step,
@@ -191,11 +205,9 @@ class AgentSession:
 #   SIGN-OFF FLOW    â†’ S6, S10, S12
 
 SCENARIOS = [
-
     # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     # STATUS TRACKING
     # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
     {
         "name": "S01 â€” FAQ Prefix â†’ Status Check (Within SLA, u1)",
         "user_id": "u1",
@@ -210,7 +222,6 @@ SCENARIOS = [
             "Yes, that one.",
         ],
     },
-
     {
         "name": "S02 â€” SLA Breach â†’ Auto-Escalation (u2)",
         "user_id": "u2",
@@ -225,7 +236,6 @@ SCENARIOS = [
             "Yes check it please.",
         ],
     },
-
     {
         "name": "S03 â€” Status Delivered Transfer Closure (u2)",
         "user_id": "u2",
@@ -239,7 +249,6 @@ SCENARIOS = [
             "Great, thank you. That's all.",
         ],
     },
-
     {
         "name": "S07 â€” AML Hold â†’ Escalation (u1)",
         "user_id": "u1",
@@ -254,7 +263,6 @@ SCENARIOS = [
             "Why is it on hold? Please escalate.",
         ],
     },
-
     {
         "name": "S08 â€” Ambiguous Intent Then Status (u3)",
         "user_id": "u3",
@@ -270,7 +278,6 @@ SCENARIOS = [
             "Yes, that's mine.",
         ],
     },
-
     {
         "name": "S13 â€” Status Check via Fuzzy Date+Amount (u3)",
         "user_id": "u3",
@@ -285,11 +292,9 @@ SCENARIOS = [
             "Thanks, bye.",
         ],
     },
-
     # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     # NAME CHANGE
     # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
     {
         "name": "S04 â€” Name Change Eligible (Cash Pickup, Within SLA, u1)",
         "user_id": "u1",
@@ -305,7 +310,6 @@ SCENARIOS = [
             "Great, thank you.",
         ],
     },
-
     {
         "name": "S09 â€” Name Change Rejected (Bank Transfer, u1)",
         "user_id": "u1",
@@ -320,7 +324,6 @@ SCENARIOS = [
             "But why can't I change it?",
         ],
     },
-
     {
         "name": "S14 â€” Name Change + Language Switch to Hindi (u1)",
         "user_id": "u1",
@@ -337,7 +340,6 @@ SCENARIOS = [
             "Thankyou bhai.",
         ],
     },
-
     {
         "name": "S03b â€” Name Change Rejected (SLA Breach Status, u1)",
         "user_id": "u1",
@@ -353,11 +355,9 @@ SCENARIOS = [
             "Okay I understand.",
         ],
     },
-
     # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     # CANCELLATION
     # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
     {
         "name": "S05 â€” Cancellation Allowed (Within SLA, u1)",
         "user_id": "u1",
@@ -373,7 +373,6 @@ SCENARIOS = [
             "Ok thanks, bye.",
         ],
     },
-
     {
         "name": "S06 â€” Cancellation Rejected (Delivered, u2)",
         "user_id": "u2",
@@ -389,7 +388,6 @@ SCENARIOS = [
             "Ok I understand. Thank you.",
         ],
     },
-
     {
         "name": "S10 â€” Cancellation Rejected (AML Hold, u2)",
         "user_id": "u2",
@@ -405,7 +403,6 @@ SCENARIOS = [
             "Fine, I'll wait. Thanks.",
         ],
     },
-
     {
         "name": "S16 â€” Domain Switch: Status â†’ Cancellation (u3)",
         "user_id": "u3",
@@ -421,11 +418,9 @@ SCENARIOS = [
             "Ok confirmed, thanks.",
         ],
     },
-
     # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     # FAILURE CHECK
     # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
     {
         "name": "S11 â€” Failure Check SLA Breach â†’ Escalation (u2)",
         "user_id": "u2",
@@ -441,7 +436,6 @@ SCENARIOS = [
             "Ok, please escalate this.",
         ],
     },
-
     {
         "name": "S12 â€” Failure Check AML Hold â†’ Refund Info (u2)",
         "user_id": "u2",
@@ -457,7 +451,6 @@ SCENARIOS = [
             "Alright, understood. Bye.",
         ],
     },
-
     {
         "name": "S17 â€” Failure Check Delivered Transfer (u3)",
         "user_id": "u3",
@@ -473,11 +466,9 @@ SCENARIOS = [
             "Oh ok, I'll double check. Thanks.",
         ],
     },
-
     # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     # EDGE CASES & SPECIAL SCENARIOS
     # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
     {
         "name": "S15 â€” Multi-Turn Follow-Up After Status (u3)",
         "user_id": "u3",
@@ -494,7 +485,6 @@ SCENARIOS = [
             "Ok, that's reassuring. All done, thanks!",
         ],
     },
-
     {
         "name": "S18 â€” Pure FAQ / Knowledge Base Query (u1)",
         "user_id": "u1",
@@ -510,7 +500,6 @@ SCENARIOS = [
             "Great, thank you for the info.",
         ],
     },
-
     {
         "name": "S19 â€” Repeated Confirmation Rejection â†’ Terminate (u1)",
         "user_id": "u1",
@@ -525,7 +514,6 @@ SCENARIOS = [
             "None of these are right.",
         ],
     },
-
     {
         "name": "S20 â€” Arabic Language Switch + Escalation (u2)",
         "user_id": "u2",
@@ -546,21 +534,25 @@ SCENARIOS = [
 
 # â”€â”€ Test runner â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
+
 async def run_agent(
     client: httpx.AsyncClient,
     base_url: str,
     agent_name: str,
-    scenario_indices: Optional[list[int]] = None,
+    scenario_indices: list[int] | None = None,
 ) -> list[ScenarioResult]:
     scenarios = SCENARIOS if scenario_indices is None else [SCENARIOS[i] for i in scenario_indices]
     results = []
     for sc in scenarios:
         sep(f"{agent_name} â€” {sc['name']}", "â”€")
         if sc.get("description"):
-            print(f"  {D}ðŸ“‹ {sc['description'][:120]}â€¦{R}" if len(sc['description']) > 120
-                  else f"  {D}ðŸ“‹ {sc['description']}{R}")
+            print(
+                f"  {D}ðŸ“‹ {sc['description'][:120]}â€¦{R}"
+                if len(sc["description"]) > 120
+                else f"  {D}ðŸ“‹ {sc['description']}{R}"
+            )
         scenario = ScenarioResult(name=sc["name"])
-        session  = AgentSession(base_url, sc["user_id"], sc["name"][:12])
+        session = AgentSession(base_url, sc["user_id"], sc["name"][:12])
 
         for msg in sc["turns"]:
             print(f"\n  {GRN}User:{R} {msg}")
@@ -579,24 +571,40 @@ async def run_agent(
 
 # â”€â”€ Excel styles â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
+
 def _f(bold=False, size=11, color="000000", italic=False):
     return Font(name="Arial", bold=bold, size=size, color=color, italic=italic)
 
+
 def _fill(hex_color: str):
     return PatternFill("solid", fgColor=hex_color)
+
 
 def _border():
     s = Side(style="thin", color="BFBFBF")
     return Border(left=s, right=s, top=s, bottom=s)
 
+
 def _align(h="left", v="center", wrap=False):
     return Alignment(horizontal=h, vertical=v, wrap_text=wrap)
 
-def _set(cell, value=None, bold=False, size=11, color="000000", italic=False,
-         bg=None, h="left", v="center", wrap=False, border=True):
+
+def _set(
+    cell,
+    value=None,
+    bold=False,
+    size=11,
+    color="000000",
+    italic=False,
+    bg=None,
+    h="left",
+    v="center",
+    wrap=False,
+    border=True,
+):
     if value is not None:
         cell.value = value
-    cell.font      = _f(bold=bold, size=size, color=color, italic=italic)
+    cell.font = _f(bold=bold, size=size, color=color, italic=italic)
     cell.alignment = _align(h=h, v=v, wrap=wrap)
     if bg:
         cell.fill = _fill(bg)
@@ -606,14 +614,14 @@ def _set(cell, value=None, bold=False, size=11, color="000000", italic=False,
 
 # â”€â”€ Excel report â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-DARK  = "1F3864"
-BLUE  = "2E75B6"
+DARK = "1F3864"
+BLUE = "2E75B6"
 LBLUE = "D6E4F0"
-PALE  = "EBF3FB"
-GA    = "1B7A4A"   # Agent A accent (green)
-GB    = "7B3F00"   # Agent B accent (brown/amber)
+PALE = "EBF3FB"
+GA = "1B7A4A"  # Agent A accent (green)
+GB = "7B3F00"  # Agent B accent (brown/amber)
 LGRAY = "F2F2F2"
-ERR   = "C00000"
+ERR = "C00000"
 
 
 def build_report(
@@ -633,14 +641,22 @@ def build_report(
     ws.column_dimensions["D"].width = 20
 
     ws.merge_cells("A1:D1")
-    _set(ws["A1"], "Agent Comparison Report â€” 20 Scenarios", bold=True, size=16,
-         color="FFFFFF", bg=DARK, h="center")
+    _set(
+        ws["A1"], "Agent Comparison Report â€” 20 Scenarios", bold=True, size=16, color="FFFFFF", bg=DARK, h="center"
+    )
     ws.row_dimensions[1].height = 34
 
     ws.merge_cells("A2:D2")
-    _set(ws["A2"], f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}  |  "
-                   f"Agent A: {AGENT_A_NAME} (port 5000)  |  Agent B: {AGENT_B_NAME} (port 5001)",
-         size=10, color="888888", italic=True, h="center", border=False)
+    _set(
+        ws["A2"],
+        f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}  |  "
+        f"Agent A: {AGENT_A_NAME} (port 5000)  |  Agent B: {AGENT_B_NAME} (port 5001)",
+        size=10,
+        color="888888",
+        italic=True,
+        h="center",
+        border=False,
+    )
     ws.row_dimensions[2].height = 18
 
     # Coverage key
@@ -660,19 +676,16 @@ def build_report(
 
     # Column headers
     r = 10
-    for col, (txt, bg) in enumerate(
-        zip(["Scenario", AGENT_A_NAME, AGENT_B_NAME, "Winner"],
-            [DARK, GA, GB, DARK]), 1
-    ):
+    for col, (txt, bg) in enumerate(zip(["Scenario", AGENT_A_NAME, AGENT_B_NAME, "Winner"], [DARK, GA, GB, DARK]), 1):
         _set(ws.cell(r, col), txt, bold=True, color="FFFFFF", bg=bg, h="center")
     ws.row_dimensions[r].height = 22
 
     metric_defs = [
-        ("Total Latency (ms)",      lambda s: s.total_latency_ms,     "lower"),
-        ("Avg Latency / Turn (ms)", lambda s: s.avg_latency_ms,       "lower"),
-        ("Turns",                   lambda s: len(s.turns),            ""),
-        ("Errors",                  lambda s: s.error_count,           "lower"),
-        ("Domains Used",            lambda s: " â†’ ".join(dict.fromkeys(s.domains_used)), ""),
+        ("Total Latency (ms)", lambda s: s.total_latency_ms, "lower"),
+        ("Avg Latency / Turn (ms)", lambda s: s.avg_latency_ms, "lower"),
+        ("Turns", lambda s: len(s.turns), ""),
+        ("Errors", lambda s: s.error_count, "lower"),
+        ("Domains Used", lambda s: " â†’ ".join(dict.fromkeys(s.domains_used)), ""),
     ]
 
     for sc_a, sc_b in zip(results_a, results_b):
@@ -690,21 +703,37 @@ def build_report(
             winner = ""
             if isinstance(val_a, (int, float)) and isinstance(val_b, (int, float)):
                 if direction == "lower":
-                    if val_a < val_b:   winner = f"âœ“ {AGENT_A_NAME}"
-                    elif val_b < val_a: winner = f"âœ“ {AGENT_B_NAME}"
-                    else:               winner = "Tie"
+                    if val_a < val_b:
+                        winner = f"âœ“ {AGENT_A_NAME}"
+                    elif val_b < val_a:
+                        winner = f"âœ“ {AGENT_B_NAME}"
+                    else:
+                        winner = "Tie"
 
             _set(ws.cell(r, 1), label, size=10, bg=bg)
             _set(ws.cell(r, 2), val_a, size=10, bg=bg, h="center")
             _set(ws.cell(r, 3), val_b, size=10, bg=bg, h="center")
-            _set(ws.cell(r, 4), winner, size=10, bg=bg, h="center",
-                 color=GA if AGENT_A_NAME in winner else (GB if AGENT_B_NAME in winner else "000000"))
+            _set(
+                ws.cell(r, 4),
+                winner,
+                size=10,
+                bg=bg,
+                h="center",
+                color=GA if AGENT_A_NAME in winner else (GB if AGENT_B_NAME in winner else "000000"),
+            )
             ws.row_dimensions[r].height = 18
 
     # â”€â”€ Per-scenario sheets â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     for sc_a, sc_b in zip(results_a, results_b):
-        safe_title = (sc_a.name.replace(":", "").replace("/", "-").replace("\\", "-")
-                      .replace("?", "").replace("*", "").replace("[", "").replace("]", ""))
+        safe_title = (
+            sc_a.name.replace(":", "")
+            .replace("/", "-")
+            .replace("\\", "-")
+            .replace("?", "")
+            .replace("*", "")
+            .replace("[", "")
+            .replace("]", "")
+        )
         ws2 = wb.create_sheet(title=safe_title[:31])
         ws2.sheet_view.showGridLines = False
         ws2.column_dimensions["A"].width = 5
@@ -741,14 +770,22 @@ def build_report(
 
             for col, turn in [(3, ta), (5, tb)]:
                 resp = (turn.error or turn.response) if turn else ""
-                err  = bool(turn and turn.error)
-                _set(ws2.cell(row, col), resp, size=10, bg=bg, wrap=True, v="top",
-                     color=ERR if err else "000000")
+                err = bool(turn and turn.error)
+                _set(ws2.cell(row, col), resp, size=10, bg=bg, wrap=True, v="top", color=ERR if err else "000000")
 
             for col, turn in [(4, ta), (6, tb)]:
                 meta = f"{turn.domain}\n{turn.latency_ms}ms" if turn else ""
-                _set(ws2.cell(row, col), meta, size=9, italic=True, color="555555",
-                     bg=bg, h="center", v="center", wrap=True)
+                _set(
+                    ws2.cell(row, col),
+                    meta,
+                    size=9,
+                    italic=True,
+                    color="555555",
+                    bg=bg,
+                    h="center",
+                    v="center",
+                    wrap=True,
+                )
 
             ws2.row_dimensions[row].height = 90
 
@@ -766,6 +803,7 @@ def build_report(
 
 
 # â”€â”€ Main â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
 
 async def main() -> None:
     sep("AGENT COMPARISON TEST â€” 20 SCENARIOS", "â•")

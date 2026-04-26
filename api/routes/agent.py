@@ -1,24 +1,24 @@
 import asyncio
-import logging
-import json
-import time
-from typing import AsyncGenerator, Optional
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+import json
+import logging
+import time
 
-from fastapi import APIRouter, HTTPException, FastAPI
+from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
-from langchain_core.messages import HumanMessage, AIMessageChunk
+from langchain_core.messages import AIMessageChunk, HumanMessage
 from langgraph.types import Command
+from pydantic import BaseModel
 
 from ..agents.graph import create_graph, generate_mermaid_from_graph
 from ..agents.guardrails import check_user_message, get_blocked_response
-from ..memory.checkpointer import init_checkpointer, close_checkpointer, get_checkpointer
-from ..tracing.langfuse_setup import get_langfuse_handler
+from ..core import mcp_loader
+from ..memory.checkpointer import close_checkpointer, get_checkpointer, init_checkpointer
 from ..skills.registry import registry
 from ..skills.token_manager import token_manager
-from ..core import mcp_loader
+from ..tracing.langfuse_setup import get_langfuse_handler
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 logger = logging.getLogger(__name__)
@@ -44,6 +44,7 @@ def _get_graph():
 
 # ── Lifespan ──────────────────────────────────────────────────────────────────
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Starting up Botim AI...")
@@ -65,23 +66,27 @@ async def lifespan(app: FastAPI):
 
 # ── Request / response models ─────────────────────────────────────────────────
 
+
 class InvokeRequest(BaseModel):
     user_input: str
     user_id: str
     ticket_id: str
-    session_id: Optional[str] = None
+    session_id: str | None = None
     is_admin: bool = False
     input_channel: str = "text"
 
 
 # ── Shared helpers ────────────────────────────────────────────────────────────
 
+
 def _make_input_state(request: InvokeRequest, thread_id: str) -> dict:
     return {
-        "messages": [HumanMessage(
-            content=request.user_input,
-            additional_kwargs={"timestamp": datetime.now(timezone.utc).isoformat()},
-        )],
+        "messages": [
+            HumanMessage(
+                content=request.user_input,
+                additional_kwargs={"timestamp": datetime.now(UTC).isoformat()},
+            )
+        ],
         "metadata": {
             "thread_id": thread_id,
             "user_id": request.user_id,
@@ -98,16 +103,23 @@ async def _resolve_payload(agent_graph, input_state: dict, config: dict, user_in
     try:
         snapshot = await agent_graph.aget_state(config)
         if snapshot.next:
-            return Command(resume={"messages": [HumanMessage(
-                content=user_input,
-                additional_kwargs={"timestamp": datetime.now(timezone.utc).isoformat()},
-            )]})
+            return Command(
+                resume={
+                    "messages": [
+                        HumanMessage(
+                            content=user_input,
+                            additional_kwargs={"timestamp": datetime.now(UTC).isoformat()},
+                        )
+                    ]
+                }
+            )
     except KeyError:
         pass
     return input_state
 
 
 # ── Chat endpoint ─────────────────────────────────────────────────────────────
+
 
 @router.post("/chat")
 async def chat_endpoint(request: InvokeRequest):
@@ -163,6 +175,7 @@ async def chat_endpoint(request: InvokeRequest):
 
 
 # ── Streaming chat endpoint ───────────────────────────────────────────────────
+
 
 @router.post("/chat/stream")
 async def chat_stream_endpoint(request: InvokeRequest):
@@ -296,7 +309,9 @@ async def chat_stream_endpoint(request: InvokeRequest):
                                 tools_info = []
                                 for msg in node_data.get("messages", []):
                                     if hasattr(msg, "name") and hasattr(msg, "tool_call_id"):
-                                        content = msg.content if isinstance(msg.content, str) else json.dumps(msg.content)
+                                        content = (
+                                            msg.content if isinstance(msg.content, str) else json.dumps(msg.content)
+                                        )
                                         tools_info.append({"tool": msg.name, "result": content})
                                 if tools_info:
                                     node_end_data["tools"] = tools_info
@@ -327,6 +342,7 @@ async def chat_stream_endpoint(request: InvokeRequest):
 
 
 # ── Hot-reload endpoints ──────────────────────────────────────────────────────
+
 
 @router.post("/admin/reload/skills")
 async def reload_skills_endpoint():

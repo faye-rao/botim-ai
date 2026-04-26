@@ -1,11 +1,14 @@
-﻿# test_state_flow.py
+# test_state_flow.py
 import asyncio
+
 from langchain_core.messages import HumanMessage
 from langgraph.checkpoint.memory import MemorySaver
-from api.skills.registry import registry
+
 from api.agents.graph import create_graph
+from api.skills.registry import registry
 
 # python -m api.tests.agent.state_test
+
 
 async def main():
     registry.scan_skills()
@@ -39,7 +42,6 @@ async def main():
     )
     print(f"active_skill_name : {state2.get('active_skill_name')}")
     print(f"session_ticket    : {state2.get('session_ticket')}")
-
 
     print(f"tools_used        : {state1.get('tools_used')}")
     print(f"tools_used        : {state2.get('tools_used')}")

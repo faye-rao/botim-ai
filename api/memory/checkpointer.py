@@ -1,5 +1,5 @@
-import os
 import logging
+import os
 
 logger = logging.getLogger(__name__)
 
@@ -20,12 +20,13 @@ async def init_checkpointer() -> None:
 
     if not DB_URI:
         from langgraph.checkpoint.memory import InMemorySaver
+
         _checkpointer = InMemorySaver()
         logger.info("POSTGRES_URI not set — using in-memory checkpointer (dev mode)")
         return
 
-    from psycopg_pool import AsyncConnectionPool
     from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+    from psycopg_pool import AsyncConnectionPool
 
     _pool = AsyncConnectionPool(
         conninfo=DB_URI,

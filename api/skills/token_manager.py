@@ -1,13 +1,13 @@
 import asyncio
-import os
-import httpx
 import logging
-from typing import Optional
+import os
+
+import httpx
 
 logger = logging.getLogger(__name__)
 
-CS_TOKEN_URL     = os.getenv("CS_CONNECTOR_TOKEN_URL", "")
-CS_CLIENT_ID     = os.getenv("CS_CONNECTOR_CLIENT_ID", "")
+CS_TOKEN_URL = os.getenv("CS_CONNECTOR_TOKEN_URL", "")
+CS_CLIENT_ID = os.getenv("CS_CONNECTOR_CLIENT_ID", "")
 CS_CLIENT_SECRET = os.getenv("CS_CONNECTOR_CLIENT_SECRET", "")
 
 
@@ -30,10 +30,10 @@ class TokenManager:
         # Pre-configured static token — useful when the token endpoint is
         # unavailable or not yet set up (dev/UAT environments).
         # Dynamic acquisition will replace this once it succeeds.
-        self.token: Optional[str] = os.getenv("CS_CONNECTOR_TOKEN") or None
-        self._task: Optional[asyncio.Task] = None
+        self.token: str | None = os.getenv("CS_CONNECTOR_TOKEN") or None
+        self._task: asyncio.Task | None = None
 
-    async def start(self, timeout: float = 15.0) -> Optional[str]:
+    async def start(self, timeout: float = 15.0) -> str | None:
         """
         Start the background refresh loop and wait up to `timeout` seconds for
         the first token.
@@ -64,10 +64,8 @@ class TokenManager:
 
         try:
             await asyncio.wait_for(self._wait_for_token(), timeout=timeout)
-        except asyncio.TimeoutError:
-            logger.warning(
-                "CS token not acquired within %.0fs — proceeding without auth", timeout
-            )
+        except TimeoutError:
+            logger.warning("CS token not acquired within %.0fs — proceeding without auth", timeout)
         return self.token
 
     async def _wait_for_token(self):

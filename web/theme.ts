@@ -6,7 +6,7 @@ export const theme = createTheme({
     NavLink: NavLink.extend({
       styles: {
         label: {
-          color:"#C9CDD4",
+          color: "#C9CDD4",
           fontSize: rem(14),
           fontWeight: 400,
           lineHeight: "22px",

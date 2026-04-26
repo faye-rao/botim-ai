@@ -49,7 +49,13 @@ export function channelFromTags(tags: string[]): string {
 function mapTrace(t: any): TraceRow {
   const out =
     typeof t.output === "string"
-      ? (() => { try { return JSON.parse(t.output); } catch { return {}; } })()
+      ? (() => {
+          try {
+            return JSON.parse(t.output);
+          } catch {
+            return {};
+          }
+        })()
       : (t.output ?? {});
 
   const errorMessage: string | null = out.error_message ?? null;
@@ -71,8 +77,7 @@ function mapTrace(t: any): TraceRow {
   })();
 
   const inputMsg = t.input?.messages?.[0];
-  const inputMessage: string =
-    typeof inputMsg?.content === "string" ? inputMsg.content.trim() : "";
+  const inputMessage: string = typeof inputMsg?.content === "string" ? inputMsg.content.trim() : "";
 
   const rawMessages: any[] = Array.isArray(out.messages) ? out.messages : [];
   const conversation: ConversationMessage[] = rawMessages

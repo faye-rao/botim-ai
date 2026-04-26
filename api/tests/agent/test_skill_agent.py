@@ -6,6 +6,7 @@ Tests 3 scenarios: cancel, search, change name — with interrupt support.
 import asyncio
 import os
 import uuid
+
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -19,23 +20,30 @@ if not os.getenv("CORE42_API_KEY"):
     os.environ["CORE42_API_KEY"] = "3ac847a0dddb4c1f835b42696f255534"
 
 from api.skills.registry import registry
+
 registry.scan_skills()
 
-from api.agents.graph import create_graph
 from langchain_core.messages import HumanMessage
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
+from api.agents.graph import create_graph
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
-R = "\033[0m"; B = "\033[1m"; D = "\033[2m"
-RED = "\033[91m"; GRN = "\033[92m"; YLW = "\033[93m"
-BLU = "\033[94m"; MAG = "\033[95m"; CYN = "\033[96m"
+R = "\033[0m"
+B = "\033[1m"
+D = "\033[2m"
+RED = "\033[91m"
+GRN = "\033[92m"
+YLW = "\033[93m"
+BLU = "\033[94m"
+MAG = "\033[95m"
+CYN = "\033[96m"
 
 
 def sep(text, ch="━", w=64):
-    print(f"\n{CYN}{ch*w}{R}\n  {B}{text}{R}\n{CYN}{ch*w}{R}")
+    print(f"\n{CYN}{ch * w}{R}\n  {B}{text}{R}\n{CYN}{ch * w}{R}")
 
 
 def show_messages(messages, n=6):
@@ -69,13 +77,13 @@ def check_interrupt(graph, config):
         if hasattr(task, "interrupts") and task.interrupts:
             for intr in task.interrupts:
                 val = intr.value if hasattr(intr, "value") else intr
-                print(f"\n  {YLW}{'━'*52}{R}")
+                print(f"\n  {YLW}{'━' * 52}{R}")
                 print(f"  {YLW}INTERRUPT DETECTED{R}")
                 if isinstance(val, dict):
                     print(f"  {YLW}  {val.get('message', val.get('question', str(val))[:100])}{R}")
                 else:
                     print(f"  {YLW}  {val}{R}")
-                print(f"  {YLW}{'━'*52}{R}")
+                print(f"  {YLW}{'━' * 52}{R}")
                 return val
 
     print(f"\n  {YLW}Graph paused at: {state.next}{R}")
@@ -144,7 +152,9 @@ async def run_tests():
         print(f"\n  {GRN}✅ Scenario 1 complete{R}")
     except Exception as e:
         print(f"\n  {RED}❌ Scenario 1 failed: {e}{R}")
-        import traceback; traceback.print_exc()
+        import traceback
+
+        traceback.print_exc()
 
     # ── Scenario 2: Search for transactions ──────────────────────────────────
     sep("SCENARIO 2 — Search Remittance Order", "═")
@@ -164,7 +174,9 @@ async def run_tests():
         print(f"\n  {GRN}✅ Scenario 2 complete{R}")
     except Exception as e:
         print(f"\n  {RED}❌ Scenario 2 failed: {e}{R}")
-        import traceback; traceback.print_exc()
+        import traceback
+
+        traceback.print_exc()
 
     # ── Scenario 3: Change beneficiary name ──────────────────────────────────
     sep("SCENARIO 3 — Change Beneficiary Name", "═")
@@ -184,7 +196,9 @@ async def run_tests():
         print(f"\n  {GRN}✅ Scenario 3 complete{R}")
     except Exception as e:
         print(f"\n  {RED}❌ Scenario 3 failed: {e}{R}")
-        import traceback; traceback.print_exc()
+        import traceback
+
+        traceback.print_exc()
 
     sep("ALL TESTS DONE", "═")
 
