@@ -1,6 +1,6 @@
+from datetime import timedelta
 import os
 import random
-from datetime import timedelta
 
 from fastapi import APIRouter, HTTPException, Query
 from livekit.api import AccessToken, VideoGrants
@@ -42,16 +42,20 @@ async def get_token(
         .with_name("user")
         .with_attributes(attributes)
         .with_ttl(timedelta(minutes=15))
-        .with_grants(VideoGrants(
-            room_join=True,
-            room=room_name,
-            can_publish=True,
-            can_publish_data=True,
-            can_subscribe=True,
-        ))
-        .with_room_config(RoomConfiguration(
-            agents=[RoomAgentDispatch(agent_name=os.getenv("VOICE_AGENT_NAME", "aop-voice-agent"))],
-        ))
+        .with_grants(
+            VideoGrants(
+                room_join=True,
+                room=room_name,
+                can_publish=True,
+                can_publish_data=True,
+                can_subscribe=True,
+            )
+        )
+        .with_room_config(
+            RoomConfiguration(
+                agents=[RoomAgentDispatch(agent_name=os.getenv("VOICE_AGENT_NAME", "aop-voice-agent"))],
+            )
+        )
     )
 
     participant_token = token.to_jwt()

@@ -12,28 +12,35 @@ Then run:
 import asyncio
 import json
 import uuid
+
 import httpx
 
 BASE_URL = "http://localhost:5001/agent"
-TIMEOUT  = 60.0
+TIMEOUT = 60.0
 
-R   = "\033[0m";  B   = "\033[1m";  D   = "\033[2m"
-RED = "\033[91m"; GRN = "\033[92m"; YLW = "\033[93m"
-BLU = "\033[94m"; MAG = "\033[95m"; CYN = "\033[96m"
+R = "\033[0m"
+B = "\033[1m"
+D = "\033[2m"
+RED = "\033[91m"
+GRN = "\033[92m"
+YLW = "\033[93m"
+BLU = "\033[94m"
+MAG = "\033[95m"
+CYN = "\033[96m"
 
 
 def sep(text, ch="━", w=68):
-    print(f"\n{CYN}{ch*w}{R}\n  {B}{text}{R}\n{CYN}{ch*w}{R}")
+    print(f"\n{CYN}{ch * w}{R}\n  {B}{text}{R}\n{CYN}{ch * w}{R}")
 
 
 def show_turn(step: int, role: str, text: str, result: dict | None = None):
     if role == "User":
         print(f"\n  {GRN}[{step}] User:{R} {text}")
     else:
-        domain  = (result or {}).get("domain", "?")
-        reply   = (result or {}).get("response", "")
+        domain = (result or {}).get("domain", "?")
+        reply = (result or {}).get("response", "")
         blocked = (result or {}).get("blocked", False)
-        label   = f"{RED}[BLOCKED]{R}" if blocked else f"{MAG}[{step}] Agent [{domain}]:{R}"
+        label = f"{RED}[BLOCKED]{R}" if blocked else f"{MAG}[{step}] Agent [{domain}]:{R}"
         print(f"\n  {label}")
         for line in reply.split("\n"):
             if line.strip():
@@ -49,17 +56,19 @@ async def stream_chat(
 ) -> dict:
     payload = {
         "user_input": user_input,
-        "user_id":    user_id,
-        "ticket_id":  ticket_id,
+        "user_id": user_id,
+        "ticket_id": ticket_id,
         "session_id": session_id,
     }
     tokens: list[str] = []
-    done_data: dict   = {}
-    current_event     = None
+    done_data: dict = {}
+    current_event = None
 
     async with client.stream(
-        "POST", f"{BASE_URL}/chat/stream",
-        json=payload, timeout=TIMEOUT,
+        "POST",
+        f"{BASE_URL}/chat/stream",
+        json=payload,
+        timeout=TIMEOUT,
     ) as r:
         r.raise_for_status()
         async for raw_line in r.aiter_lines():
@@ -68,10 +77,10 @@ async def stream_chat(
                 current_event = None
                 continue
             if line.startswith("event:"):
-                current_event = line[len("event:"):].strip()
+                current_event = line[len("event:") :].strip()
                 continue
             if line.startswith("data:"):
-                data_str = line[len("data:"):].strip()
+                data_str = line[len("data:") :].strip()
                 try:
                     obj = json.loads(data_str)
                 except json.JSONDecodeError:
@@ -85,9 +94,9 @@ async def stream_chat(
                         done_data["response"] = assembled
                 elif current_event == "interrupt":
                     done_data["interrupt"] = obj
-                    done_data["response"]  = obj.get("message", obj.get("question", ""))
+                    done_data["response"] = obj.get("message", obj.get("question", ""))
                 elif current_event == "error":
-                    done_data["error"]    = obj.get("error", "unknown")
+                    done_data["error"] = obj.get("error", "unknown")
                     done_data["response"] = f"[ERROR] {done_data['error']}"
 
     return done_data
@@ -95,23 +104,22 @@ async def stream_chat(
 
 class Session:
     def __init__(self, user_id: str, label: str):
-        self.user_id    = user_id
-        self.ticket_id  = f"{label}-{uuid.uuid4().hex[:6]}"
+        self.user_id = user_id
+        self.ticket_id = f"{label}-{uuid.uuid4().hex[:6]}"
         self.session_id = uuid.uuid4().hex
-        self._step      = 0
+        self._step = 0
 
     async def user(self, client: httpx.AsyncClient, text: str) -> dict:
         self._step += 1
         show_turn(self._step, "User", text)
-        result = await stream_chat(
-            client, text, self.user_id, self.ticket_id, self.session_id
-        )
+        result = await stream_chat(client, text, self.user_id, self.ticket_id, self.session_id)
         self._step += 1
         show_turn(self._step, "AI", "", result)
         return result
 
 
 # ── Scenarios ──────────────────────────────────────────────────────────────────
+
 
 async def scenario_1(client: httpx.AsyncClient):
     """
@@ -132,7 +140,9 @@ async def scenario_1(client: httpx.AsyncClient):
         print(f"\n  {GRN}✅ Scenario 1 complete{R}")
     except Exception as e:
         print(f"\n  {RED}❌ Scenario 1 failed: {e}{R}")
-        import traceback; traceback.print_exc()
+        import traceback
+
+        traceback.print_exc()
 
 
 async def scenario_2(client: httpx.AsyncClient):
@@ -148,13 +158,17 @@ async def scenario_2(client: httpx.AsyncClient):
 
     s = Session("u2", "showcase-2")
     try:
-        await s.user(client, "I transferred some money a few days ago, but the receiver hasn't got it. What's going on?")
+        await s.user(
+            client, "I transferred some money a few days ago, but the receiver hasn't got it. What's going on?"
+        )
         await s.user(client, "Yes, check why it hasn't arrived.")
         await s.user(client, "Yes that's correct, the $500 one to Egypt.")
         print(f"\n  {GRN}✅ Scenario 2 complete{R}")
     except Exception as e:
         print(f"\n  {RED}❌ Scenario 2 failed: {e}{R}")
-        import traceback; traceback.print_exc()
+        import traceback
+
+        traceback.print_exc()
 
 
 async def scenario_3(client: httpx.AsyncClient):
@@ -175,12 +189,16 @@ async def scenario_3(client: httpx.AsyncClient):
         await s.user(client, "I wrote the wrong name for my transfer to India yesterday. Can I change it?")
         await s.user(client, "Yes that's the one, I need to change it to Mehmet Deniz")
         await s.user(client, "Yes, it matches the ID exactly")
-        await s.user(client, "I not understand exactly match government ID. My brother name is Amit. Can just type Amit?")
+        await s.user(
+            client, "I not understand exactly match government ID. My brother name is Amit. Can just type Amit?"
+        )
         await s.user(client, "Acha, samajh gaya. I will do it now.")
         print(f"\n  {GRN}✅ Scenario 3 complete{R}")
     except Exception as e:
         print(f"\n  {RED}❌ Scenario 3 failed: {e}{R}")
-        import traceback; traceback.print_exc()
+        import traceback
+
+        traceback.print_exc()
 
 
 async def run_tests():

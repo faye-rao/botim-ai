@@ -1,11 +1,23 @@
-import { Badge, Box, Breadcrumbs, Card, Divider, Group, Paper, Progress, SegmentedControl, Stack, Text } from "@mantine/core";
-import TotalRequestsIcon from '/public/total-requests-icon.svg';
-import BlockedRequestsIcon from '/public/blocked-requests-icon.svg';
-import PassedRequestsIcon from '/public/passed-requests-icon.svg';
-import AverageLatencyIcon from '/public/average-latency-icon.svg';
-import DownArrowIcon from '/public/down-arrow.svg';
-import UpArrowIcon from '/public/up-arrow.svg';
-import SuccessRateBackground from '/public/success-rate-background.png';
+import {
+  Badge,
+  Box,
+  Breadcrumbs,
+  Card,
+  Divider,
+  Group,
+  Paper,
+  Progress,
+  SegmentedControl,
+  Stack,
+  Text,
+} from "@mantine/core";
+import TotalRequestsIcon from "/public/total-requests-icon.svg";
+import BlockedRequestsIcon from "/public/blocked-requests-icon.svg";
+import PassedRequestsIcon from "/public/passed-requests-icon.svg";
+import AverageLatencyIcon from "/public/average-latency-icon.svg";
+import DownArrowIcon from "/public/down-arrow.svg";
+import UpArrowIcon from "/public/up-arrow.svg";
+import SuccessRateBackground from "/public/success-rate-background.png";
 import Image from "next/image";
 import { BarChart, LineChart } from "@mantine/charts";
 import { GetServerSideProps } from "next";
@@ -16,9 +28,9 @@ import { useState } from "react";
 
 interface ChartRow {
   date: string;
-  'Botim AI chat': number;
-  'Botim AI voice': number;
-  '600 Call': number;
+  "Botim AI chat": number;
+  "Botim AI voice": number;
+  "600 Call": number;
 }
 
 interface ChannelStat {
@@ -28,24 +40,24 @@ interface ChannelStat {
 
 interface AgentStat {
   domain: string;
-  count: number;       // extrapolated to full population
-  percentage: number;  // % of total requests
+  count: number; // extrapolated to full population
+  percentage: number; // % of total requests
   avgLatencyMs: number;
   errorCount: number;
 }
 
 interface LatencyTrendRow {
   date: string;
-  'Botim AI chat': number;
-  'Botim AI voice': number;
-  '600 Call': number;
+  "Botim AI chat": number;
+  "Botim AI voice": number;
+  "600 Call": number;
 }
 
 interface LatencyBucket {
   range: string;
-  'Botim AI chat': number;
-  'Botim AI voice': number;
-  '600 Call': number;
+  "Botim AI chat": number;
+  "Botim AI voice": number;
+  "600 Call": number;
 }
 
 interface ToolStat {
@@ -68,7 +80,7 @@ interface DashboardProps {
   successRate: { total: number; chat: number; voice: number; call: number };
   errorCount: { total: number; chat: number; voice: number; call: number };
   agentStats: AgentStat[];
-  agentChartData: { agent: string; 'Botim AI chat': number; 'Botim AI voice': number; '600 Call': number }[];
+  agentChartData: { agent: string; "Botim AI chat": number; "Botim AI voice": number; "600 Call": number }[];
   latencyTrend: LatencyTrendRow[];
   latencyDistribution: LatencyBucket[];
   minLatencyMs: number;
@@ -77,32 +89,32 @@ interface DashboardProps {
   totalToolCalls: number;
   tracesWithTools: number;
   avgToolsPerRequest: number;
-  toolChartData: { tool: string; 'Botim AI chat': number; 'Botim AI voice': number; '600 Call': number }[];
+  toolChartData: { tool: string; "Botim AI chat": number; "Botim AI voice": number; "600 Call": number }[];
 }
 
 // ─── Domain colors ─────────────────────────────────────────────────────────────
 
 const DOMAIN_COLORS: Record<string, string> = {
-  remittance: '#00C48C',
-  general: '#4E6AFF',
-  faq: '#F78000',
-  unknown: '#86909C',
+  remittance: "#00C48C",
+  general: "#4E6AFF",
+  faq: "#F78000",
+  unknown: "#86909C",
 };
 function getDomainColor(domain: string): string {
-  return DOMAIN_COLORS[domain.toLowerCase()] ?? '#A335EE';
+  return DOMAIN_COLORS[domain.toLowerCase()] ?? "#A335EE";
 }
 
 // ─── Chart config ─────────────────────────────────────────────────────────────
 
 const chartSeries = [
-  { name: 'Botim AI chat', color: '#00D2E0' },
-  { name: 'Botim AI voice', color: '#FFBD82' },
-  { name: '600 Call', color: '#A9B1FF', strokeDasharray: '5 5' },
+  { name: "Botim AI chat", color: "#00D2E0" },
+  { name: "Botim AI voice", color: "#FFBD82" },
+  { name: "600 Call", color: "#A9B1FF", strokeDasharray: "5 5" },
 ];
 
 const xAxisProps = {
   tickFormatter: (val: string) => {
-    const [day, month] = val.split('/');
+    const [day, month] = val.split("/");
     return `${parseInt(month)}.${day}`;
   },
 };
@@ -113,7 +125,9 @@ function ChartCustomTooltip({ label, payload }: { label?: string | number; paylo
   if (!payload?.length) return null;
   return (
     <Paper shadow="sm" p="xs" withBorder>
-      <Text size="xs" c="dimmed" mb={6}>{label}</Text>
+      <Text size="xs" c="dimmed" mb={6}>
+        {label}
+      </Text>
       <Stack gap={4}>
         {payload.map((item: any) => (
           <Group key={item.name} justify="space-between" gap={24}>
@@ -121,7 +135,9 @@ function ChartCustomTooltip({ label, payload }: { label?: string | number; paylo
               <Box w={10} h={10} style={{ borderRadius: 2, backgroundColor: item.color, flexShrink: 0 }} />
               <Text size="xs">{item.name}</Text>
             </Group>
-            <Text size="xs" fw={600}>{item.value}</Text>
+            <Text size="xs" fw={600}>
+              {item.value}
+            </Text>
           </Group>
         ))}
       </Stack>
@@ -161,26 +177,32 @@ export default function DashboardPage({
   avgToolsPerRequest,
   toolChartData,
 }: DashboardProps) {
-  const [activeTab, setActiveTab] = useState('KPI');
+  const [activeTab, setActiveTab] = useState("KPI");
 
-  const tooltipContent = ({ label, payload }: any) => (
-    <ChartCustomTooltip label={label} payload={payload} />
-  );
+  const tooltipContent = ({ label, payload }: any) => <ChartCustomTooltip label={label} payload={payload} />;
 
   return (
     <Stack>
       <Breadcrumbs separator={<Text c="#C9CDD4">.</Text>}>
-        <Text fw={400} fz={14} c="#4E5969">Analytics</Text>
-        <Text fw={500} fz={14} c="#1D2129">Dashboard</Text>
+        <Text fw={400} fz={14} c="#4E5969">
+          Analytics
+        </Text>
+        <Text fw={500} fz={14} c="#1D2129">
+          Dashboard
+        </Text>
       </Breadcrumbs>
       <Divider />
       <Group justify="space-between">
         <Stack gap={0}>
-          <Text fw={600} fz={24} c="#1D2129">Analytics</Text>
-          <Text fw={400} fz={14} c="#86909C">Monitor guardrails, sessions, and traces</Text>
+          <Text fw={600} fz={24} c="#1D2129">
+            Analytics
+          </Text>
+          <Text fw={400} fz={14} c="#86909C">
+            Monitor guardrails, sessions, and traces
+          </Text>
         </Stack>
         <SegmentedControl
-          data={['KPI', 'Response', 'Agents', 'Tool Calls', 'Usage']}
+          data={["KPI", "Response", "Agents", "Tool Calls", "Usage"]}
           value={activeTab}
           onChange={setActiveTab}
         />
@@ -192,8 +214,12 @@ export default function DashboardPage({
           <Card.Section p={20}>
             <Group justify="space-between">
               <Stack gap={8}>
-                <Text c="#1D2129" size="sm">Total Requests</Text>
-                <Text fz={24} c="#1D2129">{totalRequests.toLocaleString()}</Text>
+                <Text c="#1D2129" size="sm">
+                  Total Requests
+                </Text>
+                <Text fz={24} c="#1D2129">
+                  {totalRequests.toLocaleString()}
+                </Text>
               </Stack>
               <Image src={TotalRequestsIcon} alt="total-requests-icon" />
             </Group>
@@ -203,8 +229,12 @@ export default function DashboardPage({
           <Card.Section p={20}>
             <Group justify="space-between">
               <Stack gap={8}>
-                <Text c="#1D2129" size="sm">Blocked</Text>
-                <Text fz={24} c="#1D2129">{blocked.toLocaleString()}</Text>
+                <Text c="#1D2129" size="sm">
+                  Blocked
+                </Text>
+                <Text fz={24} c="#1D2129">
+                  {blocked.toLocaleString()}
+                </Text>
               </Stack>
               <Image src={BlockedRequestsIcon} alt="blocked-requests-icon" />
             </Group>
@@ -214,8 +244,12 @@ export default function DashboardPage({
           <Card.Section p={20}>
             <Group justify="space-between">
               <Stack gap={8}>
-                <Text c="#1D2129" size="sm">Passed</Text>
-                <Text fz={24} c="#1D2129">{passed.toLocaleString()}</Text>
+                <Text c="#1D2129" size="sm">
+                  Passed
+                </Text>
+                <Text fz={24} c="#1D2129">
+                  {passed.toLocaleString()}
+                </Text>
               </Stack>
               <Image src={PassedRequestsIcon} alt="passed-requests-icon" />
             </Group>
@@ -225,7 +259,9 @@ export default function DashboardPage({
           <Card.Section p={20}>
             <Group justify="space-between">
               <Stack gap={8}>
-                <Text c="#1D2129" size="sm">Avg Latency</Text>
+                <Text c="#1D2129" size="sm">
+                  Avg Latency
+                </Text>
                 <Text fz={24} c="#1D2129">
                   {avgLatencyMs.toLocaleString()}
                   <span style={{ color: "#86909C", fontSize: 14 }}>ms</span>
@@ -237,21 +273,27 @@ export default function DashboardPage({
         </Card>
       </Group>
 
-      {activeTab === 'KPI' && (
+      {activeTab === "KPI" && (
         <>
           {/* ── Line chart + Success Rate ── */}
           <Group gap={16} align="stretch">
             <Card withBorder radius={12} flex={1}>
               <Card.Section p="16px 20px 0">
-                <Text c="#1D2129" fw={600}>Request Volume by Channel</Text>
+                <Text c="#1D2129" fw={600}>
+                  Request Volume by Channel
+                </Text>
               </Card.Section>
               <Card.Section p={20}>
                 <Group>
                   <Stack>
                     <Stack gap={4} bg="#F7F9FB" p={12} style={{ borderRadius: 8 }}>
-                      <Text c="#86909C" size="xs">Botim AI chat</Text>
+                      <Text c="#86909C" size="xs">
+                        Botim AI chat
+                      </Text>
                       <Group gap={8}>
-                        <Text fw={600} c="#1D2129" size="lg">{channels.chat.total.toLocaleString()}</Text>
+                        <Text fw={600} c="#1D2129" size="lg">
+                          {channels.chat.total.toLocaleString()}
+                        </Text>
                         <Group gap={4}>
                           <Image src={channels.chat.trend >= 0 ? UpArrowIcon : DownArrowIcon} alt="trend" />
                           <Text size="xs" c={channels.chat.trend >= 0 ? "#30D158" : "#FF4245"}>
@@ -261,9 +303,13 @@ export default function DashboardPage({
                       </Group>
                     </Stack>
                     <Stack gap={4} p={12} style={{ borderRadius: 8 }}>
-                      <Text c="#86909C" size="xs">Botim AI voice</Text>
+                      <Text c="#86909C" size="xs">
+                        Botim AI voice
+                      </Text>
                       <Group gap={8}>
-                        <Text fw={600} c="#1D2129" size="lg">{channels.voice.total.toLocaleString()}</Text>
+                        <Text fw={600} c="#1D2129" size="lg">
+                          {channels.voice.total.toLocaleString()}
+                        </Text>
                         <Group gap={4}>
                           <Image src={channels.voice.trend >= 0 ? UpArrowIcon : DownArrowIcon} alt="trend" />
                           <Text size="xs" c={channels.voice.trend >= 0 ? "#30D158" : "#FF4245"}>
@@ -273,9 +319,13 @@ export default function DashboardPage({
                       </Group>
                     </Stack>
                     <Stack gap={4} p={12} style={{ borderRadius: 8 }}>
-                      <Text c="#86909C" size="xs">600 Call</Text>
+                      <Text c="#86909C" size="xs">
+                        600 Call
+                      </Text>
                       <Group gap={8}>
-                        <Text fw={600} c="#1D2129" size="lg">{channels.call.total.toLocaleString()}</Text>
+                        <Text fw={600} c="#1D2129" size="lg">
+                          {channels.call.total.toLocaleString()}
+                        </Text>
                         <Group gap={4}>
                           <Image src={channels.call.trend >= 0 ? UpArrowIcon : DownArrowIcon} alt="trend" />
                           <Text size="xs" c={channels.call.trend >= 0 ? "#30D158" : "#FF4245"}>
@@ -302,28 +352,65 @@ export default function DashboardPage({
               </Card.Section>
             </Card>
 
-            <Card w="25%" style={{ backgroundColor: '#1C1C1C', backgroundImage: `url('${SuccessRateBackground.src}')` }}>
+            <Card
+              w="25%"
+              style={{ backgroundColor: "#1C1C1C", backgroundImage: `url('${SuccessRateBackground.src}')` }}
+            >
               <Card.Section p="16px 20px">
-                <Text c="#FFFFFF" fw={600}>Success Rate</Text>
+                <Text c="#FFFFFF" fw={600}>
+                  Success Rate
+                </Text>
               </Card.Section>
               <Card.Section p={20}>
                 <Stack gap={16}>
                   <Stack gap={8}>
-                    <Text c="#FFFFFF" size="sm">Total</Text>
-                    <Text fz={24} fw={600} c="#FFFFFF">{successRate.total.toLocaleString()}</Text>
+                    <Text c="#FFFFFF" size="sm">
+                      Total
+                    </Text>
+                    <Text fz={24} fw={600} c="#FFFFFF">
+                      {successRate.total.toLocaleString()}
+                    </Text>
                   </Stack>
                   <Stack>
                     <Group justify="space-between">
-                      <Text bg="#00D2E0" flex={1} p="0 12" size="xs" lh="40px" c="white" style={{ borderRadius: 6 }}>Botim AI Chat</Text>
-                      <Text fw={600} size="lg" c="#FFFFFF">{successRate.chat.toLocaleString()}</Text>
+                      <Text bg="#00D2E0" flex={1} p="0 12" size="xs" lh="40px" c="white" style={{ borderRadius: 6 }}>
+                        Botim AI Chat
+                      </Text>
+                      <Text fw={600} size="lg" c="#FFFFFF">
+                        {successRate.chat.toLocaleString()}
+                      </Text>
                     </Group>
                     <Group justify="space-between">
-                      <Text bg="#011EE60D" flex={1} p="0 12" size="xs" lh="40px" c="white" style={{ borderRadius: 6 }}>Botim AI Voice</Text>
-                      <Text fw={600} size="lg" c="#FFFFFF">{successRate.voice.toLocaleString()}</Text>
+                      <Text
+                        bg="#011EE60D"
+                        flex={1}
+                        p="0 12"
+                        size="xs"
+                        lh="40px"
+                        c="white"
+                        style={{ borderRadius: 6 }}
+                      >
+                        Botim AI Voice
+                      </Text>
+                      <Text fw={600} size="lg" c="#FFFFFF">
+                        {successRate.voice.toLocaleString()}
+                      </Text>
                     </Group>
                     <Group justify="space-between">
-                      <Text bg="#011EE60D" flex={1} p="0 12" size="xs" lh="40px" c="white" style={{ borderRadius: 6 }}>600 Call</Text>
-                      <Text fw={600} size="lg" c="#FFFFFF">{successRate.call.toLocaleString()}</Text>
+                      <Text
+                        bg="#011EE60D"
+                        flex={1}
+                        p="0 12"
+                        size="xs"
+                        lh="40px"
+                        c="white"
+                        style={{ borderRadius: 6 }}
+                      >
+                        600 Call
+                      </Text>
+                      <Text fw={600} size="lg" c="#FFFFFF">
+                        {successRate.call.toLocaleString()}
+                      </Text>
                     </Group>
                   </Stack>
                 </Stack>
@@ -335,7 +422,9 @@ export default function DashboardPage({
           <Group align="stretch">
             <Card withBorder flex={1}>
               <Stack>
-                <Text c="#1D2129" fw={600}>Request Volume by Channel</Text>
+                <Text c="#1D2129" fw={600}>
+                  Request Volume by Channel
+                </Text>
                 <BarChart
                   h={220}
                   data={chartData}
@@ -349,30 +438,57 @@ export default function DashboardPage({
 
             <Card w="25%" withBorder>
               <Card.Section p="16px 20px">
-                <Text fw={600} c="#1D2129">Error Count</Text>
+                <Text fw={600} c="#1D2129">
+                  Error Count
+                </Text>
               </Card.Section>
               <Card.Section p={20}>
                 <Stack gap={16}>
                   <Stack gap={8}>
-                    <Text c="#86909C" size="sm">Total</Text>
-                    <Text c="#1D2129" size="xl" fw={600}>{errorCount.total.toLocaleString()}</Text>
+                    <Text c="#86909C" size="sm">
+                      Total
+                    </Text>
+                    <Text c="#1D2129" size="xl" fw={600}>
+                      {errorCount.total.toLocaleString()}
+                    </Text>
                   </Stack>
                   <Stack gap={8}>
                     <Group justify="space-between">
-                      <Text c="#1D2129" size="xs">Botim AI Chat</Text>
-                      <Text size="lg" fw={600} c="#1D2129">{errorCount.chat.toLocaleString()}</Text>
+                      <Text c="#1D2129" size="xs">
+                        Botim AI Chat
+                      </Text>
+                      <Text size="lg" fw={600} c="#1D2129">
+                        {errorCount.chat.toLocaleString()}
+                      </Text>
                     </Group>
-                    <Progress value={errorCount.total ? (errorCount.chat / errorCount.total) * 100 : 0} styles={progressStyles} />
+                    <Progress
+                      value={errorCount.total ? (errorCount.chat / errorCount.total) * 100 : 0}
+                      styles={progressStyles}
+                    />
                     <Group justify="space-between">
-                      <Text c="#1D2129" size="xs">Botim AI Voice</Text>
-                      <Text size="lg" fw={600} c="#1D2129">{errorCount.voice.toLocaleString()}</Text>
+                      <Text c="#1D2129" size="xs">
+                        Botim AI Voice
+                      </Text>
+                      <Text size="lg" fw={600} c="#1D2129">
+                        {errorCount.voice.toLocaleString()}
+                      </Text>
                     </Group>
-                    <Progress value={errorCount.total ? (errorCount.voice / errorCount.total) * 100 : 0} styles={progressStyles} />
+                    <Progress
+                      value={errorCount.total ? (errorCount.voice / errorCount.total) * 100 : 0}
+                      styles={progressStyles}
+                    />
                     <Group justify="space-between">
-                      <Text c="#1D2129" size="xs">600 Call</Text>
-                      <Text size="lg" fw={600} c="#1D2129">{errorCount.call.toLocaleString()}</Text>
+                      <Text c="#1D2129" size="xs">
+                        600 Call
+                      </Text>
+                      <Text size="lg" fw={600} c="#1D2129">
+                        {errorCount.call.toLocaleString()}
+                      </Text>
                     </Group>
-                    <Progress value={errorCount.total ? (errorCount.call / errorCount.total) * 100 : 0} styles={progressStyles} />
+                    <Progress
+                      value={errorCount.total ? (errorCount.call / errorCount.total) * 100 : 0}
+                      styles={progressStyles}
+                    />
                   </Stack>
                 </Stack>
               </Card.Section>
@@ -381,12 +497,14 @@ export default function DashboardPage({
         </>
       )}
 
-      {activeTab === 'Agents' && (
+      {activeTab === "Agents" && (
         <Group gap={16} align="stretch">
           <Stack flex={1} gap={16}>
             <Card withBorder>
               <Card.Section p="16px 20px 0">
-                <Text c="#1D2129" fw={600}>Requests by Agent</Text>
+                <Text c="#1D2129" fw={600}>
+                  Requests by Agent
+                </Text>
               </Card.Section>
               <Card.Section p={20}>
                 <BarChart
@@ -402,15 +520,19 @@ export default function DashboardPage({
             <Group gap={16} align="stretch" grow>
               <Card withBorder>
                 <Card.Section p="16px 20px 0">
-                  <Text c="#1D2129" fw={600}>Avg Latency by Agent</Text>
-                  <Text c="#86909C" size="xs" mt={2}>Average end-to-end latency per agent (ms)</Text>
+                  <Text c="#1D2129" fw={600}>
+                    Avg Latency by Agent
+                  </Text>
+                  <Text c="#86909C" size="xs" mt={2}>
+                    Average end-to-end latency per agent (ms)
+                  </Text>
                 </Card.Section>
                 <Card.Section p={20}>
                   <BarChart
                     h={200}
-                    data={agentStats.map(s => ({ agent: s.domain, 'Avg Latency': s.avgLatencyMs }))}
+                    data={agentStats.map((s) => ({ agent: s.domain, "Avg Latency": s.avgLatencyMs }))}
                     dataKey="agent"
-                    series={[{ name: 'Avg Latency', color: 'violet.5' }]}
+                    series={[{ name: "Avg Latency", color: "violet.5" }]}
                     tooltipProps={{ content: tooltipContent }}
                     yAxisProps={{ tickFormatter: (v: number) => `${v}ms` }}
                     barProps={{ radius: [4, 4, 0, 0] }}
@@ -420,18 +542,22 @@ export default function DashboardPage({
 
               <Card withBorder>
                 <Card.Section p="16px 20px 0">
-                  <Text c="#1D2129" fw={600}>Success Rate by Agent</Text>
-                  <Text c="#86909C" size="xs" mt={2}>Percentage of non-error requests per agent</Text>
+                  <Text c="#1D2129" fw={600}>
+                    Success Rate by Agent
+                  </Text>
+                  <Text c="#86909C" size="xs" mt={2}>
+                    Percentage of non-error requests per agent
+                  </Text>
                 </Card.Section>
                 <Card.Section p={20}>
                   <BarChart
                     h={200}
-                    data={agentStats.map(s => ({
+                    data={agentStats.map((s) => ({
                       agent: s.domain,
-                      'Success Rate': s.count > 0 ? Math.round(((s.count - s.errorCount) / s.count) * 100) : 0,
+                      "Success Rate": s.count > 0 ? Math.round(((s.count - s.errorCount) / s.count) * 100) : 0,
                     }))}
                     dataKey="agent"
-                    series={[{ name: 'Success Rate', color: 'teal.5' }]}
+                    series={[{ name: "Success Rate", color: "teal.5" }]}
                     tooltipProps={{ content: tooltipContent }}
                     yAxisProps={{ tickFormatter: (v: number) => `${v}%`, domain: [0, 100] }}
                     barProps={{ radius: [4, 4, 0, 0] }}
@@ -443,7 +569,9 @@ export default function DashboardPage({
 
           <Card w="30%" withBorder>
             <Card.Section p="16px 20px 0">
-              <Text c="#1D2129" fw={600}>Agent Breakdown</Text>
+              <Text c="#1D2129" fw={600}>
+                Agent Breakdown
+              </Text>
             </Card.Section>
             <Card.Section p={20}>
               <Stack gap={0}>
@@ -455,22 +583,30 @@ export default function DashboardPage({
                         <Box
                           w={10}
                           h={10}
-                          style={{ borderRadius: '50%', backgroundColor: getDomainColor(stat.domain), flexShrink: 0 }}
+                          style={{ borderRadius: "50%", backgroundColor: getDomainColor(stat.domain), flexShrink: 0 }}
                         />
-                        <Text fw={500} c="#1D2129" size="sm" style={{ textTransform: 'capitalize' }}>
+                        <Text fw={500} c="#1D2129" size="sm" style={{ textTransform: "capitalize" }}>
                           {stat.domain}
                         </Text>
                       </Group>
                       <Group gap={8} wrap="nowrap">
-                        <Text size="sm" c="#1D2129">{stat.count.toLocaleString()}</Text>
-                        <Badge color="blue" variant="light" size="sm">{stat.percentage}%</Badge>
-                        <Text c="#86909C" size="xs">{stat.avgLatencyMs}ms</Text>
+                        <Text size="sm" c="#1D2129">
+                          {stat.count.toLocaleString()}
+                        </Text>
+                        <Badge color="blue" variant="light" size="sm">
+                          {stat.percentage}%
+                        </Badge>
+                        <Text c="#86909C" size="xs">
+                          {stat.avgLatencyMs}ms
+                        </Text>
                       </Group>
                     </Group>
                   </Box>
                 ))}
                 {agentStats.length === 0 && (
-                  <Text c="#86909C" size="sm">No agent data available.</Text>
+                  <Text c="#86909C" size="sm">
+                    No agent data available.
+                  </Text>
                 )}
               </Stack>
             </Card.Section>
@@ -478,20 +614,24 @@ export default function DashboardPage({
         </Group>
       )}
 
-      {activeTab === 'Response' && (
+      {activeTab === "Response" && (
         <Stack gap={16}>
           {/* ── Summary row ── */}
           <Group grow>
             {[
-              { label: 'Min Latency', value: `${minLatencyMs.toLocaleString()} ms` },
-              { label: 'Avg Latency', value: `${avgLatencyMs.toLocaleString()} ms` },
-              { label: 'Max Latency', value: `${maxLatencyMs.toLocaleString()} ms` },
-            ].map(s => (
+              { label: "Min Latency", value: `${minLatencyMs.toLocaleString()} ms` },
+              { label: "Avg Latency", value: `${avgLatencyMs.toLocaleString()} ms` },
+              { label: "Max Latency", value: `${maxLatencyMs.toLocaleString()} ms` },
+            ].map((s) => (
               <Card key={s.label} withBorder>
                 <Card.Section p={20}>
                   <Stack gap={8}>
-                    <Text c="#86909C" size="sm">{s.label}</Text>
-                    <Text fz={24} fw={600} c="#1D2129">{s.value}</Text>
+                    <Text c="#86909C" size="sm">
+                      {s.label}
+                    </Text>
+                    <Text fz={24} fw={600} c="#1D2129">
+                      {s.value}
+                    </Text>
                   </Stack>
                 </Card.Section>
               </Card>
@@ -502,8 +642,12 @@ export default function DashboardPage({
           <Group gap={16} align="stretch">
             <Card withBorder flex={2}>
               <Card.Section p="16px 20px 0">
-                <Text c="#1D2129" fw={600}>Response Time Trend</Text>
-                <Text c="#86909C" size="xs" mt={2}>Hourly average latency per channel — Today (ms)</Text>
+                <Text c="#1D2129" fw={600}>
+                  Response Time Trend
+                </Text>
+                <Text c="#86909C" size="xs" mt={2}>
+                  Hourly average latency per channel — Today (ms)
+                </Text>
               </Card.Section>
               <Card.Section p={20}>
                 {latencyTrend.length > 0 ? (
@@ -520,15 +664,21 @@ export default function DashboardPage({
                     withLegend={false}
                   />
                 ) : (
-                  <Text c="#86909C" size="sm" ta="center" py="xl">No latency data available.</Text>
+                  <Text c="#86909C" size="sm" ta="center" py="xl">
+                    No latency data available.
+                  </Text>
                 )}
               </Card.Section>
             </Card>
 
             <Card withBorder flex={1}>
               <Card.Section p="16px 20px 0">
-                <Text c="#1D2129" fw={600}>Response Time Distribution</Text>
-                <Text c="#86909C" size="xs" mt={2}>Number of requests per latency range</Text>
+                <Text c="#1D2129" fw={600}>
+                  Response Time Distribution
+                </Text>
+                <Text c="#86909C" size="xs" mt={2}>
+                  Number of requests per latency range
+                </Text>
               </Card.Section>
               <Card.Section p={20}>
                 <BarChart
@@ -545,22 +695,25 @@ export default function DashboardPage({
         </Stack>
       )}
 
-      {activeTab === 'Tool Calls' && (
+      {activeTab === "Tool Calls" && (
         <Stack gap={16}>
-
           {/* ── Summary cards ── */}
           <Group grow>
             {[
-              { label: 'Total Tool Calls', value: totalToolCalls.toLocaleString() },
-              { label: 'Unique Tools', value: toolStats.length.toString() },
-              { label: 'Requests Using Tools', value: tracesWithTools.toLocaleString() },
-              { label: 'Avg Tools / Request', value: avgToolsPerRequest.toFixed(1) },
-            ].map(s => (
+              { label: "Total Tool Calls", value: totalToolCalls.toLocaleString() },
+              { label: "Unique Tools", value: toolStats.length.toString() },
+              { label: "Requests Using Tools", value: tracesWithTools.toLocaleString() },
+              { label: "Avg Tools / Request", value: avgToolsPerRequest.toFixed(1) },
+            ].map((s) => (
               <Card key={s.label} withBorder>
                 <Card.Section p={20}>
                   <Stack gap={8}>
-                    <Text c="#86909C" size="sm">{s.label}</Text>
-                    <Text fz={24} fw={600} c="#1D2129">{s.value}</Text>
+                    <Text c="#86909C" size="sm">
+                      {s.label}
+                    </Text>
+                    <Text fz={24} fw={600} c="#1D2129">
+                      {s.value}
+                    </Text>
                   </Stack>
                 </Card.Section>
               </Card>
@@ -571,8 +724,12 @@ export default function DashboardPage({
           <Group gap={16} align="stretch">
             <Card withBorder flex={2}>
               <Card.Section p="16px 20px 0">
-                <Text c="#1D2129" fw={600}>Tool Usage Frequency</Text>
-                <Text c="#86909C" size="xs" mt={2}>Estimated call count per tool</Text>
+                <Text c="#1D2129" fw={600}>
+                  Tool Usage Frequency
+                </Text>
+                <Text c="#86909C" size="xs" mt={2}>
+                  Estimated call count per tool
+                </Text>
               </Card.Section>
               <Card.Section p={20}>
                 {toolChartData.length > 0 ? (
@@ -585,39 +742,48 @@ export default function DashboardPage({
                     barProps={{ radius: [4, 4, 0, 0] }}
                   />
                 ) : (
-                  <Text c="#86909C" size="sm" ta="center" py="xl">No tool data available.</Text>
+                  <Text c="#86909C" size="sm" ta="center" py="xl">
+                    No tool data available.
+                  </Text>
                 )}
               </Card.Section>
             </Card>
 
             <Card withBorder flex={1}>
               <Card.Section p="16px 20px 0">
-                <Text c="#1D2129" fw={600}>Tool Breakdown</Text>
+                <Text c="#1D2129" fw={600}>
+                  Tool Breakdown
+                </Text>
               </Card.Section>
               <Card.Section p={20}>
                 <Stack gap={0}>
                   {toolStats.length === 0 && (
-                    <Text c="#86909C" size="sm">No tool data available.</Text>
+                    <Text c="#86909C" size="sm">
+                      No tool data available.
+                    </Text>
                   )}
                   {toolStats.map((stat, i) => (
                     <Box key={stat.tool}>
                       {i > 0 && <Divider my={10} />}
                       <Group justify="space-between" wrap="nowrap">
-                        <Text fw={500} c="#1D2129" size="sm" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        <Text
+                          fw={500}
+                          c="#1D2129"
+                          size="sm"
+                          style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                        >
                           {stat.tool}
                         </Text>
                         <Group gap={8} wrap="nowrap" style={{ flexShrink: 0 }}>
-                          <Text size="sm" c="#1D2129">{stat.count.toLocaleString()}</Text>
-                          <Badge color="violet" variant="light" size="sm">{stat.percentage}%</Badge>
+                          <Text size="sm" c="#1D2129">
+                            {stat.count.toLocaleString()}
+                          </Text>
+                          <Badge color="violet" variant="light" size="sm">
+                            {stat.percentage}%
+                          </Badge>
                         </Group>
                       </Group>
-                      <Progress
-                        mt={6}
-                        value={stat.percentage}
-                        color="violet.4"
-                        size="xs"
-                        radius="xl"
-                      />
+                      <Progress mt={6} value={stat.percentage} color="violet.4" size="xs" radius="xl" />
                     </Box>
                   ))}
                 </Stack>
@@ -639,50 +805,50 @@ export const getServerSideProps: GetServerSideProps<DashboardProps> = async () =
 
     // Build metrics query for daily chart data
     const dailyQuery = JSON.stringify({
-      view: 'traces',
-      metrics: [{ measure: 'count', aggregation: 'count' }],
+      view: "traces",
+      metrics: [{ measure: "count", aggregation: "count" }],
       dimensions: [],
       filters: [],
-      timeDimension: { granularity: 'day' },
+      timeDimension: { granularity: "day" },
       fromTimestamp,
       toTimestamp,
-      orderBy: [{ field: 'time_dimension', direction: 'asc' }],
+      orderBy: [{ field: "time_dimension", direction: "asc" }],
     });
 
     // Fetch daily metrics + 3 pages of traces concurrently
     const [dailyMetrics, page1, page2, page3] = await Promise.all([
       langfuseFetch<any>(`/metrics?query=${encodeURIComponent(dailyQuery)}`),
-      langfuseFetch<any>('/traces?limit=100&page=1'),
-      langfuseFetch<any>('/traces?limit=100&page=2'),
-      langfuseFetch<any>('/traces?limit=100&page=3'),
+      langfuseFetch<any>("/traces?limit=100&page=1"),
+      langfuseFetch<any>("/traces?limit=100&page=2"),
+      langfuseFetch<any>("/traces?limit=100&page=3"),
     ]);
 
     const totalRequests: number = page1.meta?.totalItems ?? 0;
 
     // ── Sample traces to determine channel / blocked / error distribution ──
-    const sample: any[] = [
-      ...(page1.data ?? []),
-      ...(page2.data ?? []),
-      ...(page3.data ?? []),
-    ];
+    const sample: any[] = [...(page1.data ?? []), ...(page2.data ?? []), ...(page3.data ?? [])];
 
-    let chatSample = 0, voiceSample = 0, callSample = 0;
-    let blockedSample = 0, errorSample = 0;
+    let chatSample = 0,
+      voiceSample = 0,
+      callSample = 0;
+    let blockedSample = 0,
+      errorSample = 0;
     let totalToolCallsSample = 0;
     let tracesWithToolsSample = 0;
 
     // ── Channel key helper ─────────────────────────────────────────────────
-    function chKey(trace: any): 'Botim AI chat' | 'Botim AI voice' | '600 Call' {
-      const ch = (trace?.input?.metadata?.input_channel ?? '').toLowerCase().trim();
-      if (ch === 'voice') return 'Botim AI voice';
-      if (ch === 'call' || ch === '600call' || ch === '600 call') return '600 Call';
-      return 'Botim AI chat';
+    function chKey(trace: any): "Botim AI chat" | "Botim AI voice" | "600 Call" {
+      const ch = (trace?.input?.metadata?.input_channel ?? "").toLowerCase().trim();
+      if (ch === "voice") return "Botim AI voice";
+      if (ch === "call" || ch === "600call" || ch === "600 call") return "600 Call";
+      return "Botim AI chat";
     }
 
-    type ChMap = { 'Botim AI chat': number; 'Botim AI voice': number; '600 Call': number };
+    type ChMap = { "Botim AI chat": number; "Botim AI voice": number; "600 Call": number };
 
     // per-hour per-channel latency arrays (today only, for the trend chart)
-    const hourChLat: Record<string, { 'Botim AI chat': number[]; 'Botim AI voice': number[]; '600 Call': number[] }> = {};
+    const hourChLat: Record<string, { "Botim AI chat": number[]; "Botim AI voice": number[]; "600 Call": number[] }> =
+      {};
     const todayStr = new Date().toDateString();
     // per-domain per-channel counts (sample)
     const domainChCount: Record<string, ChMap & { latencies: number[]; errors: number }> = {};
@@ -691,44 +857,56 @@ export const getServerSideProps: GetServerSideProps<DashboardProps> = async () =
 
     for (const trace of sample) {
       const ch = chKey(trace);
-      const channel = (trace?.input?.metadata?.input_channel ?? '').toLowerCase().trim();
+      const channel = (trace?.input?.metadata?.input_channel ?? "").toLowerCase().trim();
 
       // existing channel counters
-      if (channel === 'voice') voiceSample++;
-      else if (channel === 'call' || channel === '600call' || channel === '600 call') callSample++;
+      if (channel === "voice") voiceSample++;
+      else if (channel === "call" || channel === "600call" || channel === "600 call") callSample++;
       else chatSample++;
 
       // hour-channel latency (today's traces only)
-      if (typeof trace.latency === 'number' && trace.latency > 0 && new Date(trace.timestamp).toDateString() === todayStr) {
-        const hour = String(new Date(trace.timestamp).getHours()).padStart(2, '0') + ':00';
-        if (!hourChLat[hour]) hourChLat[hour] = { 'Botim AI chat': [], 'Botim AI voice': [], '600 Call': [] };
+      if (
+        typeof trace.latency === "number" &&
+        trace.latency > 0 &&
+        new Date(trace.timestamp).toDateString() === todayStr
+      ) {
+        const hour = String(new Date(trace.timestamp).getHours()).padStart(2, "0") + ":00";
+        if (!hourChLat[hour]) hourChLat[hour] = { "Botim AI chat": [], "Botim AI voice": [], "600 Call": [] };
         hourChLat[hour][ch].push(trace.latency * 1000);
       }
 
       // domain-channel
       try {
-        const out = typeof trace.output === 'string' ? JSON.parse(trace.output) : trace.output;
-        const domain: string = (out?.current_domain ?? 'unknown').toLowerCase().trim();
-        if (!domainChCount[domain]) domainChCount[domain] = { 'Botim AI chat': 0, 'Botim AI voice': 0, '600 Call': 0, latencies: [], errors: 0 };
+        const out = typeof trace.output === "string" ? JSON.parse(trace.output) : trace.output;
+        const domain: string = (out?.current_domain ?? "unknown").toLowerCase().trim();
+        if (!domainChCount[domain])
+          domainChCount[domain] = {
+            "Botim AI chat": 0,
+            "Botim AI voice": 0,
+            "600 Call": 0,
+            latencies: [],
+            errors: 0,
+          };
         domainChCount[domain][ch]++;
-        if (typeof trace.latency === 'number' && trace.latency > 0) domainChCount[domain].latencies.push(trace.latency * 1000);
-        if (trace.level === 'ERROR') domainChCount[domain].errors++;
+        if (typeof trace.latency === "number" && trace.latency > 0)
+          domainChCount[domain].latencies.push(trace.latency * 1000);
+        if (trace.level === "ERROR") domainChCount[domain].errors++;
 
         // guardrail
-        if (out?.guardrail_result?.result === 'blocked') blockedSample++;
+        if (out?.guardrail_result?.result === "blocked") blockedSample++;
 
         // tools
         const tools: string[] = Array.isArray(out?.tools_used) ? out.tools_used : [];
         if (tools.length > 0) tracesWithToolsSample++;
         for (const t of tools) {
           const name = String(t).trim();
-          if (!toolChCount[name]) toolChCount[name] = { 'Botim AI chat': 0, 'Botim AI voice': 0, '600 Call': 0 };
+          if (!toolChCount[name]) toolChCount[name] = { "Botim AI chat": 0, "Botim AI voice": 0, "600 Call": 0 };
           toolChCount[name][ch]++;
           totalToolCallsSample++;
         }
-      } catch { }
+      } catch {}
 
-      if (trace.level === 'ERROR') errorSample++;
+      if (trace.level === "ERROR") errorSample++;
     }
 
     const sampleSize = sample.length || 1;
@@ -745,23 +923,23 @@ export const getServerSideProps: GetServerSideProps<DashboardProps> = async () =
     // ── Latency from sample ────────────────────────────────────────────────
     const latencies = sample
       .map((t: any) => t.latency)
-      .filter((l: any): l is number => typeof l === 'number' && l > 0);
+      .filter((l: any): l is number => typeof l === "number" && l > 0);
     const avgLatencyMs = latencies.length
       ? Math.round((latencies.reduce((s, l) => s + l, 0) / latencies.length) * 1000)
       : 0;
 
     // ── Daily chart data: apply channel ratios to each day's total ─────────
-    const sortedDaily: any[] = (dailyMetrics.data ?? []).sort(
-      (a: any, b: any) => String(a.time_dimension).localeCompare(String(b.time_dimension))
+    const sortedDaily: any[] = (dailyMetrics.data ?? []).sort((a: any, b: any) =>
+      String(a.time_dimension).localeCompare(String(b.time_dimension))
     );
 
     const chartData: ChartRow[] = sortedDaily.map((d: any) => {
       const total = Number(d.count_count ?? 0);
       return {
         date: toDMY(String(d.time_dimension)),
-        'Botim AI chat': Math.round(chatRatio * total),
-        'Botim AI voice': Math.round(voiceRatio * total),
-        '600 Call': Math.round(callRatio * total),
+        "Botim AI chat": Math.round(chatRatio * total),
+        "Botim AI voice": Math.round(voiceRatio * total),
+        "600 Call": Math.round(callRatio * total),
       };
     });
 
@@ -793,23 +971,23 @@ export const getServerSideProps: GetServerSideProps<DashboardProps> = async () =
     };
 
     // ── Build outputs from cross-tabulation ────────────────────────────────
-    const avgl = (arr: number[]) => arr.length ? Math.round(arr.reduce((a, b) => a + b, 0) / arr.length) : 0;
+    const avgl = (arr: number[]) => (arr.length ? Math.round(arr.reduce((a, b) => a + b, 0) / arr.length) : 0);
 
     const currentHour = new Date().getHours();
     const latencyTrend: LatencyTrendRow[] = Array.from({ length: currentHour + 1 }, (_, i) => {
-      const hour = String(i).padStart(2, '0') + ':00';
+      const hour = String(i).padStart(2, "0") + ":00";
       const ch = hourChLat[hour];
       return {
         date: hour,
-        'Botim AI chat': ch ? avgl(ch['Botim AI chat']) : 0,
-        'Botim AI voice': ch ? avgl(ch['Botim AI voice']) : 0,
-        '600 Call': ch ? avgl(ch['600 Call']) : 0,
+        "Botim AI chat": ch ? avgl(ch["Botim AI chat"]) : 0,
+        "Botim AI voice": ch ? avgl(ch["Botim AI voice"]) : 0,
+        "600 Call": ch ? avgl(ch["600 Call"]) : 0,
       };
     });
 
     const agentStats: AgentStat[] = Object.entries(domainChCount)
       .map(([domain, s]) => {
-        const sampleCount = s['Botim AI chat'] + s['Botim AI voice'] + s['600 Call'];
+        const sampleCount = s["Botim AI chat"] + s["Botim AI voice"] + s["600 Call"];
         return {
           domain,
           count: Math.round((sampleCount / sampleSize) * totalRequests),
@@ -823,21 +1001,26 @@ export const getServerSideProps: GetServerSideProps<DashboardProps> = async () =
     const agentChartData = Object.entries(domainChCount)
       .map(([agent, s]) => ({
         agent,
-        'Botim AI chat': Math.round((s['Botim AI chat'] / sampleSize) * totalRequests),
-        'Botim AI voice': Math.round((s['Botim AI voice'] / sampleSize) * totalRequests),
-        '600 Call': Math.round((s['600 Call'] / sampleSize) * totalRequests),
+        "Botim AI chat": Math.round((s["Botim AI chat"] / sampleSize) * totalRequests),
+        "Botim AI voice": Math.round((s["Botim AI voice"] / sampleSize) * totalRequests),
+        "600 Call": Math.round((s["600 Call"] / sampleSize) * totalRequests),
       }))
-      .sort((a, b) => (b['Botim AI chat'] + b['Botim AI voice'] + b['600 Call']) - (a['Botim AI chat'] + a['Botim AI voice'] + a['600 Call']));
+      .sort(
+        (a, b) =>
+          b["Botim AI chat"] +
+          b["Botim AI voice"] +
+          b["600 Call"] -
+          (a["Botim AI chat"] + a["Botim AI voice"] + a["600 Call"])
+      );
 
     const totalToolCalls = Math.round((totalToolCallsSample / sampleSize) * totalRequests);
     const tracesWithTools = Math.round((tracesWithToolsSample / sampleSize) * totalRequests);
-    const avgToolsPerRequest = tracesWithToolsSample > 0
-      ? Math.round((totalToolCallsSample / tracesWithToolsSample) * 10) / 10
-      : 0;
+    const avgToolsPerRequest =
+      tracesWithToolsSample > 0 ? Math.round((totalToolCallsSample / tracesWithToolsSample) * 10) / 10 : 0;
 
     const toolStats: ToolStat[] = Object.entries(toolChCount)
       .map(([tool, ch]) => {
-        const sampleCount = ch['Botim AI chat'] + ch['Botim AI voice'] + ch['600 Call'];
+        const sampleCount = ch["Botim AI chat"] + ch["Botim AI voice"] + ch["600 Call"];
         return {
           tool,
           count: Math.round((sampleCount / sampleSize) * totalRequests),
@@ -849,37 +1032,43 @@ export const getServerSideProps: GetServerSideProps<DashboardProps> = async () =
     const toolChartData = Object.entries(toolChCount)
       .map(([tool, ch]) => ({
         tool,
-        'Botim AI chat': Math.round((ch['Botim AI chat'] / sampleSize) * totalRequests),
-        'Botim AI voice': Math.round((ch['Botim AI voice'] / sampleSize) * totalRequests),
-        '600 Call': Math.round((ch['600 Call'] / sampleSize) * totalRequests),
+        "Botim AI chat": Math.round((ch["Botim AI chat"] / sampleSize) * totalRequests),
+        "Botim AI voice": Math.round((ch["Botim AI voice"] / sampleSize) * totalRequests),
+        "600 Call": Math.round((ch["600 Call"] / sampleSize) * totalRequests),
       }))
-      .sort((a, b) => (b['Botim AI chat'] + b['Botim AI voice'] + b['600 Call']) - (a['Botim AI chat'] + a['Botim AI voice'] + a['600 Call']));
+      .sort(
+        (a, b) =>
+          b["Botim AI chat"] +
+          b["Botim AI voice"] +
+          b["600 Call"] -
+          (a["Botim AI chat"] + a["Botim AI voice"] + a["600 Call"])
+      );
 
     // ── Latency distribution (buckets) ─────────────────────────────────────
     const BUCKETS = [
-      { range: '0–1s', min: 0, max: 1 },
-      { range: '1–2s', min: 1, max: 2 },
-      { range: '2–3s', min: 2, max: 3 },
-      { range: '3–4s', min: 3, max: 4 },
-      { range: '4s+', min: 4, max: Infinity },
+      { range: "0–1s", min: 0, max: 1 },
+      { range: "1–2s", min: 1, max: 2 },
+      { range: "2–3s", min: 2, max: 3 },
+      { range: "3–4s", min: 3, max: 4 },
+      { range: "4s+", min: 4, max: Infinity },
     ];
-    const bucketCounts = BUCKETS.map(b => ({ range: b.range, chat: 0, voice: 0, call: 0, min: b.min, max: b.max }));
+    const bucketCounts = BUCKETS.map((b) => ({ range: b.range, chat: 0, voice: 0, call: 0, min: b.min, max: b.max }));
     for (const trace of sample) {
-      const lat = typeof trace.latency === 'number' ? trace.latency : -1;
+      const lat = typeof trace.latency === "number" ? trace.latency : -1;
       if (lat <= 0) continue;
-      const idx = bucketCounts.findIndex(b => lat >= b.min && lat < b.max);
+      const idx = bucketCounts.findIndex((b) => lat >= b.min && lat < b.max);
       if (idx !== -1) {
         const ch = chKey(trace);
-        if (ch === 'Botim AI chat') bucketCounts[idx].chat++;
-        else if (ch === 'Botim AI voice') bucketCounts[idx].voice++;
+        if (ch === "Botim AI chat") bucketCounts[idx].chat++;
+        else if (ch === "Botim AI voice") bucketCounts[idx].voice++;
         else bucketCounts[idx].call++;
       }
     }
-    const latencyDistribution: LatencyBucket[] = bucketCounts.map(b => ({
+    const latencyDistribution: LatencyBucket[] = bucketCounts.map((b) => ({
       range: b.range,
-      'Botim AI chat': Math.round((b.chat / sampleSize) * totalRequests),
-      'Botim AI voice': Math.round((b.voice / sampleSize) * totalRequests),
-      '600 Call': Math.round((b.call / sampleSize) * totalRequests),
+      "Botim AI chat": Math.round((b.chat / sampleSize) * totalRequests),
+      "Botim AI voice": Math.round((b.voice / sampleSize) * totalRequests),
+      "600 Call": Math.round((b.call / sampleSize) * totalRequests),
     }));
 
     const minLatencyMs = latencies.length ? Math.round(Math.min(...latencies) * 1000) : 0;
@@ -913,10 +1102,13 @@ export const getServerSideProps: GetServerSideProps<DashboardProps> = async () =
       },
     };
   } catch (err) {
-    console.error('Langfuse fetch error:', err);
+    console.error("Langfuse fetch error:", err);
     return {
       props: {
-        totalRequests: 0, blocked: 0, passed: 0, avgLatencyMs: 0,
+        totalRequests: 0,
+        blocked: 0,
+        passed: 0,
+        avgLatencyMs: 0,
         chartData: [],
         channels: {
           chat: { total: 0, trend: 0 },

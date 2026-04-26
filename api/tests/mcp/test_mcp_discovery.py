@@ -13,28 +13,47 @@ Usage:
 import asyncio
 import json
 import sys
+
 import httpx
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
-from langchain_mcp_adapters.tools import load_mcp_tools as _load_mcp_tools
 
 # ── Colour helpers ─────────────────────────────────────────────────────────────
-R  = "\033[0m";  B  = "\033[1m";  D = "\033[2m"
-RED = "\033[91m"; GRN = "\033[92m"; YLW = "\033[93m"
-BLU = "\033[94m"; MAG = "\033[95m"; CYN = "\033[96m"
+R = "\033[0m"
+B = "\033[1m"
+D = "\033[2m"
+RED = "\033[91m"
+GRN = "\033[92m"
+YLW = "\033[93m"
+BLU = "\033[94m"
+MAG = "\033[95m"
+CYN = "\033[96m"
+
 
 def sep(text: str, ch: str = "━", w: int = 68) -> None:
-    print(f"\n{CYN}{ch*w}{R}\n  {B}{text}{R}\n{CYN}{ch*w}{R}")
+    print(f"\n{CYN}{ch * w}{R}\n  {B}{text}{R}\n{CYN}{ch * w}{R}")
 
-def ok(msg: str)   -> None: print(f"  {GRN}✔  {msg}{R}")
-def warn(msg: str) -> None: print(f"  {YLW}⚠  {msg}{R}")
-def err(msg: str)  -> None: print(f"  {RED}✘  {msg}{R}")
-def info(msg: str) -> None: print(f"  {D}   {msg}{R}")
+
+def ok(msg: str) -> None:
+    print(f"  {GRN}✔  {msg}{R}")
+
+
+def warn(msg: str) -> None:
+    print(f"  {YLW}⚠  {msg}{R}")
+
+
+def err(msg: str) -> None:
+    print(f"  {RED}✘  {msg}{R}")
+
+
+def info(msg: str) -> None:
+    print(f"  {D}   {msg}{R}")
+
 
 # ── Config (mirrors mcp_manager.py) ───────────────────────────────────────────
 from api.skills.mcp_manager import (
-    REMITTANCE_MCP_URL,
     REMITTANCE_MCP_TOKEN,
+    REMITTANCE_MCP_URL,
     build_remittance_tools,
 )
 
@@ -42,6 +61,7 @@ from api.skills.mcp_manager import (
 WRAPPED_TOOL_NAMES: set[str] = {t.name for t in build_remittance_tools()}
 
 # ── Core helpers ───────────────────────────────────────────────────────────────
+
 
 def _http_client() -> httpx.AsyncClient:
     return httpx.AsyncClient(
@@ -72,6 +92,7 @@ async def call_tool(tool_name: str, params: dict):
 
 # ── Sections ───────────────────────────────────────────────────────────────────
 
+
 async def section_connectivity() -> bool:
     """Ping the server by fetching the tool list."""
     sep("1 · Connectivity Check")
@@ -90,8 +111,8 @@ async def section_tool_catalog(tools: list) -> None:
     """Print every tool the server exposes with its schema."""
     sep("2 · Server Tool Catalog")
     for i, t in enumerate(tools, 1):
-        wrapped  = t.name in WRAPPED_TOOL_NAMES
-        badge    = f"{GRN}[wrapped]{R}" if wrapped else f"{YLW}[not wrapped]{R}"
+        wrapped = t.name in WRAPPED_TOOL_NAMES
+        badge = f"{GRN}[wrapped]{R}" if wrapped else f"{YLW}[not wrapped]{R}"
         print(f"\n  {B}{i:>2}. {t.name}{R}  {badge}")
 
         desc = getattr(t, "description", "") or ""
@@ -102,13 +123,13 @@ async def section_tool_catalog(tools: list) -> None:
         schema = getattr(t, "inputSchema", None)
         if schema:
             props = schema.get("properties", {})
-            req   = set(schema.get("required", []))
+            req = set(schema.get("required", []))
             if props:
                 info(f"Parameters ({len(props)}):")
                 for field, meta in props.items():
                     r_mark = f"{RED}*{R}" if field in req else " "
-                    ftype  = meta.get("type", "?")
-                    fdesc  = meta.get("description", "")
+                    ftype = meta.get("type", "?")
+                    fdesc = meta.get("description", "")
                     print(f"      {r_mark} {B}{field}{R}: {ftype}  {D}{fdesc[:80]}{R}")
 
 
@@ -116,9 +137,9 @@ async def section_gap_analysis(server_tools: list) -> None:
     """Compare server tools vs our wrappers."""
     sep("3 · Gap Analysis")
 
-    server_names  = {t.name for t in server_tools}
-    extra_server  = server_names - WRAPPED_TOOL_NAMES   # server has, we don't wrap
-    extra_wrapped = WRAPPED_TOOL_NAMES - server_names   # we wrap, server doesn't have
+    server_names = {t.name for t in server_tools}
+    extra_server = server_names - WRAPPED_TOOL_NAMES  # server has, we don't wrap
+    extra_wrapped = WRAPPED_TOOL_NAMES - server_names  # we wrap, server doesn't have
 
     print(f"\n  {B}Server tools   :{R} {len(server_names)}")
     print(f"  {B}Wrapped locally:{R} {len(WRAPPED_TOOL_NAMES)}")
@@ -143,13 +164,13 @@ async def section_smoke_test(server_tools: list) -> None:
     sep("4 · Smoke Test  (live call)")
 
     # Pick `verify_customer` if available — safe, read-only, tiny payload
-    SMOKE_TOOL   = "verify_customer"
+    SMOKE_TOOL = "verify_customer"
     SMOKE_PARAMS = {"payerId": "smoke-test-probe-000"}
 
     names = {t.name for t in server_tools}
     if SMOKE_TOOL not in names:
         # Fall back to list_customer_orders if verify_customer absent
-        SMOKE_TOOL   = "list_customer_orders"
+        SMOKE_TOOL = "list_customer_orders"
         SMOKE_PARAMS = {"payerId": "smoke-test-probe-000", "limit": 1}
 
     if SMOKE_TOOL not in names:
@@ -179,7 +200,9 @@ async def section_smoke_test(server_tools: list) -> None:
 
     except Exception as exc:
         err(f"Smoke test failed: {exc}")
-        import traceback; traceback.print_exc()
+        import traceback
+
+        traceback.print_exc()
 
 
 async def section_wrapper_summary() -> None:
@@ -193,6 +216,7 @@ async def section_wrapper_summary() -> None:
 
 
 # ── Entry point ────────────────────────────────────────────────────────────────
+
 
 async def main(run_smoke: bool = False) -> None:
     sep("Remittance MCP  ·  Discovery & Health Check", "═")

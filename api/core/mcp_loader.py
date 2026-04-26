@@ -12,9 +12,8 @@ Adding a new skill       → drop SKILL.md folder, call POST /admin/reload/skill
 import json
 import logging
 import os
-import re
 from pathlib import Path
-from typing import Optional
+import re
 
 from langchain_core.tools import BaseTool
 from langchain_mcp_adapters.client import MultiServerMCPClient
@@ -24,11 +23,12 @@ logger = logging.getLogger(__name__)
 _CONFIG_PATH = Path(__file__).parent.parent / "mcp_servers.json"
 
 # ── Module-level state ────────────────────────────────────────────────────────
-_client: Optional[MultiServerMCPClient] = None
+_client: MultiServerMCPClient | None = None
 _tools_map: dict[str, BaseTool] = {}
 
 
 # ── Config helpers ────────────────────────────────────────────────────────────
+
 
 def _interpolate(value):
     """Recursively replace ${VAR} with env var values in strings."""
@@ -70,7 +70,8 @@ def _build_client_config(server_configs: dict) -> dict:
             logger.warning(
                 "MCP server '%s' skipped — URL is empty or invalid: %r. "
                 "Check that the corresponding env var is set in .env.",
-                name, url,
+                name,
+                url,
             )
             continue
 
@@ -88,9 +89,10 @@ def _build_client_config(server_configs: dict) -> dict:
 
 # ── Client lifecycle ──────────────────────────────────────────────────────────
 
-async def _open_client(server_configs: dict) -> tuple[Optional[MultiServerMCPClient], dict[str, BaseTool]]:
+
+async def _open_client(server_configs: dict) -> tuple[MultiServerMCPClient | None, dict[str, BaseTool]]:
     """Create a MultiServerMCPClient and discover tools.
-    
+
     We attempt to discover tools from all configured servers. If one server fails
     (e.g. 401 or network error), we log the error but continue discovering from
     others so that the agent isn't completely crippled.
@@ -100,7 +102,7 @@ async def _open_client(server_configs: dict) -> tuple[Optional[MultiServerMCPCli
 
     client_cfg = _build_client_config(server_configs)
     all_mcp_tools = {}
-    
+
     for name, config in client_cfg.items():
         try:
             logger.info("Discovering tools from MCP server: %s", name)
@@ -112,7 +114,10 @@ async def _open_client(server_configs: dict) -> tuple[Optional[MultiServerMCPCli
             logger.info("Successfully discovered %d tools from %s", len(tools), name)
         except Exception as exc:
             if "401" in str(exc):
-                logger.error("CRITICAL AUTH ERROR: MCP server '%s' rejected credentials (401 Unauthorized). Check your tokens or .env variables.", name)
+                logger.error(
+                    "CRITICAL AUTH ERROR: MCP server '%s' rejected credentials (401 Unauthorized). Check your tokens or .env variables.",
+                    name,
+                )
             else:
                 logger.error("Failed to discover tools from MCP server '%s': %s", name, exc)
 
@@ -134,13 +139,15 @@ async def _close_client():
 
 def _merge_tools(mcp_tools: dict[str, BaseTool]) -> dict[str, BaseTool]:
     """Merge MCP tools with native and mock tools. MCP wins on name collision."""
+    from api.agents.routing import route_to_main
     from api.core.mock_tools import MOCK_TOOLS
     from api.core.native_tools import NATIVE_TOOLS
-    from api.agents.routing import route_to_main
+
     return {**MOCK_TOOLS, **NATIVE_TOOLS, "route_to_main": route_to_main, **mcp_tools}
 
 
 # ── Public API ────────────────────────────────────────────────────────────────
+
 
 async def init():
     """
@@ -159,7 +166,7 @@ async def init():
     logger.info("MCP loader ready — %d tools total", len(_tools_map))
 
 
-async def reload_mcp(new_config: Optional[dict] = None) -> dict:
+async def reload_mcp(new_config: dict | None = None) -> dict:
     """
     Hot-reload trigger: reconnect MCP servers and rebuild tool map.
 
@@ -191,6 +198,7 @@ def reload_skills() -> dict:
     Returns a summary dict {skill_name: description} for the response payload.
     """
     from api.skills.registry import registry
+
     registry.scan_skills()
     _validate_skills()
     logger.info("Skills reloaded — %d skills", len(registry.catalog))
@@ -210,6 +218,7 @@ async def stop():
 
 # ── Validation ────────────────────────────────────────────────────────────────
 
+
 def _validate_skills():
     """
     Cross-check every skill's allowed-tools against the current tool map.
@@ -217,6 +226,7 @@ def _validate_skills():
     instead of discovering gaps at runtime.
     """
     from api.skills.registry import registry
+
     missing = []
     for skill_name, skill_def in registry.catalog.items():
         for tool_name in skill_def.allowed_tools:
@@ -224,7 +234,8 @@ def _validate_skills():
                 missing.append((skill_name, tool_name))
                 logger.warning(
                     "Skill '%s' declares tool '%s' — NOT found in tool map",
-                    skill_name, tool_name,
+                    skill_name,
+                    tool_name,
                 )
     if not missing:
         logger.info("Tool validation passed — all declared tools are available")

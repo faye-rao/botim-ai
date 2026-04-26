@@ -9,19 +9,18 @@ with the checkpointer. On hot-reload (MCP or skills), call create_graph() again
 and recompile.
 """
 
-from langgraph.graph import StateGraph, END
 from langchain_core.messages import AIMessage
 from langchain_core.tools import BaseTool
+from langgraph.graph import END, StateGraph
 
-from .state import AgentState
 from .nodes.guardrails import guardrails_node
 from .nodes.routing import route_node
 from .routing import ROUTE_TO_MAIN
 from .skill_agent import build_skill_graph
-from api.skills.registry import registry
-
+from .state import AgentState
 
 # ── Routing conditions ────────────────────────────────────────────────────────
+
 
 def _route_after_guardrails(state: AgentState) -> str:
     gr = state.get("guardrail_result", {})
@@ -40,6 +39,7 @@ def _route_after_skill(state: AgentState) -> str:
 
 
 # ── Mermaid trace helper ──────────────────────────────────────────────────────
+
 
 def generate_mermaid_from_graph(executed_nodes: list) -> str:
     if not executed_nodes:
@@ -72,10 +72,9 @@ def generate_mermaid_from_graph(executed_nodes: list) -> str:
             if nid not in seen_ids:
                 subgraphs_map[sg].append((nid, node, ntype))
                 seen_ids.add(nid)
-        else:
-            if nid not in seen_ids:
-                main_nodes.append((nid, node, ntype))
-                seen_ids.add(nid)
+        elif nid not in seen_ids:
+            main_nodes.append((nid, node, ntype))
+            seen_ids.add(nid)
 
     for nid, node, ntype in main_nodes:
         label = f"🔧 {node}" if ntype == "tool_call" else node
@@ -113,6 +112,7 @@ def generate_mermaid_from_graph(executed_nodes: list) -> str:
 
 
 # ── Graph factory ─────────────────────────────────────────────────────────────
+
 
 def create_graph(tools_map: dict[str, BaseTool]) -> StateGraph:
     """

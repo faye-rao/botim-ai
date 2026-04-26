@@ -1,11 +1,11 @@
+import json
 import logging
 import os
+from typing import Any
 import uuid
-import json
 
-
-import httpx
 from dotenv import load_dotenv
+import httpx
 from livekit import rtc
 from livekit.agents import (
     Agent,
@@ -13,25 +13,18 @@ from livekit.agents import (
     AgentSession,
     JobContext,
     JobProcess,
+    TurnHandlingOptions,
     cli,
-    inference,
-    room_io,
     llm,
-    TurnHandlingOptions
 )
 from livekit.agents.types import (
-    APIConnectOptions,
     DEFAULT_API_CONNECT_OPTIONS,
     NOT_GIVEN,
+    APIConnectOptions,
     NotGivenOr,
 )
-from typing import Annotated, Any
-from langchain_core.messages import SystemMessage
-from langchain_openai import ChatOpenAI
-from langgraph.graph import END, START, StateGraph, add_messages
-from livekit.plugins import noise_cancellation, silero, azure, openai, langchain
+from livekit.plugins import azure, silero
 from livekit.plugins.turn_detector.multilingual import MultilingualModel
-from typing_extensions import TypedDict
 
 logger = logging.getLogger("agent")
 
@@ -44,9 +37,6 @@ LANGUAGE_TTS_MAP: dict[str, dict[str, str]] = {
     "hi": {"language": "hi-IN", "voice": "hi-IN-MadhurNeural"},
     "tr": {"language": "tr-TR", "voice": "tr-TR-AhmetNeural"},
 }
-
-
-
 
 
 LANGGRAPH_API_URL = os.getenv("LANGGRAPH_API_URL", "http://10.0.0.5:5000/agent/chat/stream/")
@@ -139,50 +129,53 @@ class LangGraphLLMStream(llm.LLMStream):
             "input_channel": "voice",
         }
 
-        async with httpx.AsyncClient() as client:
-            async with client.stream(
+        async with (
+            httpx.AsyncClient() as client,
+            client.stream(
                 "POST",
                 self._api_url,
                 json=payload,
                 timeout=60.0,
-            ) as response:
-                response.raise_for_status()
-                current_event = None
-                async for line in response.aiter_lines():
-                    if not line:
-                        continue
-                    
-                    token = ""
-                    if line.startswith("event:"):
-                        current_event = line[len("event:"):].strip()
+            ) as response,
+        ):
+            response.raise_for_status()
+            current_event = None
+            async for line in response.aiter_lines():
+                if not line:
+                    continue
 
-                    elif line.startswith("data:"):
-                        raw = line[len("data:"):].strip()
-                        try:
-                            data = json.loads(raw)
-                        except json.JSONDecodeError:
-                            # data = raw
-                            data = {}
+                token = ""
+                if line.startswith("event:"):
+                    current_event = line[len("event:") :].strip()
 
-                        if current_event == "token":
-                            token = data.get("token", "")
+                elif line.startswith("data:"):
+                    raw = line[len("data:") :].strip()
+                    try:
+                        data = json.loads(raw)
+                    except json.JSONDecodeError:
+                        # data = raw
+                        data = {}
 
-                        if current_event in ("domain", "graph", "node_start", "node_end", "done", "error", "interrupt"):
-                            event_payload = json.dumps({"event": current_event, **data})
-                            logger.debug(f"Publishing agent event: {event_payload}")
-                            await self._room.local_participant.publish_data(
-                                event_payload.encode(),
-                                reliable=True,
-                                topic="agent_events",
-                            )
+                    if current_event == "token":
+                        token = data.get("token", "")
 
-                    if token:
-                        self._event_ch.send_nowait(
-                            llm.ChatChunk(
-                                id=request_id,
-                                delta=llm.ChoiceDelta(role="assistant", content=token),
-                            )
+                    if current_event in ("domain", "graph", "node_start", "node_end", "done", "error", "interrupt"):
+                        event_payload = json.dumps({"event": current_event, **data})
+                        logger.debug(f"Publishing agent event: {event_payload}")
+                        await self._room.local_participant.publish_data(
+                            event_payload.encode(),
+                            reliable=True,
+                            topic="agent_events",
                         )
+
+                if token:
+                    self._event_ch.send_nowait(
+                        llm.ChatChunk(
+                            id=request_id,
+                            delta=llm.ChoiceDelta(role="assistant", content=token),
+                        )
+                    )
+
 
 server = AgentServer()
 
@@ -215,7 +208,7 @@ async def entrypoint(ctx: JobContext):
             # https://docs.livekit.io/reference/agents/turn-handling-options/#interruptionoptions
             interruption={"mode": "vad"},
         ),
-        tts_text_transforms=["filter_emoji", "filter_markdown"]
+        tts_text_transforms=["filter_emoji", "filter_markdown"],
     )
 
     current_tts_lang = None
@@ -234,13 +227,9 @@ async def entrypoint(ctx: JobContext):
                 voice=tts_config["voice"],
             )
             current_tts_lang = lang_prefix
-            logger.info(
-                f"TTS language switched to {tts_config['language']} "
-                f"(voice: {tts_config['voice']})"
-            )
+            logger.info(f"TTS language switched to {tts_config['language']} (voice: {tts_config['voice']})")
 
     session.on("user_input_transcribed", on_user_input_transcribed)
-
 
     await session.start(agent=Agent(instructions=""), room=ctx.room)
 

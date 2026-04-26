@@ -1,10 +1,10 @@
+from datetime import UTC, datetime
 import logging
-from datetime import datetime, timezone
+import uuid
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel
-import uuid
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+from pydantic import BaseModel
 
 from ..memory.checkpointer import get_checkpointer
 
@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 
 
 # ── Response models ────────────────────────────────────────────────────────────
+
 
 class SessionSummary(BaseModel):
     session_id: str
@@ -27,11 +28,12 @@ class SessionListResponse(BaseModel):
 
 
 class MessageDetail(BaseModel):
-    type: str       # "user" | "agent" | "system" | "tool"
+    type: str  # "user" | "agent" | "system" | "tool"
     content: str
     timestamp: str
     domain: str | None = None
     intent: str | None = None
+
 
 class SessionDetailResponse(BaseModel):
     session_id: str
@@ -57,17 +59,16 @@ def _msg_type(msg) -> str:
     return ROLE_MAP.get(getattr(msg, "type", "unknown"), "unknown")
 
 
-
 def _format_ts(ts) -> str:
     if ts is None:
-        return datetime.now(timezone.utc).isoformat()
+        return datetime.now(UTC).isoformat()
     if isinstance(ts, datetime):
         return ts.isoformat()
     try:
         u = uuid.UUID(str(ts))
         if u.version == 1:
-            unix_ts = (u.time - 0x01b21dd213814000) / 1e7
-            return datetime.fromtimestamp(unix_ts, tz=timezone.utc).isoformat()
+            unix_ts = (u.time - 0x01B21DD213814000) / 1e7
+            return datetime.fromtimestamp(unix_ts, tz=UTC).isoformat()
     except (ValueError, AttributeError):
         pass
     return str(ts)
@@ -108,7 +109,6 @@ def _is_valid_thread(thread_id: str, user_id: str) -> bool:
     return False
 
 
-
 def _derive_last_domain(messages: list) -> str | None:
     """Return the domain of the last message"""
     for msg in reversed(messages):
@@ -130,6 +130,7 @@ def _derive_last_domain_from_json(messages: list[dict]) -> str | None:
 
 # ── Dev/memory fallback ────────────────────────────────────────────────────────
 
+
 async def _list_sessions_memory(user_id: str, checkpointer) -> "SessionListResponse":
     """Fallback for dev/memory mode — uses alist() instead of raw SQL."""
     sessions: list[SessionSummary] = []
@@ -142,16 +143,19 @@ async def _list_sessions_memory(user_id: str, checkpointer) -> "SessionListRespo
             continue
         seen_threads.add(thread_id)
         messages = checkpoint_tuple.checkpoint.get("channel_values", {}).get("messages", [])
-        sessions.append(SessionSummary(
-            session_id=thread_id,
-            title=_derive_title(messages),
-            created_at=_format_ts(getattr(checkpoint_tuple, "created_at", None)),
-        ))
+        sessions.append(
+            SessionSummary(
+                session_id=thread_id,
+                title=_derive_title(messages),
+                created_at=_format_ts(getattr(checkpoint_tuple, "created_at", None)),
+            )
+        )
     sessions.sort(key=lambda s: s.created_at, reverse=True)
     return SessionListResponse(sessions=sessions)
 
 
 # ── Endpoints ──────────────────────────────────────────────────────────────────
+
 
 @router.get("", response_model=SessionListResponse)
 async def list_sessions(user_id: str):
@@ -166,6 +170,7 @@ async def list_sessions(user_id: str):
 
         try:
             from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+
             is_postgres = isinstance(checkpointer, AsyncPostgresSaver)
         except ImportError:
             is_postgres = False
@@ -195,12 +200,11 @@ async def list_sessions(user_id: str):
             ORDER BY c.thread_id, c.checkpoint_id DESC
         """
 
-        async with checkpointer.conn.connection() as conn:
-            async with conn.cursor() as cur:
-                await cur.execute(query, (prefix,))
-                raw_rows = await cur.fetchall()
-                col_names = [desc.name for desc in cur.description]
-                rows = [dict(zip(col_names, row)) for row in raw_rows]
+        async with checkpointer.conn.connection() as conn, conn.cursor() as cur:
+            await cur.execute(query, (prefix,))
+            raw_rows = await cur.fetchall()
+            col_names = [desc.name for desc in cur.description]
+            rows = [dict(zip(col_names, row)) for row in raw_rows]
 
         sessions: list[SessionSummary] = []
         for row in rows:
@@ -216,7 +220,7 @@ async def list_sessions(user_id: str):
             if isinstance(domain, str):
                 domain = domain.strip('"') or None
 
-            #deserialize 
+            # deserialize
             messages = []
             messages_blob = row.get("messages_blob")
             if messages_blob:
@@ -227,13 +231,15 @@ async def list_sessions(user_id: str):
                 except Exception as e:
                     logger.warning(f"Failed to deserialize messages for {thread_id}: {e}")
 
-            sessions.append(SessionSummary(
-                session_id=thread_id,
-                title=_derive_title(messages),
-                created_at=created_at,
-                message_count=len(messages),
-                last_domain=domain,
-            ))
+            sessions.append(
+                SessionSummary(
+                    session_id=thread_id,
+                    title=_derive_title(messages),
+                    created_at=created_at,
+                    message_count=len(messages),
+                    last_domain=domain,
+                )
+            )
 
         sessions.sort(key=lambda s: s.created_at, reverse=True)
         return SessionListResponse(sessions=sessions)
@@ -276,21 +282,18 @@ async def get_session_detail(session_id: str, user_id: str = Query(...)):
             msg_type = _msg_type(msg)
             content = msg.content
             if isinstance(content, list):
-                content = " ".join([
-                    c.get("text", "") if isinstance(c, dict) else str(c)
-                    for c in content
-                ])
-            messages.append(MessageDetail(
-                type=msg_type,
-                content=content,
-                timestamp=_format_ts(
-                    getattr(msg, "created_at", None) or
-                    getattr(msg, "timestamp", None) or
-                    checkpoint_ts
-                ),
-                domain=last_domain,
-                intent=current_intent,
-            ))
+                content = " ".join([c.get("text", "") if isinstance(c, dict) else str(c) for c in content])
+            messages.append(
+                MessageDetail(
+                    type=msg_type,
+                    content=content,
+                    timestamp=_format_ts(
+                        getattr(msg, "created_at", None) or getattr(msg, "timestamp", None) or checkpoint_ts
+                    ),
+                    domain=last_domain,
+                    intent=current_intent,
+                )
+            )
 
         return SessionDetailResponse(
             session_id=session_id,

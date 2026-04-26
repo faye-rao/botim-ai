@@ -1,12 +1,9 @@
-import os
 import logging
-from typing import Optional, List
+import os
 
 logger = logging.getLogger(__name__)
 
-_langfuse_available = bool(
-    os.getenv("LANGFUSE_SECRET_KEY") and os.getenv("LANGFUSE_PUBLIC_KEY")
-)
+_langfuse_available = bool(os.getenv("LANGFUSE_SECRET_KEY") and os.getenv("LANGFUSE_PUBLIC_KEY"))
 
 if not _langfuse_available:
     logger.info("Langfuse keys not set — tracing disabled (dev mode)")
@@ -28,7 +25,7 @@ class _NoOpHandler:
 def get_langfuse_handler(
     user_id: str,
     session_id: str,
-    tags: Optional[List[str]] = None,
+    tags: list[str] | None = None,
 ):
     """
     Returns a Langfuse CallbackHandler for LangChain/LangGraph tracing.
@@ -38,4 +35,5 @@ def get_langfuse_handler(
         return None
 
     from langfuse.langchain import CallbackHandler
+
     return CallbackHandler()

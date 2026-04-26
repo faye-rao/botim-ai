@@ -21,20 +21,19 @@ Run:
 import asyncio
 import base64
 import csv
+from dataclasses import asdict, dataclass, field
 import json
 import os
+from pathlib import Path
 import statistics
 import time
-from dataclasses import asdict, dataclass, field
-from pathlib import Path
-from typing import Literal
 from urllib.parse import urlparse, urlunparse
 
-import httpx
-import websockets
 from dotenv import load_dotenv
+import httpx
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
+import websockets
 
 # ── Config ──────────────────────────────────────────────────────────────────
 HERE = Path(__file__).resolve().parent
@@ -55,9 +54,9 @@ CORE42_BASE_URL = os.getenv("CORE42_BASE_URL")
 CORE42_API_KEY = os.getenv("CORE42_API_KEY")
 
 LENGTH_PROMPTS: dict[str, str] = {
-    "short":  "Reply in ONE short sentence (max 15 words). Question: What is the capital of France?",
+    "short": "Reply in ONE short sentence (max 15 words). Question: What is the capital of France?",
     "medium": "Reply in exactly ONE paragraph of about 60 words. Question: Briefly describe how public transport works in a modern city.",
-    "long":   "Reply in about 300 words with multiple short paragraphs. Question: Explain how solar panels convert sunlight into electricity, covering materials, the physics, and practical considerations.",
+    "long": "Reply in about 300 words with multiple short paragraphs. Question: Explain how solar panels convert sunlight into electricity, covering materials, the physics, and practical considerations.",
 }
 
 SYS_PROMPT = "You are a helpful assistant. Follow the user's length instructions exactly."
@@ -75,8 +74,8 @@ class Trial:
     trial: int
     llm_ttft_s: float = 0.0
     llm_total_s: float = 0.0
-    tts_ttfa_s: float = 0.0            # first audio relative to TTS request start
-    end_to_end_ttfa_s: float = 0.0     # first audio relative to prompt sent
+    tts_ttfa_s: float = 0.0  # first audio relative to TTS request start
+    end_to_end_ttfa_s: float = 0.0  # first audio relative to prompt sent
     response_chars: int = 0
     error: str = ""
     extras: dict = field(default_factory=dict)
@@ -145,16 +144,18 @@ async def _run_pipeline_a(length: str, trial_idx: int) -> Trial:
     ttft = 0.0
 
     try:
-        async with websockets.connect(
-            ws_url, additional_headers={"xi-api-key": ELEVEN_API_KEY}
-        ) as ws:
+        async with websockets.connect(ws_url, additional_headers={"xi-api-key": ELEVEN_API_KEY}) as ws:
             # BOS — hand buffering to ElevenLabs via chunk_length_schedule
-            await ws.send(json.dumps({
-                "text": " ",
-                "voice_settings": {"stability": 0.5, "similarity_boost": 0.8},
-                "generation_config": {"chunk_length_schedule": WS_CHUNK_LENGTH_SCHEDULE},
-                "xi_api_key": ELEVEN_API_KEY,
-            }))
+            await ws.send(
+                json.dumps(
+                    {
+                        "text": " ",
+                        "voice_settings": {"stability": 0.5, "similarity_boost": 0.8},
+                        "generation_config": {"chunk_length_schedule": WS_CHUNK_LENGTH_SCHEDULE},
+                        "xi_api_key": ELEVEN_API_KEY,
+                    }
+                )
+            )
 
             ws_request_start = time.perf_counter()
 
@@ -264,9 +265,9 @@ async def _run_pipeline_c(length: str, trial_idx: int) -> Trial:
 
 # ── Driver ──────────────────────────────────────────────────────────────────
 PIPELINES = [
-    ("A_ws_multilingual_v2",  _run_pipeline_a),
+    ("A_ws_multilingual_v2", _run_pipeline_a),
     ("B_http_multilingual_v2", _run_pipeline_b),
-    ("C_http_eleven_v3",       _run_pipeline_c),
+    ("C_http_eleven_v3", _run_pipeline_c),
 ]
 
 
@@ -281,7 +282,7 @@ def _pct(values: list[float], p: float) -> float:
 def _summarize(trials: list[Trial]) -> str:
     lines = ["", "## End-to-end TTFA (seconds) — prompt sent → first audio byte", ""]
     header = "| pipeline | length | n | median | p95 | min | max | median LLM ttft | median LLM total |"
-    sep    = "|---|---|---|---|---|---|---|---|---|"
+    sep = "|---|---|---|---|---|---|---|---|---|"
     lines += [header, sep]
     for pname, _ in PIPELINES:
         for length in LENGTH_PROMPTS:
@@ -307,13 +308,17 @@ def _summarize(trials: list[Trial]) -> str:
 
 
 async def main() -> None:
-    missing = [k for k, v in {
-        "ELEVEN_BASE_URL": ELEVEN_BASE_URL,
-        "ELEVEN_API_KEY": ELEVEN_API_KEY,
-        "BASE_MODEL_NAME": BASE_MODEL_NAME,
-        "CORE42_BASE_URL": CORE42_BASE_URL,
-        "CORE42_API_KEY": CORE42_API_KEY,
-    }.items() if not v]
+    missing = [
+        k
+        for k, v in {
+            "ELEVEN_BASE_URL": ELEVEN_BASE_URL,
+            "ELEVEN_API_KEY": ELEVEN_API_KEY,
+            "BASE_MODEL_NAME": BASE_MODEL_NAME,
+            "CORE42_BASE_URL": CORE42_BASE_URL,
+            "CORE42_API_KEY": CORE42_API_KEY,
+        }.items()
+        if not v
+    ]
     if missing:
         raise SystemExit(f"Missing env vars: {', '.join(missing)}")
 
@@ -332,7 +337,7 @@ async def main() -> None:
         for pname, runner in PIPELINES:
             for i in range(TRIALS_PER_CELL):
                 run_idx += 1
-                print(f"[{run_idx}/{total_runs}] {pname} / {length} / trial {i+1} ... ", end="", flush=True)
+                print(f"[{run_idx}/{total_runs}] {pname} / {length} / trial {i + 1} ... ", end="", flush=True)
                 t = await runner(length, i + 1)
                 trials.append(t)
                 if t.error:

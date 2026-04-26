@@ -20,29 +20,29 @@ Key design points:
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 import json
 import os
 import re
-from typing import Annotated, Any, Dict, List, Optional
 from uuid import uuid4
-from datetime import datetime, timezone
 
 from langchain_core.messages import (
-    AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage,
+    AnyMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolMessage,
 )
 from langchain_core.tools import BaseTool
 from langchain_openai import ChatOpenAI
 from langgraph.graph import END, START, StateGraph
-from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode, tools_condition
-from typing_extensions import TypedDict
 
-from api.agents.routing import route_to_main, ROUTE_TO_MAIN
+from api.agents.routing import ROUTE_TO_MAIN, route_to_main
 from api.agents.state import AgentState, get_channel_guidelines
 from api.skills.registry import registry
 
-
 # ── LLM ──────────────────────────────────────────────────────────────────────
+
 
 def _llm() -> ChatOpenAI:
     return ChatOpenAI(
@@ -105,6 +105,7 @@ Reply with ONLY one word: CONTINUE or SWITCH\
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
+
 def _summarise_history(messages: list[AnyMessage], n: int = 8) -> str:
     lines = []
     for m in messages[-n:]:
@@ -141,9 +142,7 @@ def _clean_messages(messages: list[AnyMessage]) -> list[AnyMessage]:
             else:
                 cleaned.append(msg)
         elif isinstance(msg, ToolMessage):
-            prev_ai = next(
-                (m for m in reversed(cleaned) if getattr(m, "type", "") == "ai"), None
-            )
+            prev_ai = next((m for m in reversed(cleaned) if getattr(m, "type", "") == "ai"), None)
             if prev_ai and getattr(prev_ai, "tool_calls", []):
                 cleaned.append(msg)
         else:
@@ -170,6 +169,7 @@ def _resolve_tools(skill_name: str, tools_map: dict[str, BaseTool]) -> list[Base
 
 # ── Node factories (closed over tools_map) ────────────────────────────────────
 
+
 def _make_intent_router(tools_map: dict[str, BaseTool]):
     async def intent_router(state: AgentState) -> dict:
         messages = state["messages"]
@@ -191,12 +191,16 @@ def _make_intent_router(tools_map: dict[str, BaseTool]):
             skill_desc = all_skills[active_skill].description
 
             resp = await _llm().ainvoke(
-                [SystemMessage(content=_CONTINUE_OR_SWITCH_PROMPT.format(
-                    active_skill=active_skill,
-                    active_skill_desc=skill_desc,
-                    history=_summarise_history(messages),
-                    last_message=last_human,
-                ))],
+                [
+                    SystemMessage(
+                        content=_CONTINUE_OR_SWITCH_PROMPT.format(
+                            active_skill=active_skill,
+                            active_skill_desc=skill_desc,
+                            history=_summarise_history(messages),
+                            last_message=last_human,
+                        )
+                    )
+                ],
                 config={"tags": ["internal"]},
             )
             decision = resp.content.strip().upper()
@@ -212,18 +216,24 @@ def _make_intent_router(tools_map: dict[str, BaseTool]):
 
         # ── Fresh classification ───────────────────────────────────────────────
         completed_hint = (
-            f"NOTE: '{just_completed}' just completed and handed off. "
-            f"Do NOT re-select it. Classify what the user wants next.\n"
-        ) if just_completed else ""
+            (
+                f"NOTE: '{just_completed}' just completed and handed off. "
+                f"Do NOT re-select it. Classify what the user wants next.\n"
+            )
+            if just_completed
+            else ""
+        )
 
         recent_human = [m for m in messages[-4:] if isinstance(m, HumanMessage)]
         resp = await _llm().ainvoke(
             [
-                SystemMessage(content=_ROUTER_PROMPT.format(
-                    catalog=registry.get_tier1_catalog(),
-                    prior_skill=just_completed or active_skill or "none",
-                    completed_hint=completed_hint,
-                )),
+                SystemMessage(
+                    content=_ROUTER_PROMPT.format(
+                        catalog=registry.get_tier1_catalog(),
+                        prior_skill=just_completed or active_skill or "none",
+                        completed_hint=completed_hint,
+                    )
+                ),
                 HumanMessage(content="Classify the user intent. Skill name only."),
             ]
             + recent_human[-1:],
@@ -274,13 +284,11 @@ def _make_agent_node(tools_map: dict[str, BaseTool]):
                 "ticket_id": f"TKT-{uuid4()}",
                 "user_id": state.get("metadata", {}).get("user_id", "unknown"),
                 "category": active_skill,
-                "created_at": datetime.now(timezone.utc).isoformat(),
+                "created_at": datetime.now(UTC).isoformat(),
             }
             updates["session_ticket"] = session_ticket
 
-        ticket_line = (
-            f"session_ticket_id: {session_ticket['ticket_id']}\n" if session_ticket else ""
-        )
+        ticket_line = f"session_ticket_id: {session_ticket['ticket_id']}\n" if session_ticket else ""
 
         # Lock confirmed_transfer after the first successful get_transaction call
         confirmed_transfer = state.get("confirmed_transfer")
@@ -374,10 +382,7 @@ def _make_agent_node(tools_map: dict[str, BaseTool]):
                 response.content = response.content.replace(lang_match.group(0), "").strip()
 
         messages_to_add = [response]
-        route_called = any(
-            tc.get("name") == "route_to_main"
-            for tc in getattr(response, "tool_calls", [])
-        )
+        route_called = any(tc.get("name") == "route_to_main" for tc in getattr(response, "tool_calls", []))
 
         if route_called:
             updates["active_skill_name"] = None
@@ -386,19 +391,18 @@ def _make_agent_node(tools_map: dict[str, BaseTool]):
             updates["error_message"] = ROUTE_TO_MAIN
             # Synthetic ToolMessages — OpenAI requires each tool_call to be answered
             for tc in getattr(response, "tool_calls", []):
-                messages_to_add.append(ToolMessage(
-                    content="Router notification accepted.",
-                    tool_call_id=tc["id"],
-                    name=tc["name"],
-                ))
+                messages_to_add.append(
+                    ToolMessage(
+                        content="Router notification accepted.",
+                        tool_call_id=tc["id"],
+                        name=tc["name"],
+                    )
+                )
         else:
             updates["active_skill_name"] = active_skill
 
         # Track tools called this turn
-        new_tools = [
-            tc["name"] for tc in getattr(response, "tool_calls", [])
-            if tc["name"] != "route_to_main"
-        ]
+        new_tools = [tc["name"] for tc in getattr(response, "tool_calls", []) if tc["name"] != "route_to_main"]
         if new_tools:
             updates["tools_used"] = (state.get("tools_used") or []) + new_tools
 
@@ -409,6 +413,7 @@ def _make_agent_node(tools_map: dict[str, BaseTool]):
 
 
 # ── Routing conditions ────────────────────────────────────────────────────────
+
 
 def _route_after_intent(state: AgentState) -> str:
     if state.get("active_skill_name"):
@@ -423,6 +428,7 @@ def _should_continue(state: AgentState) -> str:
 
 
 # ── Graph factory ─────────────────────────────────────────────────────────────
+
 
 def build_skill_graph(tools_map: dict[str, BaseTool]) -> StateGraph:
     """

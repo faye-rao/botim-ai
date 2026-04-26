@@ -11,19 +11,21 @@ registry plus one entry in frontend/app-config.ts.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncIterable, Callable
+from dataclasses import dataclass
 import logging
 import os
-from collections.abc import AsyncIterable
-from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any
 
-import numpy as np
-import onnxruntime as ort
 from livekit import rtc
-from livekit.agents import Agent, JobProcess, ModelSettings, stt as agents_stt, tts as agents_tts, utils
+from livekit.agents import Agent, JobProcess, ModelSettings, utils
+from livekit.agents import stt as agents_stt
+from livekit.agents import tts as agents_tts
 from livekit.agents.types import DEFAULT_API_CONNECT_OPTIONS, APIConnectOptions, TimedString
 from livekit.plugins import azure, elevenlabs, silero
 from livekit.plugins.turn_detector.multilingual import MultilingualModel
+import numpy as np
+import onnxruntime as ort
 from transformers import WhisperFeatureExtractor
 
 logger = logging.getLogger("agent")
@@ -64,6 +66,7 @@ class AudioBuffer:
 # ---------------------------------------------------------------------------
 # STT registry
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class STTEntry:
@@ -189,6 +192,7 @@ TTS_REGISTRY: dict[str, TTSEntry] = {
 # Turn detector registry
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class DetectorEntry:
     # Factory receives the prewarmed proc.userdata and an AudioBuffer (only
@@ -234,6 +238,7 @@ DETECTOR_REGISTRY: dict[str, DetectorEntry] = {
 # ---------------------------------------------------------------------------
 # Smart-turn detector
 # ---------------------------------------------------------------------------
+
 
 def _build_ort_session(model_path: str) -> ort.InferenceSession:
     so = ort.SessionOptions()
@@ -325,6 +330,7 @@ class SmartTurnDetector:
 # BufferedTTS — wrapper used by eleven_v3
 # ---------------------------------------------------------------------------
 
+
 class BufferedTTS(agents_tts.TTS):
     def __init__(self, *, tts: agents_tts.TTS) -> None:
         super().__init__(
@@ -347,9 +353,7 @@ class BufferedTTS(agents_tts.TTS):
     ) -> agents_tts.ChunkedStream:
         return self._wrapped.synthesize(text=text, conn_options=conn_options)
 
-    def stream(
-        self, *, conn_options: APIConnectOptions = DEFAULT_API_CONNECT_OPTIONS
-    ) -> "_BufferedStream":
+    def stream(self, *, conn_options: APIConnectOptions = DEFAULT_API_CONNECT_OPTIONS) -> _BufferedStream:
         return _BufferedStream(tts=self, wrapped=self._wrapped, conn_options=conn_options)
 
     def prewarm(self) -> None:
@@ -385,9 +389,7 @@ class _BufferedStream(agents_tts.SynthesizeStream):
             if not text:
                 return
             self._mark_started()
-            async with self._wrapped.synthesize(
-                text, conn_options=self._conn_options
-            ) as tts_stream:
+            async with self._wrapped.synthesize(text, conn_options=self._conn_options) as tts_stream:
                 async for audio in tts_stream:
                     output_emitter.push(audio.frame.data.tobytes())
             output_emitter.flush()
@@ -404,6 +406,7 @@ class _BufferedStream(agents_tts.SynthesizeStream):
 # ---------------------------------------------------------------------------
 # Configurable agent with optional hooks
 # ---------------------------------------------------------------------------
+
 
 class ConfigurableAgent(Agent):
     """
@@ -492,6 +495,7 @@ class ConfigurableAgent(Agent):
 # ---------------------------------------------------------------------------
 # Prewarm
 # ---------------------------------------------------------------------------
+
 
 def prewarm(proc: JobProcess) -> None:
     """Load everything any registered component might need once per worker."""

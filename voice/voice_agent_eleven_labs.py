@@ -2,19 +2,10 @@ import logging
 import os
 
 from dotenv import load_dotenv
-from livekit.agents import (
-    Agent,
-    AgentServer,
-    AgentSession,
-    JobContext,
-    JobProcess,
-    cli,
-    TurnHandlingOptions
-)
-from livekit.plugins import silero, elevenlabs
-from livekit.plugins.turn_detector.multilingual import MultilingualModel
-
 from langgraph_llm import LangGraphLLM
+from livekit.agents import Agent, AgentServer, AgentSession, JobContext, JobProcess, TurnHandlingOptions, cli
+from livekit.plugins import elevenlabs, silero
+from livekit.plugins.turn_detector.multilingual import MultilingualModel
 
 logger = logging.getLogger("agent")
 
@@ -27,9 +18,6 @@ LANGUAGE_TTS_MAP: dict[str, dict[str, str]] = {
     "hi": {"language": "hi", "voice_id": "hpp4J3VqNfWAUOO0d1Us"},
     "tr": {"language": "tr", "voice_id": "hpp4J3VqNfWAUOO0d1Us"},
 }
-
-
-
 
 
 LANGGRAPH_API_URL = os.getenv("LANGGRAPH_API_URL", "http://10.0.0.5:5000/agent/chat/stream/")
@@ -67,8 +55,8 @@ async def entrypoint(ctx: JobContext):
             model="eleven_multilingual_v2",
             base_url=os.getenv("ELEVEN_BASE_URL"),
             api_key=os.getenv("ELEVEN_API_KEY"),
-            language="en"
-            ),
+            language="en",
+        ),
         vad=ctx.proc.userdata["vad"],
         preemptive_generation=False,
         turn_handling=TurnHandlingOptions(
@@ -76,7 +64,7 @@ async def entrypoint(ctx: JobContext):
             # https://docs.livekit.io/reference/agents/turn-handling-options/#interruptionoptions
             interruption={"mode": "vad"},
         ),
-        tts_text_transforms=["filter_emoji", "filter_markdown"]
+        tts_text_transforms=["filter_emoji", "filter_markdown"],
     )
 
     # current_tts_lang = None

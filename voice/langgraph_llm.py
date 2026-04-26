@@ -1,7 +1,7 @@
 import json
 import logging
-import uuid
 from typing import Any
+import uuid
 
 import httpx
 from livekit import rtc
@@ -106,54 +106,53 @@ class LangGraphLLMStream(llm.LLMStream):
             "input_channel": "voice",
         }
 
-        async with httpx.AsyncClient() as client:
-            async with client.stream(
-                "POST",
-                self._api_url,
-                json=payload,
-                timeout=60.0,
-            ) as response:
-                response.raise_for_status()
-                current_event = None
-                async for line in response.aiter_lines():
-                    if not line:
-                        continue
+        async with httpx.AsyncClient() as client, client.stream(
+            "POST",
+            self._api_url,
+            json=payload,
+            timeout=60.0,
+        ) as response:
+            response.raise_for_status()
+            current_event = None
+            async for line in response.aiter_lines():
+                if not line:
+                    continue
 
-                    token = ""
-                    if line.startswith("event:"):
-                        current_event = line[len("event:"):].strip()
+                token = ""
+                if line.startswith("event:"):
+                    current_event = line[len("event:") :].strip()
 
-                    elif line.startswith("data:"):
-                        raw = line[len("data:"):].strip()
-                        try:
-                            data = json.loads(raw)
-                        except json.JSONDecodeError:
-                            data = {}
+                elif line.startswith("data:"):
+                    raw = line[len("data:") :].strip()
+                    try:
+                        data = json.loads(raw)
+                    except json.JSONDecodeError:
+                        data = {}
 
-                        if current_event == "token":
-                            token = data.get("token", "")
+                    if current_event == "token":
+                        token = data.get("token", "")
 
-                        if current_event in (
-                            "domain",
-                            "graph",
-                            "node_start",
-                            "node_end",
-                            "done",
-                            "error",
-                            "interrupt",
-                        ):
-                            event_payload = json.dumps({"event": current_event, **data})
-                            logger.debug(f"Publishing agent event: {event_payload}")
-                            await self._room.local_participant.publish_data(
-                                event_payload.encode(),
-                                reliable=True,
-                                topic="agent_events",
-                            )
-
-                    if token:
-                        self._event_ch.send_nowait(
-                            llm.ChatChunk(
-                                id=request_id,
-                                delta=llm.ChoiceDelta(role="assistant", content=token),
-                            )
+                    if current_event in (
+                        "domain",
+                        "graph",
+                        "node_start",
+                        "node_end",
+                        "done",
+                        "error",
+                        "interrupt",
+                    ):
+                        event_payload = json.dumps({"event": current_event, **data})
+                        logger.debug(f"Publishing agent event: {event_payload}")
+                        await self._room.local_participant.publish_data(
+                            event_payload.encode(),
+                            reliable=True,
+                            topic="agent_events",
                         )
+
+                if token:
+                    self._event_ch.send_nowait(
+                        llm.ChatChunk(
+                            id=request_id,
+                            delta=llm.ChoiceDelta(role="assistant", content=token),
+                        )
+                    )
