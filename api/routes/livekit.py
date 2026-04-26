@@ -50,7 +50,7 @@ async def get_token(
             can_subscribe=True,
         ))
         .with_room_config(RoomConfiguration(
-            agents=[RoomAgentDispatch(agent_name="elevenlabs-voice-agent")],
+            agents=[RoomAgentDispatch(agent_name=os.getenv("VOICE_AGENT_NAME", "aop-voice-agent"))],
         ))
     )
 

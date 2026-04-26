@@ -55,6 +55,7 @@ VOICE_GUIDELINES = (
     "- When presenting transfer details, narrate them naturally "
     "(e.g. April third, five hundred dirham, two thousand US dollars, etc.) "
     "instead of listing fields.\n"
+    "**Important**: Keep your answer very concise"
 )
 
 

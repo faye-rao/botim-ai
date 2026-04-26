@@ -7,3 +7,4 @@ livekit-plugins-langchain>=1.5.1
 livekit-plugins-noise-cancellation~=0.2
 httpx
 python-dotenv
+websockets
