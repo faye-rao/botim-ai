@@ -89,11 +89,3 @@ semgrep:
       sast: gl-sast-report.json
     when: always
   <<: *on-pr-and-main
-
-# mirrors: pre-commit gitleaks hook (no GitHub Actions equivalent — GitLab-only CI job)
-gitleaks:
-  stage: security
-  image: zricethezav/gitleaks:latest
-  script:
-    - gitleaks detect --source=. --exit-code=1
-  <<: *on-pr-and-main
