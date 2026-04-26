@@ -16,6 +16,9 @@ export default {
     "jsx-a11y/label-has-associated-control": "off",
     "jsx-a11y/mouse-events-have-key-events": "off",
     "jsx-a11y/no-autofocus": "off",
+    "no-eval": "error",
+    "no-new-func": "error",
+    "no-script-url": "error",
     "no-unused-vars": [
       "error",
       {

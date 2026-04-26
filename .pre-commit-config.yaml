@@ -27,6 +27,14 @@ repos:
         types_or: [ts, tsx, javascript, jsx]
         files: ^web/
 
+      - id: bandit
+        name: bandit
+        entry: bandit -r api/ voice/ -ll --baseline bandit-baseline.json
+        language: python
+        additional_dependencies: [bandit]
+        pass_filenames: false
+        files: ^(api|voice)/.*\.py$
+
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.18.4
     hooks:
