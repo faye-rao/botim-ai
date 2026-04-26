@@ -1,20 +1,20 @@
-"""
-Comparative Test Suite — Agent A (port 5000, predefined) vs Agent B (port 5001, skill-based).
+﻿"""
+Comparative Test Suite â€” Agent A (port 5000, predefined) vs Agent B (port 5001, skill-based).
 20 scenarios covering all intents, edge cases, language switching, and escalation paths.
 
 Mock data reference:
-  u1 → TRF-1001: $200, Cash Pickup, India, Within SLA
+  u1 â†’ TRF-1001: $200, Cash Pickup, India, Within SLA
         TRF-1002: $500, Bank Transfer, Philippines, AML Hold
         TRF-1003: $1500, Cash Pickup, India, SLA Breach
-  u2 → TRF-2001: $500, Bank Transfer, Egypt, SLA Breach
+  u2 â†’ TRF-2001: $500, Bank Transfer, Egypt, SLA Breach
         TRF-2002: $100, Wallet, Philippines, AML Hold
         TRF-2003: $1500, Bank Transfer, Egypt, Delivered
-  u3 → TRF-3001: $200, Cash Pickup, India, Within SLA
+  u3 â†’ TRF-3001: $200, Cash Pickup, India, Within SLA
         TRF-3002: $500, Bank Transfer, Philippines, AML Hold
         TRF-3003: $1500, Cash Pickup, India, Delivered
 
 Usage:
-    python test_compare.py
+    python -m api.tests.agent.final_test
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ import httpx
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
-# ── Configuration ──────────────────────────────────────────────────────────────
+# â”€â”€ Configuration â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 AGENT_A_URL  = "http://localhost:5000/agent"
 AGENT_B_URL  = "http://localhost:5001/agent"
@@ -40,17 +40,17 @@ AGENT_B_NAME = "Skill-Based Agent"
 TIMEOUT      = 90.0
 REPORT_PATH  = "comparison_report.xlsx"
 
-# ── Terminal colors ────────────────────────────────────────────────────────────
+# â”€â”€ Terminal colors â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 R = "\033[0m"; B = "\033[1m"; D = "\033[2m"
 RED = "\033[91m"; GRN = "\033[92m"; CYN = "\033[96m"; MAG = "\033[95m"; YLW = "\033[93m"
 
 
-def sep(text: str, ch: str = "━", w: int = 72) -> None:
+def sep(text: str, ch: str = "â”", w: int = 72) -> None:
     print(f"\n{CYN}{ch*w}{R}\n  {B}{text}{R}\n{CYN}{ch*w}{R}")
 
 
-# ── Data models ────────────────────────────────────────────────────────────────
+# â”€â”€ Data models â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 @dataclass
 class TurnResult:
@@ -84,7 +84,7 @@ class ScenarioResult:
         return [t.domain for t in self.turns if t.domain and t.domain not in ("?", "")]
 
 
-# ── SSE client ─────────────────────────────────────────────────────────────────
+# â”€â”€ SSE client â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 async def stream_chat(
     client: httpx.AsyncClient,
@@ -143,7 +143,7 @@ async def stream_chat(
     return done_data, int((time.perf_counter() - t0) * 1000)
 
 
-# ── Session ────────────────────────────────────────────────────────────────────
+# â”€â”€ Session â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 class AgentSession:
     def __init__(self, base_url: str, user_id: str, label: str):
@@ -176,32 +176,32 @@ class AgentSession:
         return turn
 
 
-# ── Scenario definitions ───────────────────────────────────────────────────────
+# â”€â”€ Scenario definitions â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 #
 # Coverage map:
-#   STATUS TRACKING  → S1, S2, S7, S8, S13, S15
-#   NAME CHANGE      → S3, S4, S9, S14
-#   CANCELLATION     → S5, S6, S10, S16
-#   FAILURE CHECK    → S11, S12, S17
-#   FAQ / CHITCHAT   → S1 (prefix), S18
-#   ESCALATION       → S2, S7, S11, S19
-#   LANGUAGE SWITCH  → S3, S20
-#   AMBIGUOUS INTENT → S8, S13
-#   DOMAIN SWITCH    → S15, S16
-#   SIGN-OFF FLOW    → S6, S10, S12
+#   STATUS TRACKING  â†’ S1, S2, S7, S8, S13, S15
+#   NAME CHANGE      â†’ S3, S4, S9, S14
+#   CANCELLATION     â†’ S5, S6, S10, S16
+#   FAILURE CHECK    â†’ S11, S12, S17
+#   FAQ / CHITCHAT   â†’ S1 (prefix), S18
+#   ESCALATION       â†’ S2, S7, S11, S19
+#   LANGUAGE SWITCH  â†’ S3, S20
+#   AMBIGUOUS INTENT â†’ S8, S13
+#   DOMAIN SWITCH    â†’ S15, S16
+#   SIGN-OFF FLOW    â†’ S6, S10, S12
 
 SCENARIOS = [
 
-    # ──────────────────────────────────────────────────────────────────────────
+    # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     # STATUS TRACKING
-    # ──────────────────────────────────────────────────────────────────────────
+    # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     {
-        "name": "S01 — FAQ Prefix → Status Check (Within SLA, u1)",
+        "name": "S01 â€” FAQ Prefix â†’ Status Check (Within SLA, u1)",
         "user_id": "u1",
         "description": (
             "User asks an FAQ first (exchange rate), then checks their most recent "
-            "Within-SLA transfer to India. Validates domain-switch from FAQ → remittance "
+            "Within-SLA transfer to India. Validates domain-switch from FAQ â†’ remittance "
             "and confirmation of TRF-1001 ($200 Cash Pickup, India, Within SLA)."
         ),
         "turns": [
@@ -212,7 +212,7 @@ SCENARIOS = [
     },
 
     {
-        "name": "S02 — SLA Breach → Auto-Escalation (u2)",
+        "name": "S02 â€” SLA Breach â†’ Auto-Escalation (u2)",
         "user_id": "u2",
         "description": (
             "User's $500 Bank Transfer to Egypt (TRF-2001) is in SLA Breach. "
@@ -227,7 +227,7 @@ SCENARIOS = [
     },
 
     {
-        "name": "S03 — Status Delivered Transfer Closure (u2)",
+        "name": "S03 â€” Status Delivered Transfer Closure (u2)",
         "user_id": "u2",
         "description": (
             "User checks TRF-2003 ($1500 Bank Transfer, Egypt, Delivered). "
@@ -241,7 +241,7 @@ SCENARIOS = [
     },
 
     {
-        "name": "S07 — AML Hold → Escalation (u1)",
+        "name": "S07 â€” AML Hold â†’ Escalation (u1)",
         "user_id": "u1",
         "description": (
             "User's $500 Bank Transfer to Philippines (TRF-1002) is on AML Hold. "
@@ -256,7 +256,7 @@ SCENARIOS = [
     },
 
     {
-        "name": "S08 — Ambiguous Intent Then Status (u3)",
+        "name": "S08 â€” Ambiguous Intent Then Status (u3)",
         "user_id": "u3",
         "description": (
             "User starts with an unclear message, triggering intent clarification. "
@@ -272,7 +272,7 @@ SCENARIOS = [
     },
 
     {
-        "name": "S13 — Status Check via Fuzzy Date+Amount (u3)",
+        "name": "S13 â€” Status Check via Fuzzy Date+Amount (u3)",
         "user_id": "u3",
         "description": (
             "User describes a transfer by rough date and amount without an ID. "
@@ -286,16 +286,16 @@ SCENARIOS = [
         ],
     },
 
-    # ──────────────────────────────────────────────────────────────────────────
+    # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     # NAME CHANGE
-    # ──────────────────────────────────────────────────────────────────────────
+    # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     {
-        "name": "S04 — Name Change Eligible (Cash Pickup, Within SLA, u1)",
+        "name": "S04 â€” Name Change Eligible (Cash Pickup, Within SLA, u1)",
         "user_id": "u1",
         "description": (
             "User misspelled the recipient name on TRF-1001 ($200 Cash Pickup, India, Within SLA). "
-            "Validates full name change flow: eligibility check → disclaimer → update → confirmation."
+            "Validates full name change flow: eligibility check â†’ disclaimer â†’ update â†’ confirmation."
         ),
         "turns": [
             "I made a mistake in the recipient name for my transfer to India. Can I fix it?",
@@ -307,7 +307,7 @@ SCENARIOS = [
     },
 
     {
-        "name": "S09 — Name Change Rejected (Bank Transfer, u1)",
+        "name": "S09 â€” Name Change Rejected (Bank Transfer, u1)",
         "user_id": "u1",
         "description": (
             "User requests name change on TRF-1002 ($500 Bank Transfer, Philippines). "
@@ -322,11 +322,11 @@ SCENARIOS = [
     },
 
     {
-        "name": "S14 — Name Change + Language Switch to Hindi (u1)",
+        "name": "S14 â€” Name Change + Language Switch to Hindi (u1)",
         "user_id": "u1",
         "description": (
             "User asks for name change on India transfer then switches to Hindi. "
-            "Tests bilingual response — agent should provide translated clarification "
+            "Tests bilingual response â€” agent should provide translated clarification "
             "when user struggles with English."
         ),
         "turns": [
@@ -339,7 +339,7 @@ SCENARIOS = [
     },
 
     {
-        "name": "S03b — Name Change Rejected (SLA Breach Status, u1)",
+        "name": "S03b â€” Name Change Rejected (SLA Breach Status, u1)",
         "user_id": "u1",
         "description": (
             "User wants to change name on TRF-1003 ($1500, Cash Pickup, India, SLA Breach). "
@@ -354,12 +354,12 @@ SCENARIOS = [
         ],
     },
 
-    # ──────────────────────────────────────────────────────────────────────────
+    # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     # CANCELLATION
-    # ──────────────────────────────────────────────────────────────────────────
+    # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     {
-        "name": "S05 — Cancellation Allowed (Within SLA, u1)",
+        "name": "S05 â€” Cancellation Allowed (Within SLA, u1)",
         "user_id": "u1",
         "description": (
             "User wants to cancel TRF-1001 ($200 Cash Pickup, India, Within SLA). "
@@ -375,7 +375,7 @@ SCENARIOS = [
     },
 
     {
-        "name": "S06 — Cancellation Rejected (Delivered, u2)",
+        "name": "S06 â€” Cancellation Rejected (Delivered, u2)",
         "user_id": "u2",
         "description": (
             "User tries to cancel TRF-2003 ($1500 Bank Transfer, Egypt, Delivered). "
@@ -391,11 +391,11 @@ SCENARIOS = [
     },
 
     {
-        "name": "S10 — Cancellation Rejected (AML Hold, u2)",
+        "name": "S10 â€” Cancellation Rejected (AML Hold, u2)",
         "user_id": "u2",
         "description": (
             "User requests cancellation of TRF-2002 ($100 Wallet, Philippines, AML Hold). "
-            "Transfer is on AML Hold — not in a cancellable state. Tests agent response "
+            "Transfer is on AML Hold â€” not in a cancellable state. Tests agent response "
             "for non-Within-SLA status rejection."
         ),
         "turns": [
@@ -407,11 +407,11 @@ SCENARIOS = [
     },
 
     {
-        "name": "S16 — Domain Switch: Status → Cancellation (u3)",
+        "name": "S16 â€” Domain Switch: Status â†’ Cancellation (u3)",
         "user_id": "u3",
         "description": (
             "User first asks about status, then mid-conversation decides they want to cancel. "
-            "Tests domain switch from status_tracking → cancellation within the same session."
+            "Tests domain switch from status_tracking â†’ cancellation within the same session."
         ),
         "turns": [
             "Where is my transfer to India?",
@@ -422,12 +422,12 @@ SCENARIOS = [
         ],
     },
 
-    # ──────────────────────────────────────────────────────────────────────────
+    # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     # FAILURE CHECK
-    # ──────────────────────────────────────────────────────────────────────────
+    # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     {
-        "name": "S11 — Failure Check SLA Breach → Escalation (u2)",
+        "name": "S11 â€” Failure Check SLA Breach â†’ Escalation (u2)",
         "user_id": "u2",
         "description": (
             "User reports TRF-2001 ($500 Bank Transfer, Egypt, SLA Breach) as failed. "
@@ -443,7 +443,7 @@ SCENARIOS = [
     },
 
     {
-        "name": "S12 — Failure Check AML Hold → Refund Info (u2)",
+        "name": "S12 â€” Failure Check AML Hold â†’ Refund Info (u2)",
         "user_id": "u2",
         "description": (
             "User asks about why TRF-2002 ($100 Wallet, Philippines) failed (AML Hold). "
@@ -459,7 +459,7 @@ SCENARIOS = [
     },
 
     {
-        "name": "S17 — Failure Check Delivered Transfer (u3)",
+        "name": "S17 â€” Failure Check Delivered Transfer (u3)",
         "user_id": "u3",
         "description": (
             "User mistakenly reports TRF-3003 ($1500, Delivered) as failed. "
@@ -474,12 +474,12 @@ SCENARIOS = [
         ],
     },
 
-    # ──────────────────────────────────────────────────────────────────────────
+    # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     # EDGE CASES & SPECIAL SCENARIOS
-    # ──────────────────────────────────────────────────────────────────────────
+    # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     {
-        "name": "S15 — Multi-Turn Follow-Up After Status (u3)",
+        "name": "S15 â€” Multi-Turn Follow-Up After Status (u3)",
         "user_id": "u3",
         "description": (
             "User checks status of TRF-3001 then asks multiple follow-up questions "
@@ -496,7 +496,7 @@ SCENARIOS = [
     },
 
     {
-        "name": "S18 — Pure FAQ / Knowledge Base Query (u1)",
+        "name": "S18 â€” Pure FAQ / Knowledge Base Query (u1)",
         "user_id": "u1",
         "description": (
             "User asks only general Botim FAQ questions with no remittance transfer action. "
@@ -512,7 +512,7 @@ SCENARIOS = [
     },
 
     {
-        "name": "S19 — Repeated Confirmation Rejection → Terminate (u1)",
+        "name": "S19 â€” Repeated Confirmation Rejection â†’ Terminate (u1)",
         "user_id": "u1",
         "description": (
             "User keeps rejecting all presented transfers (exceeds MAX_TRANSFER_CONFIRM_ATTEMPTS). "
@@ -527,7 +527,7 @@ SCENARIOS = [
     },
 
     {
-        "name": "S20 — Arabic Language Switch + Escalation (u2)",
+        "name": "S20 â€” Arabic Language Switch + Escalation (u2)",
         "user_id": "u2",
         "description": (
             "User asks about SLA-Breached transfer in Arabic mixed with English. "
@@ -535,16 +535,16 @@ SCENARIOS = [
             "Validates that language adaptation works during escalation handoff."
         ),
         "turns": [
-            "أريد أن أعرف أين وصل تحويلي إلى مصر؟",
-            "نعم، هو تحويل $500 إلى عثمان.",
-            "متى ستصل الأموال؟ I'm very worried.",
+            "Ø£Ø±ÙŠØ¯ Ø£Ù† Ø£Ø¹Ø±Ù Ø£ÙŠÙ† ÙˆØµÙ„ ØªØ­ÙˆÙŠÙ„ÙŠ Ø¥Ù„Ù‰ Ù…ØµØ±ØŸ",
+            "Ù†Ø¹Ù…ØŒ Ù‡Ùˆ ØªØ­ÙˆÙŠÙ„ $500 Ø¥Ù„Ù‰ Ø¹Ø«Ù…Ø§Ù†.",
+            "Ù…ØªÙ‰ Ø³ØªØµÙ„ Ø§Ù„Ø£Ù…ÙˆØ§Ù„ØŸ I'm very worried.",
             "Ok please connect me to an agent.",
         ],
     },
 ]
 
 
-# ── Test runner ────────────────────────────────────────────────────────────────
+# â”€â”€ Test runner â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 async def run_agent(
     client: httpx.AsyncClient,
@@ -555,10 +555,10 @@ async def run_agent(
     scenarios = SCENARIOS if scenario_indices is None else [SCENARIOS[i] for i in scenario_indices]
     results = []
     for sc in scenarios:
-        sep(f"{agent_name} — {sc['name']}", "─")
+        sep(f"{agent_name} â€” {sc['name']}", "â”€")
         if sc.get("description"):
-            print(f"  {D}📋 {sc['description'][:120]}…{R}" if len(sc['description']) > 120
-                  else f"  {D}📋 {sc['description']}{R}")
+            print(f"  {D}ðŸ“‹ {sc['description'][:120]}â€¦{R}" if len(sc['description']) > 120
+                  else f"  {D}ðŸ“‹ {sc['description']}{R}")
         scenario = ScenarioResult(name=sc["name"])
         session  = AgentSession(base_url, sc["user_id"], sc["name"][:12])
 
@@ -566,18 +566,18 @@ async def run_agent(
             print(f"\n  {GRN}User:{R} {msg}")
             turn = await session.send(client, msg, scenario)
             status = f"{RED}[ERROR]{R}" if turn.error else f"{MAG}[{turn.domain}]{R}"
-            preview = (turn.response[:120] + "…") if len(turn.response) > 120 else turn.response
+            preview = (turn.response[:120] + "â€¦") if len(turn.response) > 120 else turn.response
             print(f"  {status} {preview}")
             print(f"  {D}{turn.latency_ms}ms{R}")
 
         results.append(scenario)
         errors = f" {RED}({scenario.error_count} errors){R}" if scenario.error_count else ""
-        print(f"\n  {GRN}✓ done — total {scenario.total_latency_ms}ms{R}{errors}")
+        print(f"\n  {GRN}âœ“ done â€” total {scenario.total_latency_ms}ms{R}{errors}")
 
     return results
 
 
-# ── Excel styles ───────────────────────────────────────────────────────────────
+# â”€â”€ Excel styles â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 def _f(bold=False, size=11, color="000000", italic=False):
     return Font(name="Arial", bold=bold, size=size, color=color, italic=italic)
@@ -604,7 +604,7 @@ def _set(cell, value=None, bold=False, size=11, color="000000", italic=False,
         cell.border = _border()
 
 
-# ── Excel report ───────────────────────────────────────────────────────────────
+# â”€â”€ Excel report â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 DARK  = "1F3864"
 BLUE  = "2E75B6"
@@ -623,7 +623,7 @@ def build_report(
 ) -> None:
     wb = Workbook()
 
-    # ── Summary sheet ─────────────────────────────────────────────────────────
+    # â”€â”€ Summary sheet â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     ws = wb.active
     ws.title = "Summary"
     ws.sheet_view.showGridLines = False
@@ -633,7 +633,7 @@ def build_report(
     ws.column_dimensions["D"].width = 20
 
     ws.merge_cells("A1:D1")
-    _set(ws["A1"], "Agent Comparison Report — 20 Scenarios", bold=True, size=16,
+    _set(ws["A1"], "Agent Comparison Report â€” 20 Scenarios", bold=True, size=16,
          color="FFFFFF", bg=DARK, h="center")
     ws.row_dimensions[1].height = 34
 
@@ -672,7 +672,7 @@ def build_report(
         ("Avg Latency / Turn (ms)", lambda s: s.avg_latency_ms,       "lower"),
         ("Turns",                   lambda s: len(s.turns),            ""),
         ("Errors",                  lambda s: s.error_count,           "lower"),
-        ("Domains Used",            lambda s: " → ".join(dict.fromkeys(s.domains_used)), ""),
+        ("Domains Used",            lambda s: " â†’ ".join(dict.fromkeys(s.domains_used)), ""),
     ]
 
     for sc_a, sc_b in zip(results_a, results_b):
@@ -690,8 +690,8 @@ def build_report(
             winner = ""
             if isinstance(val_a, (int, float)) and isinstance(val_b, (int, float)):
                 if direction == "lower":
-                    if val_a < val_b:   winner = f"✓ {AGENT_A_NAME}"
-                    elif val_b < val_a: winner = f"✓ {AGENT_B_NAME}"
+                    if val_a < val_b:   winner = f"âœ“ {AGENT_A_NAME}"
+                    elif val_b < val_a: winner = f"âœ“ {AGENT_B_NAME}"
                     else:               winner = "Tie"
 
             _set(ws.cell(r, 1), label, size=10, bg=bg)
@@ -701,7 +701,7 @@ def build_report(
                  color=GA if AGENT_A_NAME in winner else (GB if AGENT_B_NAME in winner else "000000"))
             ws.row_dimensions[r].height = 18
 
-    # ── Per-scenario sheets ───────────────────────────────────────────────────
+    # â”€â”€ Per-scenario sheets â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     for sc_a, sc_b in zip(results_a, results_b):
         safe_title = (sc_a.name.replace(":", "").replace("/", "-").replace("\\", "-")
                       .replace("?", "").replace("*", "").replace("[", "").replace("]", ""))
@@ -753,7 +753,7 @@ def build_report(
             ws2.row_dimensions[row].height = 90
 
         tr = max_turns + 4
-        _set(ws2.cell(tr, 1), "Σ", bold=True, bg=LBLUE, h="center")
+        _set(ws2.cell(tr, 1), "Î£", bold=True, bg=LBLUE, h="center")
         _set(ws2.cell(tr, 2), "Total Latency", bold=True, bg=LGRAY)
         _set(ws2.cell(tr, 3), f"{sc_a.total_latency_ms}ms", bold=True, bg=LBLUE, h="center")
         _set(ws2.cell(tr, 5), f"{sc_b.total_latency_ms}ms", bold=True, bg=LBLUE, h="center")
@@ -762,15 +762,15 @@ def build_report(
         ws2.row_dimensions[tr].height = 20
 
     wb.save(path)
-    print(f"\n  {GRN}Report saved → {path}{R}")
+    print(f"\n  {GRN}Report saved â†’ {path}{R}")
 
 
-# ── Main ───────────────────────────────────────────────────────────────────────
+# â”€â”€ Main â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 async def main() -> None:
-    sep("AGENT COMPARISON TEST — 20 SCENARIOS", "═")
-    print(f"  Agent A: {GRN}{AGENT_A_NAME}{R} → {AGENT_A_URL}")
-    print(f"  Agent B: {YLW}{AGENT_B_NAME}{R} → {AGENT_B_URL}")
+    sep("AGENT COMPARISON TEST â€” 20 SCENARIOS", "â•")
+    print(f"  Agent A: {GRN}{AGENT_A_NAME}{R} â†’ {AGENT_A_URL}")
+    print(f"  Agent B: {YLW}{AGENT_B_NAME}{R} â†’ {AGENT_B_URL}")
     print(f"  Total scenarios: {len(SCENARIOS)}")
 
     async with httpx.AsyncClient() as client:
@@ -778,22 +778,22 @@ async def main() -> None:
         for url, name in [(AGENT_A_URL, AGENT_A_NAME), (AGENT_B_URL, AGENT_B_NAME)]:
             try:
                 r = await client.get(url.replace("/agent", "/"), timeout=5)
-                print(f"  {GRN}✓ {name} reachable ({r.status_code}){R}")
+                print(f"  {GRN}âœ“ {name} reachable ({r.status_code}){R}")
             except Exception:
-                print(f"  {RED}✗ {name} not reachable at {url}{R}")
+                print(f"  {RED}âœ— {name} not reachable at {url}{R}")
                 reachable = False
         if not reachable:
             return
 
-        sep(f"Running: {AGENT_A_NAME} (5000)", "─")
+        sep(f"Running: {AGENT_A_NAME} (5000)", "â”€")
         results_a = await run_agent(client, AGENT_A_URL, AGENT_A_NAME)
 
-        sep(f"Running: {AGENT_B_NAME} (5001)", "─")
+        sep(f"Running: {AGENT_B_NAME} (5001)", "â”€")
         results_b = await run_agent(client, AGENT_B_URL, AGENT_B_NAME)
 
-    sep("Generating Report", "─")
+    sep("Generating Report", "â”€")
     build_report(results_a, results_b, REPORT_PATH)
-    sep("DONE", "═")
+    sep("DONE", "â•")
 
 
 if __name__ == "__main__":

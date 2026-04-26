@@ -6,8 +6,8 @@ cross-references them against our local wrappers, and runs a
 lightweight smoke test to confirm the connection is alive.
 
 Usage:
-    python -m tests.test_mcp_discovery
-    python -m tests.test_mcp_discovery --smoke     # include live tool call
+    python -m api.tests.mcp.test_mcp_discovery
+    python -m api.tests.mcp.test_mcp_discovery --smoke     # include live tool call
 """
 
 import asyncio
