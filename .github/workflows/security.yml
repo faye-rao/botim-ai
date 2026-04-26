@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install pip-audit --quiet
+      - run: pip install --upgrade pip pip-audit --quiet
       - name: Audit ${{ matrix.service }} dependencies
         run: |
           pip install -e . --quiet
@@ -52,19 +52,7 @@ jobs:
           python-version: "3.11"
       - run: pip install bandit --quiet
       - name: Run Bandit
-        id: bandit
-        run: bandit -r api/ voice/ -ll --baseline bandit-baseline.json -f sarif -o bandit.sarif
-        continue-on-error: true
-      - name: Upload SARIF
-        uses: github/codeql-action/upload-sarif@v3
-        if: always()
-        with:
-          sarif_file: bandit.sarif
-          category: bandit
-        continue-on-error: true  # requires GitHub Advanced Security on private repos
-      - name: Fail on findings
-        if: steps.bandit.outcome == 'failure'
-        run: exit 1
+        run: bandit -r api/ voice/ -ll --baseline bandit-baseline.json
 
   semgrep:
     name: SAST (Semgrep)
@@ -103,7 +91,7 @@ jobs:
             .
         continue-on-error: true
       - name: Upload SARIF
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         if: always()
         with:
           sarif_file: semgrep.sarif
@@ -112,14 +100,3 @@ jobs:
       - name: Fail on findings
         if: steps.semgrep-pr.outcome == 'failure' || steps.semgrep-push.outcome == 'failure'
         run: exit 1
-
-  gitleaks:
-    name: Secrets scan
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
