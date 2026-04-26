@@ -15,6 +15,7 @@ from collections.abc import AsyncIterable, Callable
 from dataclasses import dataclass
 import logging
 import os
+from pathlib import Path
 from typing import Any
 
 from livekit import rtc
@@ -37,12 +38,7 @@ logger = logging.getLogger("agent")
 
 SMART_TURN_MODEL_PATH = os.getenv(
     "SMART_TURN_MODEL_PATH",
-    os.path.join(
-        os.path.dirname(os.path.abspath(__file__)),
-        "models",
-        "smart_turn",
-        "smart-turn-v3.2-cpu.onnx",
-    ),
+    str(Path(__file__).resolve().parent / "models" / "smart_turn" / "smart-turn-v3.2-cpu.onnx"),
 )
 SMART_TURN_SAMPLE_RATE = 16000
 

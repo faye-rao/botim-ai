@@ -6,7 +6,7 @@ export default function IndexPage() {
 
   useEffect(() => {
     router.replace("/playground");
-  }, []);
+  }, [router]);
 
   return null;
 }

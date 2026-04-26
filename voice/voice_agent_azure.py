@@ -105,10 +105,7 @@ class LangGraphLLMStream(llm.LLMStream):
                 continue
             role = item.role
             # Flatten content list to a single string
-            text_parts = []
-            for part in item.content:
-                if isinstance(part, str):
-                    text_parts.append(part)
+            text_parts = [part for part in item.content if isinstance(part, str)]
             if text_parts:
                 messages.append({"role": role, "content": "".join(text_parts)})
         return messages

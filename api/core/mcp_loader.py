@@ -44,7 +44,7 @@ def load_server_configs(path: Path = _CONFIG_PATH) -> dict:
     if not path.exists():
         logger.warning("mcp_servers.json not found at %s — no MCP servers configured", path)
         return {}
-    with open(path, encoding="utf-8") as f:
+    with path.open(encoding="utf-8") as f:
         raw = json.load(f)
     return _interpolate(raw)
 
@@ -114,12 +114,13 @@ async def _open_client(server_configs: dict) -> tuple[MultiServerMCPClient | Non
             logger.info("Successfully discovered %d tools from %s", len(tools), name)
         except Exception as exc:
             if "401" in str(exc):
-                logger.error(
-                    "CRITICAL AUTH ERROR: MCP server '%s' rejected credentials (401 Unauthorized). Check your tokens or .env variables.",
+                logger.exception(
+                    "CRITICAL AUTH ERROR: MCP server '%s' rejected credentials "
+                    "(401 Unauthorized). Check your tokens or .env variables.",
                     name,
                 )
             else:
-                logger.error("Failed to discover tools from MCP server '%s': %s", name, exc)
+                logger.exception("Failed to discover tools from MCP server '%s': %s", name, exc)
 
     if not all_mcp_tools:
         logger.warning("No MCP tools could be discovered from any server.")

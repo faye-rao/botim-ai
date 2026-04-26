@@ -51,15 +51,14 @@ async def guardrails_node(state: AgentState) -> dict:
                 "messages": [AIMessage(content=get_blocked_response(l1_res.get("category", "unknown")))],
             }
 
-    if guardrail_config.layer2_enabled:
-        if any(kw in user_text.lower() for kw in SUSPICIOUS_KEYWORDS):
-            l2_res = await run_layer2_llm_classifier(user_text)
-            if l2_res["result"] == "blocked":
-                l2_res["latency_ms"] = int((time.time() - start_time) * 1000)
-                return {
-                    "guardrail_result": l2_res,
-                    "messages": [AIMessage(content=get_blocked_response(l2_res.get("category", "unknown")))],
-                }
+    if guardrail_config.layer2_enabled and any(kw in user_text.lower() for kw in SUSPICIOUS_KEYWORDS):
+        l2_res = await run_layer2_llm_classifier(user_text)
+        if l2_res["result"] == "blocked":
+            l2_res["latency_ms"] = int((time.time() - start_time) * 1000)
+            return {
+                "guardrail_result": l2_res,
+                "messages": [AIMessage(content=get_blocked_response(l2_res.get("category", "unknown")))],
+            }
 
     latency_ms = int((time.time() - start_time) * 1000)
     return {"guardrail_result": {"result": "passed", "latency_ms": latency_ms}}

@@ -8,6 +8,10 @@ from pydantic import BaseModel
 
 from ..memory.checkpointer import get_checkpointer
 
+_TITLE_MAX_LEN = 60
+_THREAD_PARTS_TWO = 2
+_THREAD_PARTS_THREE = 3
+
 router = APIRouter(prefix="/sessions", tags=["history"])
 logger = logging.getLogger(__name__)
 
@@ -79,7 +83,7 @@ def _derive_title(messages: list) -> str:
     for msg in messages:
         if getattr(msg, "type", "") == "human" and msg.content:
             title = msg.content.strip().replace("\n", " ")
-            return title[:60] + "..." if len(title) > 60 else title
+            return title[:_TITLE_MAX_LEN] + "..." if len(title) > _TITLE_MAX_LEN else title
     return "Chat session"
 
 
@@ -90,7 +94,7 @@ def _derive_title_from_json(messages: list[dict]) -> str:
             content = msg.get("content", "")
             if isinstance(content, str) and content.strip():
                 title = content.strip().replace("\n", " ")
-                return title[:60] + "..." if len(title) > 60 else title
+                return title[:_TITLE_MAX_LEN] + "..." if len(title) > _TITLE_MAX_LEN else title
     return "Chat session"
 
 
@@ -102,9 +106,9 @@ def _is_valid_thread(thread_id: str, user_id: str) -> bool:
     if not thread_id.startswith(f"{user_id}::"):
         return False
     parts = thread_id.split("::")
-    if len(parts) == 2:
+    if len(parts) == _THREAD_PARTS_TWO:
         return True
-    if len(parts) == 3:
+    if len(parts) == _THREAD_PARTS_THREE:
         return parts[2] not in ("", "None")
     return False
 
@@ -246,7 +250,7 @@ async def list_sessions(user_id: str):
 
     except Exception as e:
         logger.error(f"Error listing sessions for user {user_id}: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to list sessions")
+        raise HTTPException(status_code=500, detail="Failed to list sessions") from e
 
 
 @router.get("/detail", response_model=SessionDetailResponse)
@@ -263,10 +267,14 @@ async def get_session_detail(session_id: str, user_id: str = Query(...)):
         config = {"configurable": {"thread_id": session_id}}
 
         checkpoint_tuple = await checkpointer.aget_tuple(config)
+    except Exception as e:
+        logger.error(f"Error fetching session {session_id}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to fetch session detail") from e
 
-        if not checkpoint_tuple:
-            raise HTTPException(status_code=404, detail="Session not found")
+    if not checkpoint_tuple:
+        raise HTTPException(status_code=404, detail="Session not found")
 
+    try:
         channel_values = checkpoint_tuple.checkpoint.get("channel_values", {})
         raw_messages = channel_values.get("messages", [])
         checkpoint_ts = _format_ts(getattr(checkpoint_tuple, "created_at", None))
@@ -302,8 +310,6 @@ async def get_session_detail(session_id: str, user_id: str = Query(...)):
             messages=messages,
         )
 
-    except HTTPException:
-        raise
     except Exception as e:
         logger.error(f"Error fetching session {session_id}: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to fetch session detail")
+        raise HTTPException(status_code=500, detail="Failed to fetch session detail") from e

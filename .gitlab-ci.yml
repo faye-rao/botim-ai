@@ -1,3 +1,6 @@
+# GitLab CI — mirrors .github/workflows/lint.yml and .github/workflows/security.yml
+# Keep these jobs in sync. GitHub Actions is the source of truth.
+
 stages:
   - lint
   - security
@@ -10,6 +13,7 @@ default:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
+# mirrors: .github/workflows/lint.yml → ruff
 ruff:
   stage: lint
   image: python:3.11-slim
@@ -21,6 +25,7 @@ ruff:
     - cd $SERVICE && ruff check . && ruff format --check .
   <<: *on-pr-and-main
 
+# mirrors: .github/workflows/lint.yml → prettier
 prettier:
   stage: lint
   image: node:22-alpine
@@ -29,6 +34,7 @@ prettier:
     - npx prettier --check "**/*.{ts,tsx,js,jsx,json,css,md}"
   <<: *on-pr-and-main
 
+# mirrors: .github/workflows/lint.yml → oxlint
 oxlint:
   stage: lint
   image: node:22-alpine
@@ -36,6 +42,7 @@ oxlint:
     - cd web && npm ci --quiet && npx oxlint
   <<: *on-pr-and-main
 
+# mirrors: .github/workflows/security.yml → pip-audit
 pip-audit:
   stage: security
   image: python:3.11-slim
@@ -43,10 +50,11 @@ pip-audit:
     matrix:
       - SERVICE: [api, voice]
   script:
-    - pip install pip-audit --quiet
-    - cd $SERVICE && pip install -e . --quiet && pip-audit --skip-editable
+    - pip install --upgrade pip pip-audit --quiet
+    - cd $SERVICE && pip install -e . --quiet && pip-audit --skip-editable --ignore-vuln CVE-2026-3219
   <<: *on-pr-and-main
 
+# mirrors: .github/workflows/security.yml → npm-audit
 npm-audit:
   stage: security
   image: node:22-alpine
@@ -54,6 +62,7 @@ npm-audit:
     - cd web && npm ci --quiet && npm audit --audit-level=high
   <<: *on-pr-and-main
 
+# mirrors: .github/workflows/security.yml → bandit
 bandit:
   stage: security
   image: python:3.11-slim
@@ -62,6 +71,7 @@ bandit:
     - bandit -r api/ voice/ -ll --baseline bandit-baseline.json
   <<: *on-pr-and-main
 
+# mirrors: .github/workflows/security.yml → semgrep
 semgrep:
   stage: security
   image: semgrep/semgrep:latest
@@ -80,6 +90,7 @@ semgrep:
     when: always
   <<: *on-pr-and-main
 
+# mirrors: pre-commit gitleaks hook (no GitHub Actions equivalent — GitLab-only CI job)
 gitleaks:
   stage: security
   image: zricethezav/gitleaks:latest

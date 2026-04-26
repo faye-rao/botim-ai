@@ -67,6 +67,3 @@ def get_channel_guidelines(state: dict) -> str:
     if channel == "voice":
         return VOICE_GUIDELINES
     return ""
-
-    # Ticket created silently at the start of each skill session (skill-oriented agent)
-    session_ticket: dict[str, Any] | None

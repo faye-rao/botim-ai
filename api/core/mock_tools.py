@@ -10,6 +10,8 @@ from datetime import UTC, datetime
 
 from langchain_core.tools import BaseTool, tool
 
+_EID_DIGIT_LENGTH = 4
+
 
 @tool
 def hang_up_call(conversation_id: str) -> dict:
@@ -40,7 +42,7 @@ def push_csat_widget(widget_type: str, conversation_id: str) -> dict:
 @tool
 def verify_eid_digits(user_id: str, eid_digits: str) -> dict:
     """Verifies the last 4 digits of the user's Emirates ID for L2 auth."""
-    if len(str(eid_digits)) != 4 or not str(eid_digits).isdigit():
+    if len(str(eid_digits)) != _EID_DIGIT_LENGTH or not str(eid_digits).isdigit():
         return {"verified": False, "error": "Must be exactly 4 digits."}
     if str(eid_digits) == "0000":
         return {"verified": False, "match": False}

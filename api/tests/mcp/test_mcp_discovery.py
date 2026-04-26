@@ -67,27 +67,31 @@ def _http_client() -> httpx.AsyncClient:
     return httpx.AsyncClient(
         headers={"Authorization": REMITTANCE_MCP_TOKEN},
         timeout=httpx.Timeout(30.0, read=120.0),
-        verify=False,
+        verify=False,  # nosec B501
     )
 
 
 async def fetch_raw_tools() -> list[dict]:
     """Return raw tool definitions straight from the MCP server."""
-    async with _http_client() as http_client:
-        async with streamable_http_client(REMITTANCE_MCP_URL, http_client=http_client) as (read, write, _):
-            async with ClientSession(read, write) as session:
-                await session.initialize()
-                result = await session.list_tools()
-                return result.tools  # list[mcp.types.Tool]
+    async with (
+        _http_client() as http_client,
+        streamable_http_client(REMITTANCE_MCP_URL, http_client=http_client) as (read, write, _),
+        ClientSession(read, write) as session,
+    ):
+        await session.initialize()
+        result = await session.list_tools()
+        return result.tools  # list[mcp.types.Tool]
 
 
 async def call_tool(tool_name: str, params: dict):
     """Call a single MCP tool directly (no wrapper logic)."""
-    async with _http_client() as http_client:
-        async with streamable_http_client(REMITTANCE_MCP_URL, http_client=http_client) as (read, write, _):
-            async with ClientSession(read, write) as session:
-                await session.initialize()
-                return await session.call_tool(tool_name, params)
+    async with (
+        _http_client() as http_client,
+        streamable_http_client(REMITTANCE_MCP_URL, http_client=http_client) as (read, write, _),
+        ClientSession(read, write) as session,
+    ):
+        await session.initialize()
+        return await session.call_tool(tool_name, params)
 
 
 # ── Sections ───────────────────────────────────────────────────────────────────

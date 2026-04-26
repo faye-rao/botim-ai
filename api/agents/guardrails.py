@@ -6,6 +6,7 @@ Used by:
 - api/routes/agent.py             (API boundary — every request including resumes)
 """
 
+import logging
 import os
 import re
 
@@ -51,7 +52,9 @@ BLOCKED_RESPONSES = {
     "prompt_injection": "I'm sorry, but I can't process that request. Is there anything else I can assist you with?",
     "profanity": "Let's keep our conversation respectful. How can I help you today?",
     "harmful_content": "I'm sorry, but I can't assist with that type of request. Is there another way I can help?",
-    "policy_violation": "I cannot process this request due to AI safety or content management policies. How else can I help you?",
+    "policy_violation": (
+        "I cannot process this request due to AI safety or content management policies. How else can I help you?"
+    ),
     "unknown": "I'm sorry, but I can't process that request. How else can I help you?",
 }
 
@@ -120,10 +123,7 @@ async def run_layer2_llm_classifier(message: str) -> dict:
                 "category": result.get("category", "unknown"),
                 "reason": result.get("reason", ""),
             }
-        return {"result": "passed"}
     except Exception as e:
-        import logging
-
         logging.getLogger(__name__).warning(f"Guardrail LLM exception: {e}")
         return {
             "result": "blocked",
@@ -131,6 +131,8 @@ async def run_layer2_llm_classifier(message: str) -> dict:
             "category": "policy_violation",
             "reason": "Request blocked by content management policy.",
         }
+    else:
+        return {"result": "passed"}
 
 
 # ── Combined check (used at API boundary) ───────────────────────────────────

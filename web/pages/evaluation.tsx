@@ -1,4 +1,4 @@
-import { Box, Button, Card, Divider, Group, SegmentedControl, Slider, Stack, Text } from "@mantine/core";
+import { Button, Card, Group, SegmentedControl, Slider, Stack, Text } from "@mantine/core";
 import { useRef, useState } from "react";
 
 import Image from "next/image";

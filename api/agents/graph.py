@@ -55,7 +55,7 @@ def generate_mermaid_from_graph(executed_nodes: list) -> str:
     seen_ids: set[str] = set()
 
     def node_id(ns, node):
-        return "_".join(list(ns) + [node]).replace("-", "_")
+        return "_".join([*list(ns), node]).replace("-", "_")
 
     for item in executed_nodes:
         node = item["node"] if isinstance(item, dict) else item
