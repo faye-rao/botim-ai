@@ -104,3 +104,78 @@ echo "NEXT_PUBLIC_API_URL=http://localhost:5000" > .env.local
 npm install
 npm run dev
 ```
+
+## Developer Workflow
+
+### Local hooks (optional)
+
+Pre-commit hooks give fast local feedback before you push. CI enforces the same checks regardless, so this is optional but recommended.
+
+```bash
+pip install pre-commit
+pre-commit install
+```
+
+Once installed, these hooks run automatically on every `git commit`:
+
+| Hook | Scope | What it checks |
+|---|---|---|
+| Ruff | `api/`, `voice/` | Python lint + format (auto-fixes on failure) |
+| Prettier | `web/` | TypeScript / CSS / JSON format (auto-fixes on failure) |
+| Oxlint | `web/` | TypeScript lint including `no-eval`, `no-new-func`, `no-script-url` |
+| Gitleaks | entire repo | Secrets detection — blocks commit if credentials are found |
+
+If Ruff or Prettier auto-fixes your files, stage the changes and commit again.
+
+### What runs in CI (every PR and push to main)
+
+**Lint stage** — runs first, fails fast on formatting issues:
+
+| Job | Tool | Scope |
+|---|---|---|
+| `ruff` | `ruff check` + `ruff format --check` | `api/`, `voice/` |
+| `prettier` | `prettier --check` | `web/` |
+| `oxlint` | `oxlint` | `web/` |
+
+**Security stage** — runs after lint passes:
+
+| Job | Tool | Fails on |
+|---|---|---|
+| `pip-audit` | pip-audit | Any CVE with an available fix |
+| `npm-audit` | npm audit | High or critical severity CVEs |
+| `bandit` | Bandit | Medium+ severity findings not in baseline |
+| `semgrep` | Semgrep (p/python, p/typescript, p/nextjs, p/owasp-top-ten) | Error-level findings; diff-aware on PRs |
+| `gitleaks` | Gitleaks | Any secret found in the commit range |
+
+### Handling CI failures
+
+**Formatting failure** — run the formatter locally and push:
+
+```bash
+# Python
+ruff format api/ voice/
+ruff check --fix api/ voice/
+
+# Web
+cd web && npx prettier --write .
+```
+
+**Bandit finding** — if the flagged code is a confirmed false positive, update the baseline:
+
+```bash
+bandit -r api/ voice/ -ll -f json -o bandit-baseline.json
+git add bandit-baseline.json
+git commit -m "chore: update bandit baseline"
+```
+
+**Dependency CVE** — check if a patched version exists and upgrade. If no fix is available yet and the CVE is not exploitable in your usage, add an ignore entry:
+
+```bash
+# pip-audit
+pip-audit --ignore-vuln VULN-ID
+
+# npm audit
+npm audit --omit=dev  # omit dev-only deps if the vuln is dev-only
+```
+
+Document the ignore reason in the PR description.
