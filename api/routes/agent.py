@@ -264,6 +264,11 @@ async def chat_stream_endpoint(request: InvokeRequest):
         guard = await check_user_message(request.user_input)
         guard_ms = round((time.perf_counter() - guard_start) * 1000)
 
+        if request.is_admin:
+            output_status = "Blocked" if guard["result"] == "blocked" else "Passed"
+            _node_end_payload = json.dumps({"node": "guardrails", "duration_ms": guard_ms, "output": output_status})
+            yield f"event: node_end\ndata: {_node_end_payload}\n\n"
+
         if guard["result"] == "blocked":
             blocked_msg = get_blocked_response(guard.get("category", "unknown"))
 
@@ -278,11 +283,6 @@ async def chat_stream_endpoint(request: InvokeRequest):
                 details=guard.get("details", {}),
             )
 
-            if request.is_admin:
-                _node_end_payload = json.dumps(
-                    {"node": "guardrails", "duration_ms": guard_ms, "output": "Blocked"}
-                )
-                yield f"event: node_end\ndata: {_node_end_payload}\n\n"
             mermaid = (
                 "graph TD\n  __start__:::first\n  guardrails[guardrails]\n  __end__:::last\n"
                 "  __start__ --> guardrails\n  guardrails --> __end__\n"
