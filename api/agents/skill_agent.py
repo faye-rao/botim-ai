@@ -94,6 +94,9 @@ You are a conversation router for a multi-skill support agent.
 Active skill  : {active_skill}
 Skill purpose : {active_skill_desc}
 
+Available skills (for switching):
+{catalog}
+
 Conversation so far:
 {history}
 
@@ -115,7 +118,9 @@ ALWAYS CONTINUE if:
 - A specific entity (transaction, ticket) is already locked and the user
   is still referring to it
 
-Reply with ONLY one word: CONTINUE or SWITCH\
+If CONTINUE, reply with ONLY: CONTINUE
+If SWITCH, reply with ONLY the new skill name (e.g. track_remittance_status).
+If no skill fits, reply with: none\
 """
 
 
@@ -218,6 +223,7 @@ def _make_intent_router(tools_map: dict[str, BaseTool]):
                         content=_CONTINUE_OR_SWITCH_PROMPT.format(
                             active_skill=active_skill,
                             active_skill_desc=skill_desc,
+                            catalog=registry.get_tier1_catalog(),
                             history=_summarise_history(messages),
                             last_message=last_human,
                         )
@@ -225,16 +231,26 @@ def _make_intent_router(tools_map: dict[str, BaseTool]):
                 ],
                 config={"tags": ["internal"]},
             )
-            decision = resp.content.strip().upper()
+            decision = resp.content.strip()
+            decision_upper = decision.upper()
             print(f"[DEBUG intent_router] CONTINUE/SWITCH → {decision}")
 
-            if decision == "CONTINUE":
+            if decision_upper == "CONTINUE":
                 return {"active_skill_name": active_skill, "error_message": None}
 
-            # SWITCH: re-classify inline, no round-trip to main graph
-            just_completed = active_skill
-            active_skill = None
-            # Fall through to fresh classification below
+            # SWITCH: LLM already returned the new skill name
+            new_skill = decision.lower().strip('"')
+
+            # Loop guard: don't re-select the skill that just switched away
+            if new_skill == active_skill:
+                print(f"[DEBUG intent_router] loop detected: {new_skill} re-selected, exiting")
+                return {"active_skill_name": None, "current_domain": None, "error_message": None}
+
+            if new_skill == "none" or new_skill not in all_skills:
+                return {"active_skill_name": None, "current_domain": None, "error_message": None}
+
+            print(f"[DEBUG intent_router] switched → {new_skill}")
+            return {"active_skill_name": new_skill, "current_domain": new_skill, "error_message": None}
 
         # ── Fresh classification ───────────────────────────────────────────────
         completed_hint = (
