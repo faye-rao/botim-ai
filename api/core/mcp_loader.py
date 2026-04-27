@@ -10,6 +10,7 @@ Adding a new skill       → drop SKILL.md folder, call POST /admin/reload/skill
 """
 
 from __future__ import annotations
+import asyncio
 import json
 import logging
 import os
@@ -93,14 +94,23 @@ def _build_client_config(server_configs: dict) -> dict:
 # ── Client lifecycle ──────────────────────────────────────────────────────────
 
 
+async def _discover_one(name: str, config: dict) -> tuple[str, list[BaseTool]]:
+    """Discover tools from a single MCP server (used by asyncio.gather)."""
+    logger.info("Discovering tools from MCP server: %s", name)
+    single_client = MultiServerMCPClient({name: config})
+    tools = await single_client.get_tools()
+    logger.info("Successfully discovered %d tools from %s", len(tools), name)
+    return name, tools
+
+
 async def _open_client(
     server_configs: dict,
 ) -> tuple[MultiServerMCPClient | None, dict[str, BaseTool]]:
     """Create a MultiServerMCPClient and discover tools.
 
-    We attempt to discover tools from all configured servers. If one server fails
-    (e.g. 401 or network error), we log the error but continue discovering from
-    others so that the agent isn't completely crippled.
+    We attempt to discover tools from all configured servers in parallel.
+    If one server fails (e.g. 401 or network error), we log the error but
+    continue discovering from others so that the agent isn't completely crippled.
     """
     if not server_configs:
         return None, {}
@@ -108,26 +118,30 @@ async def _open_client(
     client_cfg = _build_client_config(server_configs)
     all_mcp_tools = {}
 
-    for name, config in client_cfg.items():
-        try:
-            logger.info("Discovering tools from MCP server: %s", name)
-            # Create a single-server client for discovery
-            single_client = MultiServerMCPClient({name: config})
-            tools = await single_client.get_tools()
-            for t in tools:
-                all_mcp_tools[t.name] = t
-            logger.info("Successfully discovered %d tools from %s", len(tools), name)
-        except Exception as exc:
+    # Discover all servers in parallel
+    results = await asyncio.gather(
+        *[_discover_one(name, config) for name, config in client_cfg.items()],
+        return_exceptions=True,
+    )
+
+    for i, result in enumerate(results):
+        name = list(client_cfg.keys())[i]
+        if isinstance(result, Exception):
+            exc = result
             if "401" in str(exc):
-                logger.exception(
+                logger.error(
                     "CRITICAL AUTH ERROR: MCP server '%s' rejected credentials "
                     "(401 Unauthorized). Check your tokens or .env variables.",
                     name,
                 )
             else:
-                logger.exception(
+                logger.error(
                     "Failed to discover tools from MCP server '%s': %s", name, exc
                 )
+        else:
+            _, tools = result
+            for t in tools:
+                all_mcp_tools[t.name] = t
 
     if not all_mcp_tools:
         logger.warning("No MCP tools could be discovered from any server.")
