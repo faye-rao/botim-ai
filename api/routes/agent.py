@@ -134,6 +134,7 @@ class InvokeRequest(BaseModel):
     session_id: str | None = None
     is_admin: bool = False
     input_channel: str = "text"
+    is_resume: bool = False
 
 
 # ── Shared helpers ────────────────────────────────────────────────────────────
@@ -159,9 +160,15 @@ def _make_input_state(request: InvokeRequest, thread_id: str) -> dict:
 
 
 async def _resolve_payload(
-    agent_graph, input_state: dict, config: dict, user_input: str
+    agent_graph,
+    input_state: dict,
+    config: dict,
+    user_input: str,
+    is_resume: bool = False,
 ):
     """Resume an interrupted conversation or start fresh."""
+    if not is_resume:
+        return input_state
     try:
         snapshot = await agent_graph.aget_state(config)
         if snapshot.next:
@@ -214,7 +221,7 @@ async def chat_endpoint(request: InvokeRequest):
         # Run guardrail + payload resolution in parallel
         guard_coro = check_user_message(request.user_input)
         payload_coro = _resolve_payload(
-            agent_graph, input_state, config, request.user_input
+            agent_graph, input_state, config, request.user_input, request.is_resume
         )
         guard, payload = await asyncio.gather(guard_coro, payload_coro)
 
@@ -293,7 +300,11 @@ async def chat_stream_endpoint(request: InvokeRequest):
             guard_start = time.perf_counter()
             guard_coro = check_user_message(request.user_input)
             payload_coro = _resolve_payload(
-                agent_graph, input_state, config, request.user_input
+                agent_graph,
+                input_state,
+                config,
+                request.user_input,
+                request.is_resume,
             )
             guard, payload = await asyncio.gather(guard_coro, payload_coro)
             guard_ms = round((time.perf_counter() - guard_start) * 1000)
