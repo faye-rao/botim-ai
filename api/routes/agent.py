@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -188,28 +189,7 @@ async def _resolve_payload(
 async def chat_endpoint(request: InvokeRequest):
     thread_id = f"{request.user_id}::{request.ticket_id}::{request.session_id}"
 
-    guard = await check_user_message(request.user_input)
-    if guard["result"] == "blocked":
-        blocked_msg = get_blocked_response(guard.get("category", "unknown"))
-
-        # Log to Langfuse when blocked
-        log_guardrail_blocked(
-            user_id=request.user_id,
-            session_id=request.session_id or request.user_id,
-            ticket_id=request.ticket_id,
-            user_input=request.user_input,
-            blocked_msg=blocked_msg,
-            category=guard.get("category", "unknown"),
-            details=guard.get("details", {}),
-        )
-
-        return {
-            "response": blocked_msg,
-            "domain": None,
-            "guardrail": guard,
-            "thread_id": thread_id,
-        }
-
+    input_state = _make_input_state(request, thread_id)
     input_state = _make_input_state(request, thread_id)
     langfuse_session = request.session_id or thread_id
     langfuse_handler = get_langfuse_handler(
@@ -230,9 +210,34 @@ async def chat_endpoint(request: InvokeRequest):
 
     try:
         agent_graph = _get_graph()
-        payload = await _resolve_payload(
+
+        # Run guardrail + payload resolution in parallel
+        guard_coro = check_user_message(request.user_input)
+        payload_coro = _resolve_payload(
             agent_graph, input_state, config, request.user_input
         )
+        guard, payload = await asyncio.gather(guard_coro, payload_coro)
+
+        if guard["result"] == "blocked":
+            blocked_msg = get_blocked_response(guard.get("category", "unknown"))
+
+            # Log to Langfuse when blocked
+            log_guardrail_blocked(
+                user_id=request.user_id,
+                session_id=request.session_id or request.user_id,
+                ticket_id=request.ticket_id,
+                user_input=request.user_input,
+                blocked_msg=blocked_msg,
+                category=guard.get("category", "unknown"),
+                details=guard.get("details", {}),
+            )
+
+            return {
+                "response": blocked_msg,
+                "domain": None,
+                "guardrail": guard,
+                "thread_id": thread_id,
+            }
         output_state = await agent_graph.ainvoke(payload, config=config)
 
         # Langfuse automatically flushes in the background; manual flush via run_in_executor causes ContextVar errors
@@ -260,48 +265,7 @@ async def chat_stream_endpoint(request: InvokeRequest):
     thread_id = f"{request.user_id}::{request.ticket_id}::{request.session_id}"
 
     async def event_generator() -> AsyncGenerator[str, None]:
-        guard_start = time.perf_counter()
-        guard = await check_user_message(request.user_input)
-        guard_ms = round((time.perf_counter() - guard_start) * 1000)
-
-        if request.is_admin:
-            output_status = "Blocked" if guard["result"] == "blocked" else "Passed"
-            _node_end_payload = json.dumps({"node": "guardrails", "duration_ms": guard_ms, "output": output_status})
-            yield f"event: node_end\ndata: {_node_end_payload}\n\n"
-
-        if guard["result"] == "blocked":
-            blocked_msg = get_blocked_response(guard.get("category", "unknown"))
-
-            # Log to Langfuse when blocked
-            log_guardrail_blocked(
-                user_id=request.user_id,
-                session_id=request.session_id or request.user_id,
-                ticket_id=request.ticket_id,
-                user_input=request.user_input,
-                blocked_msg=blocked_msg,
-                category=guard.get("category", "unknown"),
-                details=guard.get("details", {}),
-            )
-
-            mermaid = (
-                "graph TD\n  __start__:::first\n  guardrails[guardrails]\n  __end__:::last\n"
-                "  __start__ --> guardrails\n  guardrails --> __end__\n"
-                "  classDef default fill:#f2f0ff,line-height:1.2\n"
-                "  classDef first fill-opacity:0\n  classDef last fill:#bfb6fc"
-            )
-            yield f"event: graph\ndata: {json.dumps({'mermaid': mermaid})}\n\n"
-            yield f"event: token\ndata: {json.dumps({'token': blocked_msg})}\n\n"
-            _done_payload = json.dumps(
-                {
-                    "response": blocked_msg,
-                    "domain": None,
-                    "user_id": request.user_id,
-                    "blocked": True,
-                }
-            )
-            yield f"event: done\ndata: {_done_payload}\n\n"
-            return
-
+        input_state = _make_input_state(request, thread_id)
         input_state = _make_input_state(request, thread_id)
         input_state["metadata"]["channel"] = "API_SSE"
 
@@ -324,9 +288,55 @@ async def chat_stream_endpoint(request: InvokeRequest):
 
         try:
             agent_graph = _get_graph()
-            payload = await _resolve_payload(
+
+            # Run guardrail + payload resolution in parallel
+            guard_start = time.perf_counter()
+            guard_coro = check_user_message(request.user_input)
+            payload_coro = _resolve_payload(
                 agent_graph, input_state, config, request.user_input
             )
+            guard, payload = await asyncio.gather(guard_coro, payload_coro)
+            guard_ms = round((time.perf_counter() - guard_start) * 1000)
+
+            if request.is_admin:
+                output_status = "Blocked" if guard["result"] == "blocked" else "Passed"
+                _node_end_payload = json.dumps(
+                    {"node": "guardrails", "duration_ms": guard_ms, "output": output_status}
+                )
+                yield f"event: node_end\ndata: {_node_end_payload}\n\n"
+
+            if guard["result"] == "blocked":
+                blocked_msg = get_blocked_response(guard.get("category", "unknown"))
+
+                # Log to Langfuse when blocked
+                log_guardrail_blocked(
+                    user_id=request.user_id,
+                    session_id=request.session_id or request.user_id,
+                    ticket_id=request.ticket_id,
+                    user_input=request.user_input,
+                    blocked_msg=blocked_msg,
+                    category=guard.get("category", "unknown"),
+                    details=guard.get("details", {}),
+                )
+
+                mermaid = (
+                    "graph TD\n  __start__:::first\n  guardrails[guardrails]\n  __end__:::last\n"
+                    "  __start__ --> guardrails\n  guardrails --> __end__\n"
+                    "  classDef default fill:#f2f0ff,line-height:1.2\n"
+                    "  classDef first fill-opacity:0\n  classDef last fill:#bfb6fc"
+                )
+                yield f"event: graph\ndata: {json.dumps({'mermaid': mermaid})}\n\n"
+                yield f"event: token\ndata: {json.dumps({'token': blocked_msg})}\n\n"
+                _done_payload = json.dumps(
+                    {
+                        "response": blocked_msg,
+                        "domain": None,
+                        "user_id": request.user_id,
+                        "blocked": True,
+                    }
+                )
+                yield f"event: done\ndata: {_done_payload}\n\n"
+                return
 
             interrupted = False
             last_node_end = time.perf_counter()
