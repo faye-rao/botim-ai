@@ -1,52 +1,74 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+from langchain_core.tools import tool
+
+# api/core/native_tools.py -> parent = api/core/ -> parent = api/ -> .env
+env_path = Path(__file__).parent.parent / ".env"
+load_dotenv(dotenv_path=env_path)
 
 import httpx
-from langchain_core.tools import BaseTool, tool
+
+from api.core.token_manager import airs_token_manager
 
 _HTTP_OK = 200
 
-AZURE_SEARCH_ENDPOINT = os.environ.get("AZURE_SEARCH_ENDPOINT")
-AZURE_SEARCH_INDEX = os.environ.get("AZURE_SEARCH_INDEX")
-AZURE_SEARCH_API_KEY = os.environ.get("AZURE_SEARCH_API_KEY")
+AIRS_BASE_URL = os.getenv("AIRS_BASE_URL")
+AIRS_INDEX_NAME = os.getenv("AIRS_INDEX_NAME")
+AIRS_RERANKER_THRESHOLD = float(os.getenv("AIRS_RERANKER_THRESHOLD", "2.0"))
 
 
 @tool
-async def query_knowledge_base(user_query: str) -> list[str]:
-    """Search the Botim knowledge base via Azure AI Search and return top matching FAQ answers."""
-    if not AZURE_SEARCH_ENDPOINT or not AZURE_SEARCH_API_KEY:
-        return [
-            "Search Failure: Azure AI Search credentials are not configured in the environment."
-        ]
-
-    url = f"{AZURE_SEARCH_ENDPOINT}/indexes/{AZURE_SEARCH_INDEX}/docs/search?api-version=2023-11-01"
-    headers = {"Content-Type": "application/json", "api-key": AZURE_SEARCH_API_KEY}
-    payload = {"search": user_query, "top": 3}
-
+async def query_knowledge_base(user_query: str) -> str:
+    """Search the Botim knowledge base (FAQ) for answers to user questions.
+    Returns highly relevant document contents.
+    """
     try:
-        async with httpx.AsyncClient() as client:
-            response = await client.post(
-                url, headers=headers, json=payload, timeout=10.0
-            )
-            if response.status_code == _HTTP_OK:
-                data = response.json()
-                results = data.get("value", [])
+        token = await airs_token_manager.get_token()
+        url = f"{AIRS_BASE_URL}/api/airs/search/v1/search/hybrid"
+        headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+        payload = {
+            "query": user_query,
+            "indexName": AIRS_INDEX_NAME,
+            "topK": 5,
+            "enableSemanticRanker": True,
+            "includeCaptions": True,
+        }
 
-                # Extract the 'answer' field natively from Azure Search results
-                answers = []
-                for doc in results:
-                    ans = doc.get("answer") or doc.get("chunk")
-                    if ans:
-                        answers.append(ans)
-                return answers
+        async with httpx.AsyncClient(verify=False) as client:  # noqa: S501 # nosec B501
+            resp = await client.post(url, headers=headers, json=payload, timeout=15.0)
+            if resp.status_code == _HTTP_OK:
+                resp_json = resp.json()
+                data_field = resp_json.get("data")
+                if not data_field:
+                    return "No data returned from search service."
+
+                results = data_field.get("results", [])
+                results = sorted(results, key=lambda x: x.get("rerankerScore", 0), reverse=True)
+
+                relevant_docs = []
+                for res in results:
+                    score = res.get("rerankerScore", 0)
+                    if score >= AIRS_RERANKER_THRESHOLD:
+                        file_id = res.get("fileId", "unknown")
+                        content = res.get("content", "")
+                        relevant_docs.append(f"[{file_id}]: {content}")
+
+                if not relevant_docs:
+                    return "No highly relevant information found in the knowledge base."
+
+                return "\n\n".join(relevant_docs)
             else:
-                return [f"Search Error: Received status code {response.status_code}"]
+                return f"AIRS Search Error: {resp.status_code}"
+
     except Exception as e:
-        return [f"Search Failure: Could not reach the knowledge base - {e!s}"]
+        return f"RAG Pipeline Failure: {e!s}"
 
 
-# Registry for real native tools (unlike mock_tools)
-NATIVE_TOOLS: dict[str, BaseTool] = {
-    "query_knowledge_base": query_knowledge_base,
-}
+# Registry
+from langchain_core.tools import BaseTool
+
+NATIVE_TOOLS: dict[str, BaseTool] = {"query_knowledge_base": query_knowledge_base}

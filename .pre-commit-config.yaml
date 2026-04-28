@@ -31,7 +31,7 @@ repos:
 
       - id: bandit
         name: bandit
-        entry: bandit -r api/ voice/ -ll --baseline bandit-baseline.json
+        entry: bandit -r api/ voice/ -ll --baseline bandit-baseline.json -f json
         language: python
         additional_dependencies: [bandit]
         pass_filenames: false
