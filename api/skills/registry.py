@@ -17,6 +17,7 @@ class SkillRegistry:
         self.skills_dir = Path(skills_dir)
         self.catalog: dict[str, SkillDefinition] = {}
         self.local_tools: dict[str, Callable] = {}
+        self._tier1_catalog_cache: str | None = None
 
     def scan_skills(self) -> dict:
         """Discover and parse all SKILL.md files in the skills directory.
@@ -32,6 +33,7 @@ class SkillRegistry:
 
         self.catalog.clear()
         self.local_tools.clear()
+        self._tier1_catalog_cache = None
 
         # Step 1: Load shared tools FIRST — local/scripts/mock_tools.py
         shared_tools_path = (self.skills_dir / "scripts" / "mock_tools.py").resolve()
@@ -151,6 +153,8 @@ class SkillRegistry:
 
     def get_tier1_catalog(self) -> str:
         """Returns the XML-formatted Tier 1 catalog for the LLM router prompt."""
+        if self._tier1_catalog_cache is not None:
+            return self._tier1_catalog_cache
         xml_parts = ["<available_skills>"]
         for skill in self.catalog.values():
             xml_parts.append("  <skill>")
@@ -158,7 +162,8 @@ class SkillRegistry:
             xml_parts.append(f"    <description>{skill.description}</description>")
             xml_parts.append("  </skill>")
         xml_parts.append("</available_skills>")
-        return "\n".join(xml_parts)
+        self._tier1_catalog_cache = "\n".join(xml_parts)
+        return self._tier1_catalog_cache
 
     def get_skill(self, name: str) -> SkillDefinition | None:
         """Returns the full Tier 2 skill definition by name."""

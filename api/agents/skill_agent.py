@@ -21,6 +21,7 @@ Key design points:
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from functools import cache
 import json
 import os
 import re
@@ -44,7 +45,22 @@ from api.skills.registry import registry
 # ── LLM ──────────────────────────────────────────────────────────────────────
 
 
-def _llm() -> ChatOpenAI:
+@cache
+def _classifier_llm() -> ChatOpenAI:
+    # CONTINUE/SWITCH and fresh-skill classification reply with one word.
+    # Use CLASSIFIER_MODEL_NAME if set (small non-reasoning model recommended);
+    # otherwise fall back to BASE_MODEL_NAME.
+    return ChatOpenAI(
+        model=os.getenv("CLASSIFIER_MODEL_NAME") or os.getenv("BASE_MODEL_NAME"),
+        temperature=0,
+        max_tokens=32,
+        base_url=os.getenv("CORE42_BASE_URL"),
+        api_key=os.getenv("CORE42_API_KEY"),
+    )
+
+
+@cache
+def _agent_llm() -> ChatOpenAI:
     return ChatOpenAI(
         model=os.getenv("BASE_MODEL_NAME"),
         temperature=0,
@@ -68,7 +84,7 @@ CONTEXT RULE: If a skill is already active and the user message is clearly
 related (e.g. user is in a remittance flow and says "wrong name"), keep the
 same skill rather than switching.
 
-Reply with ONLY the skill name (e.g. track_remittance_status). Nothing else.
+Reply with ONLY the skill name (e.g. track-remittance-status). Nothing else.
 If none fit, reply with 'none'.\
 """
 
@@ -132,18 +148,22 @@ def _clean_messages(messages: list[AnyMessage]) -> list[AnyMessage]:
             if tid:
                 answered.add(tid)
 
+    # Single pass: track whether the most recent AI we kept had tool_calls,
+    # which is what determines whether a following ToolMessage is valid.
     cleaned: list[AnyMessage] = []
+    last_kept_ai_had_tool_calls = False
     for msg in messages:
         if getattr(msg, "type", "") == "ai":
             calls = getattr(msg, "tool_calls", [])
             if calls:
                 if all(tc.get("id") in answered for tc in calls):
                     cleaned.append(msg)
+                    last_kept_ai_had_tool_calls = True
             else:
                 cleaned.append(msg)
+                last_kept_ai_had_tool_calls = False
         elif isinstance(msg, ToolMessage):
-            prev_ai = next((m for m in reversed(cleaned) if getattr(m, "type", "") == "ai"), None)
-            if prev_ai and getattr(prev_ai, "tool_calls", []):
+            if last_kept_ai_had_tool_calls:
                 cleaned.append(msg)
         else:
             cleaned.append(msg)
@@ -190,7 +210,7 @@ def _make_intent_router(tools_map: dict[str, BaseTool]):
             last_human = human_msgs[-1].content if human_msgs else ""
             skill_desc = all_skills[active_skill].description
 
-            resp = await _llm().ainvoke(
+            resp = await _classifier_llm().ainvoke(
                 [
                     SystemMessage(
                         content=_CONTINUE_OR_SWITCH_PROMPT.format(
@@ -225,7 +245,7 @@ def _make_intent_router(tools_map: dict[str, BaseTool]):
         )
 
         recent_human = [m for m in messages[-4:] if isinstance(m, HumanMessage)]
-        resp = await _llm().ainvoke(
+        resp = await _classifier_llm().ainvoke(
             [
                 SystemMessage(
                     content=_ROUTER_PROMPT.format(
@@ -270,10 +290,6 @@ def _make_agent_node(tools_map: dict[str, BaseTool]):
             t = tools_map.get(t_name)
             if t and t not in available_tools:
                 available_tools.append(t)
-
-        # Prevent repeated handoff escalation in the same session
-        if "handoff_to_human" in (state.get("tools_used") or []):
-            available_tools = [t for t in available_tools if t.name != "handoff_to_human"]
 
         updates: dict = {}
 
@@ -376,7 +392,7 @@ def _make_agent_node(tools_map: dict[str, BaseTool]):
             )
 
         full_messages = [SystemMessage(content=system_content), *_clean_messages(messages)]
-        llm_with_tools = _llm().bind_tools(available_tools)
+        llm_with_tools = _agent_llm().bind_tools(available_tools)
         response = await llm_with_tools.ainvoke(full_messages)
 
         # Detect language switch tag
