@@ -8,4 +8,8 @@ export const ROUTES = {
   },
   evaluation: "/evaluation",
   traces: "/traces",
+  guardrail: {
+    rules: "/rules",
+    alerts: "/alerts",
+  },
 } as const;

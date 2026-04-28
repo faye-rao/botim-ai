@@ -73,6 +73,28 @@ function NavItems({ onClose }: { onClose: () => void }) {
         leftSection={<Image src={FileSearchIcon} alt="Traces" width={16} height={16} />}
         bg="transparent"
       />
+      <NavLink
+        label="Guardrail Review"
+        childrenOffset={28}
+        leftSection={<Image src={FileSearchIcon} alt="Guardrail Review" width={16} height={16} />}
+        bg="transparent"
+        defaultOpened
+      >
+        <NavLink
+          component={Link}
+          href={ROUTES.guardrail.rules}
+          label="Rules"
+          onClick={onClose}
+          bg="transparent"
+        />
+        <NavLink
+          component={Link}
+          href={ROUTES.guardrail.alerts}
+          label="Alerts"
+          onClick={onClose}
+          bg="transparent"
+        />
+      </NavLink>
     </>
   );
 }
@@ -140,6 +162,11 @@ export function Navbar({ desktopOpened, onDesktopToggle, onMobileClose }: Navbar
           <Tooltip label="Traces" position="right" withArrow>
             <UnstyledButton component={Link} href={ROUTES.traces} onClick={onDesktopToggle}>
               <Image src={FileSearchIcon} alt="Traces" width={20} height={20} />
+            </UnstyledButton>
+          </Tooltip>
+          <Tooltip label="Guardrail Review" position="right" withArrow>
+            <UnstyledButton component={Link} href={ROUTES.guardrail.rules} onClick={onDesktopToggle}>
+              <Image src={FileSearchIcon} alt="Guardrail Review" width={20} height={20} />
             </UnstyledButton>
           </Tooltip>
         </Stack>

@@ -1,3 +1,6 @@
+from contextlib import asynccontextmanager
+import logging
+import os
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -7,10 +10,31 @@ load_dotenv(Path(__file__).parent / ".env")
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .routes.agent import lifespan
+from .gras.seed import populate as gras_populate
+from .routes.agent import lifespan as agent_lifespan
 from .routes.agent import router as agent_router
+from .routes.gras import router as gras_router
 from .routes.history import router as history_router
 from .routes.livekit import router as livekit_router
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # GRAS in-memory store has no persistence — auto-seed on boot so the
+    # /rules and /alerts pages have something to show. Disable with
+    # GRAS_AUTO_SEED=0 (e.g., in tests).
+    if os.getenv("GRAS_AUTO_SEED", "1") != "0":
+        try:
+            counters = gras_populate()
+            logger.info("GRAS auto-seed: %s", counters)
+        except Exception as e:  # noqa: BLE001 — seed is best-effort, not critical
+            logger.error("GRAS auto-seed failed: %s", e, exc_info=True)
+
+    async with agent_lifespan(app):
+        yield
+
 
 app = FastAPI(
     title="Botim AI Agent Platform",
@@ -30,6 +54,7 @@ app.add_middleware(
 app.include_router(history_router)
 app.include_router(agent_router)
 app.include_router(livekit_router)
+app.include_router(gras_router)
 
 
 @app.get("/")
