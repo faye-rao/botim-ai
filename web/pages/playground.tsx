@@ -104,7 +104,13 @@ function formatNodeName(raw: string): string {
   return raw.replace(/[_-]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function addNodeEnd(items: TraceItem[], node: string, durationMs: number, output?: string): TraceItem[] {
+function addNodeEnd(
+  items: TraceItem[],
+  node: string,
+  durationMs: number,
+  output?: string,
+  tools?: Array<{ tool: string; result?: string }>
+): TraceItem[] {
   const duration = `${durationMs}MS`;
   const badge = output || undefined;
   const colonIdx = node.indexOf(":");
@@ -125,14 +131,19 @@ function addNodeEnd(items: TraceItem[], node: string, durationMs: number, output
   const parentKey = node.slice(0, colonIdx);
   const childKey = node.slice(colonIdx + 1);
   const parentName = formatNodeName(parentKey);
-  const childName = formatNodeName(childKey);
   const parentIdx = items.findIndex((item) => item.name === parentName);
+
+  const toolChildren: TraceItem[] | undefined = tools?.length
+    ? tools.map((t) => ({ name: formatNodeName(t.tool), dotColor: dotColorFor(t.tool) }))
+    : undefined;
+
   const childItem: TraceItem = {
-    name: childName,
+    name: formatNodeName(childKey),
     duration,
     dotColor: dotColorFor(node),
     badge,
     badgeColor: badge ? "#FFF4EA" : undefined,
+    ...(toolChildren ? { children: toolChildren } : {}),
   };
 
   if (parentIdx === -1) {
@@ -142,6 +153,13 @@ function addNodeEnd(items: TraceItem[], node: string, durationMs: number, output
   return items.map((item, idx) =>
     idx === parentIdx ? { ...item, children: [...(item.children ?? []), childItem] } : item
   );
+}
+
+function totalDurationMs(items: TraceItem[]): number {
+  return items.reduce((sum, item) => {
+    const ms = item.duration ? parseInt(item.duration, 10) : 0;
+    return sum + ms + (item.children ? totalDurationMs(item.children) : 0);
+  }, 0);
 }
 
 function generateSessionId() {
@@ -162,7 +180,7 @@ function MessageText({ text, streaming }: { text: string; streaming?: boolean })
     return <Loader size="xs" type="dots" color="gray" />;
   }
   return (
-    <Text size="sm" c="#1D2129" lh={1.6} component="div">
+    <Text size="sm" c="#1D2129" lh={1.45} component="div">
       <ReactMarkdown>{text + (streaming ? " ▋" : "")}</ReactMarkdown>
     </Text>
   );
@@ -207,11 +225,11 @@ function TraceRow({ item, indent = 0 }: { item: TraceItem; indent?: number }) {
 
   if (isContent) {
     return (
-      <Box px={12 + indent * 16} py={7} style={{ borderBottom: "1px solid #F2F3F5", borderRadius: 8 }}>
+      <Box pl={10 + indent * 14} pr={10} py={4} style={{ borderBottom: "1px solid #F2F3F5" }}>
         <Text
           size="xs"
           c="#86909C"
-          style={{ background: "#F7F9FB", padding: 12, borderRadius: 6, wordBreak: "break-word" }}
+          style={{ background: "#F7F9FB", padding: "5px 8px", borderRadius: 4, wordBreak: "break-word" }}
         >
           {item.name}
         </Text>
@@ -223,16 +241,17 @@ function TraceRow({ item, indent = 0 }: { item: TraceItem; indent?: number }) {
     <>
       <Group
         justify="space-between"
-        gap={8}
+        gap={6}
         wrap="nowrap"
-        px={12 + indent * 16}
-        py={7}
+        pl={10 + indent * 14}
+        pr={10}
+        py={4}
         onClick={hasChildren ? () => setExpanded((e) => !e) : undefined}
         style={{ cursor: hasChildren ? "pointer" : "default", borderBottom: "1px solid #F2F3F5" }}
       >
-        <Group gap={8} wrap="nowrap" style={{ minWidth: 0 }}>
+        <Group gap={6} wrap="nowrap" style={{ minWidth: 0 }}>
           {item.dotColor && (
-            <Box w={8} h={8} style={{ borderRadius: "50%", backgroundColor: item.dotColor, flexShrink: 0 }} />
+            <Box w={6} h={6} style={{ borderRadius: "50%", backgroundColor: item.dotColor, flexShrink: 0 }} />
           )}
           <Text size="xs" c="#4E5969" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
             {item.name}
@@ -245,7 +264,7 @@ function TraceRow({ item, indent = 0 }: { item: TraceItem; indent?: number }) {
         </Group>
         {item.duration && (
           <Badge size="xs" color="gray" variant="light" style={{ flexShrink: 0 }}>
-            <Group justify="center" gap={4}>
+            <Group justify="center" gap={3}>
               <Image src={ClockIcon} alt="closk-icon" />
               <Text c="#4E5969" size="xs">
                 {item.duration}
@@ -342,7 +361,16 @@ export default function PlaygroundPage() {
             ];
         return base.map((e) =>
           e.id === botId
-            ? { ...e, traceItems: addNodeEnd(e.traceItems, parsed.node, parsed.duration_ms ?? 0, parsed.output) }
+            ? {
+                ...e,
+                traceItems: addNodeEnd(
+                  e.traceItems,
+                  parsed.node,
+                  parsed.duration_ms ?? 0,
+                  parsed.output,
+                  parsed.tools
+                ),
+              }
             : e
         );
       });
@@ -540,7 +568,13 @@ export default function PlaygroundPage() {
               entry.id === botId
                 ? {
                     ...entry,
-                    traceItems: addNodeEnd(entry.traceItems, parsed.node, parsed.duration_ms ?? 0, parsed.output),
+                    traceItems: addNodeEnd(
+                      entry.traceItems,
+                      parsed.node,
+                      parsed.duration_ms ?? 0,
+                      parsed.output,
+                      parsed.tools
+                    ),
                   }
                 : entry
             )
@@ -590,11 +624,11 @@ export default function PlaygroundPage() {
         </LiveKitRoom>
       )}
 
-      <Stack gap="md" style={{ height: "calc(100dvh - 70px)", overflow: "hidden" }}>
+      <Stack gap={8} style={{ height: "calc(100dvh - 70px)", overflow: "hidden" }}>
         {/* ── Header ── */}
         <Group justify="space-between">
           <Group gap={12}>
-            <Text fw={500} size="sm" c="#011EE6" pt={9} pb={9} style={{ borderBottom: "2px solid #011EE6" }}>
+            <Text fw={500} size="sm" c="#011EE6" pt={6} pb={6} style={{ borderBottom: "2px solid #011EE6" }}>
               Playground
             </Text>
 
@@ -621,7 +655,7 @@ export default function PlaygroundPage() {
         </Group>
 
         {/* ── Content ── */}
-        <Group align="stretch" gap={12} wrap="nowrap" style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
+        <Group align="stretch" gap={8} wrap="nowrap" style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
           {/* ── Chat panel ── */}
           <Stack
             gap={0}
@@ -636,22 +670,22 @@ export default function PlaygroundPage() {
           >
             {/* Messages */}
             <ScrollArea style={{ flex: 1, minHeight: 0 }} viewportRef={viewportRef}>
-              <Stack gap={24} p="md">
+              <Stack gap={14} p={10}>
                 {messages.length === 0 && (
                   <Text size="sm" c="#86909C" ta="center" mt="xl">
                     Start a conversation…
                   </Text>
                 )}
                 {messages.map((msg) => (
-                  <Stack key={msg.id} gap={8} align={msg.role === "user" ? "flex-end" : "flex-start"}>
-                    <Group gap={8} justify={msg.role === "user" ? "flex-end" : "flex-start"}>
+                  <Stack key={msg.id} gap={4} align={msg.role === "user" ? "flex-end" : "flex-start"}>
+                    <Group gap={6} justify={msg.role === "user" ? "flex-end" : "flex-start"}>
                       {msg.role === "bot" && (
                         <Image
                           src={BotimAnswerLogo}
                           alt=""
-                          width={28}
-                          height={28}
-                          style={{ flexShrink: 0, marginTop: 4 }}
+                          width={22}
+                          height={22}
+                          style={{ flexShrink: 0, marginTop: 2 }}
                         />
                       )}
                       <Text size="xs" fw={500} c="#1D2129">
@@ -661,20 +695,20 @@ export default function PlaygroundPage() {
                         {msg.time}
                       </Text>
                       {msg.role === "user" && (
-                        <Avatar size={28} radius="xl" bg="#E5E6EB" c="#4E5969" fw={700} fz="xs">
+                        <Avatar size={22} radius="xl" bg="#E5E6EB" c="#4E5969" fw={700} fz="xs">
                           U
                         </Avatar>
                       )}
                     </Group>
                     <Box
                       maw="75%"
-                      ml={msg.role === "bot" ? 36 : 0}
-                      mr={msg.role === "user" ? 36 : 0}
-                      px="sm"
+                      ml={msg.role === "bot" ? 28 : 0}
+                      mr={msg.role === "user" ? 28 : 0}
+                      px={10}
                       style={{
                         backgroundColor: msg.role === "bot" ? "#FFFFFF" : "#F0F2FF",
                         border: "1px solid #E5E6EB",
-                        borderRadius: msg.role === "bot" ? "2px 12px 12px 12px" : "12px 2px 12px 12px",
+                        borderRadius: msg.role === "bot" ? "2px 10px 10px 10px" : "10px 2px 10px 10px",
                       }}
                     >
                       <MessageText text={msg.text} streaming={msg.streaming} />
@@ -697,7 +731,7 @@ export default function PlaygroundPage() {
             )}
 
             {/* Input */}
-            <Box p="sm" style={{ borderTop: "1px solid #E5E6EB" }}>
+            <Box p={8} style={{ borderTop: "1px solid #E5E6EB" }}>
               {scenarioQuestion && (
                 <Group gap={6} mb={8} wrap="wrap">
                   <Badge
@@ -780,8 +814,8 @@ export default function PlaygroundPage() {
               {/* Header */}
               <Group
                 justify="space-between"
-                px={12}
-                py={10}
+                px={10}
+                py={6}
                 style={{ borderBottom: "1px solid #E5E6EB", flexShrink: 0 }}
               >
                 <Text
@@ -803,7 +837,7 @@ export default function PlaygroundPage() {
               </Group>
 
               {/* Tüm sorular accordion */}
-              <ScrollArea style={{ flex: 1, minHeight: 0 }} p={20}>
+              <ScrollArea style={{ flex: 1, minHeight: 0 }} p={8}>
                 {traceEntries.length === 0 ? (
                   <Text size="xs" c="#86909C" ta="center" mt="xl" px="md">
                     No question yet.
@@ -816,33 +850,43 @@ export default function PlaygroundPage() {
                     bg="#FFFFFF"
                     styles={{
                       item: { borderBottom: "1px solid #F2F3F5" },
-                      control: { paddingInline: 12 },
+                      control: { paddingInlineStart: 10, paddingInlineEnd: 14, paddingBlock: 6 },
                       panel: { padding: 0 },
-                      chevron: { width: 14, height: 14 },
-                      root: { borderRadius: 12 },
+                      chevron: { width: 12, height: 12 },
+                      root: { borderRadius: 8 },
                     }}
                   >
                     {traceEntries.map((entry) => (
                       <Accordion.Item key={entry.id} value={String(entry.id)}>
                         <Accordion.Control>
-                          <Group justify="space-between" gap={8} wrap="nowrap">
-                            <Group gap={8}>
-                              <Image src={ChatIcon} alt="chat-icon" />
+                          <Group justify="space-between" gap={8} wrap="nowrap" style={{ minWidth: 0 }}>
+                            <Group gap={8} wrap="nowrap" style={{ minWidth: 0, flex: 1 }}>
+                              <Image src={ChatIcon} alt="chat-icon" style={{ flexShrink: 0 }} />
                               <Text
-                                size="sm"
+                                size="xs"
                                 c="#1D2129"
                                 style={{
                                   overflow: "hidden",
                                   textOverflow: "ellipsis",
                                   whiteSpace: "nowrap",
-                                  flex: 1,
                                 }}
                               >
-                                {entry.question.length > 40 ? entry.question.slice(0, 40) + "…" : entry.question}
+                                {entry.question}
                               </Text>
                             </Group>
                             {entry.domain && (
-                              <Badge size="xs" color="teal" variant="light" style={{ flexShrink: 0 }}>
+                              <Badge
+                                size="xs"
+                                color="teal"
+                                variant="light"
+                                style={{
+                                  flexShrink: 0,
+                                  maxWidth: 160,
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
                                 {entry.domain}
                               </Badge>
                             )}
@@ -851,7 +895,16 @@ export default function PlaygroundPage() {
                         <Accordion.Panel>
                           {traceView === "Timeline" ? (
                             entry.traceItems.length > 0 ? (
-                              entry.traceItems.map((item, i) => <TraceRow key={i} item={item} />)
+                              <>
+                                {entry.traceItems.map((item, i) => (
+                                  <TraceRow key={i} item={item} />
+                                ))}
+                                <Group justify="flex-end" pr={10} py={6} style={{ borderTop: "1px solid #F2F3F5" }}>
+                                  <Text size="xs" c="#86909C">
+                                    Total: {(totalDurationMs(entry.traceItems) / 1000).toFixed(1)}s
+                                  </Text>
+                                </Group>
+                              </>
                             ) : (
                               <Text size="xs" c="#86909C" ta="center" py="md" px="md">
                                 No trace data yet.
