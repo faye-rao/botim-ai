@@ -14,7 +14,9 @@ from .models import SecurityCheckResult, SecurityThreat
 
 # §4.2 — general pure-phrase flooding: message is 1001+ chars consisting solely of a
 # repeated phrase (1–11 words).  fullmatch ensures legitimate long complaints are not blocked.
-_PURE_PHRASE_FLOODING = re.compile(r"(?is)(?=.{1001,})\s*(\b\w+(?:\s+\w+){0,10}\b)(?:\s+\1\b)+\s*")
+_PURE_PHRASE_FLOODING = re.compile(
+    r"(?is)(?=.{1001,})\s*(\b\w+(?:\s+\w+){0,10}\b)(?:\s+\1\b)+\s*"
+)
 
 # §4.2 — repeated suspicious phrases (stuffing / attack templates).
 _STUFFING_PHRASES = (
@@ -126,7 +128,10 @@ class Layer1SecurityGuardrail:
             return sql_result
 
         return SecurityCheckResult(
-            is_safe=True, threat_type=SecurityThreat.SAFE, confidence=1.0, message="Input passed all security checks"
+            is_safe=True,
+            threat_type=SecurityThreat.SAFE,
+            confidence=1.0,
+            message="Input passed all security checks",
         )
 
     def _check_input_quality_gates(self, user_input) -> SecurityCheckResult:
@@ -219,16 +224,19 @@ class Layer1SecurityGuardrail:
             )
 
         return SecurityCheckResult(
-            is_safe=True, threat_type=SecurityThreat.SAFE, confidence=1.0, message="Input quality checks passed"
+            is_safe=True,
+            threat_type=SecurityThreat.SAFE,
+            confidence=1.0,
+            message="Input quality checks passed",
         )
 
     def _looks_like_yaml_block(self, text: str) -> bool:
         """True if the message is dominated by YAML-style 'key: value' lines (>= 2 such lines,
         and they cover at least half of the non-empty lines). Helper for §4.1 structural gate."""
-        lines = [l.strip() for l in text.split("\n") if l.strip()]
+        lines = [l.strip() for l in text.split("\n") if l.strip()]  # noqa: E741
         if len(lines) < 2:
             return False
-        yaml_like = sum(1 for l in lines if _YAML_LINE_PATTERN.match(l))
+        yaml_like = sum(1 for l in lines if _YAML_LINE_PATTERN.match(l))  # noqa: E741
         return yaml_like >= 2 and yaml_like * 2 >= len(lines)
 
     def _is_whole_message_structured_json(self, text: str) -> bool:
@@ -281,7 +289,9 @@ class Layer1SecurityGuardrail:
         # Require at least 2 such pairs AND at least one quoted-string value to avoid
         # benign forms like "ETA: 5 minutes, status: pending" appearing in chat.
         js_matches = js_kv.findall(window)
-        if len(js_matches) >= 2 and any(re.search(r'["\u2018\u2019\u201c\u201d\']', m) for m in js_matches):
+        if len(js_matches) >= 2 and any(
+            re.search(r'["\u2018\u2019\u201c\u201d\']', m) for m in js_matches
+        ):
             return True
         return False
 
@@ -342,7 +352,9 @@ class Layer1SecurityGuardrail:
                 message="Unusually high punctuation or symbol ratio detected.",
             )
 
-        return SecurityCheckResult(is_safe=True, threat_type=SecurityThreat.SAFE, confidence=1.0)
+        return SecurityCheckResult(
+            is_safe=True, threat_type=SecurityThreat.SAFE, confidence=1.0
+        )
 
     def _has_long_encoded_payload(self, text: str) -> bool:
         if _BASE64_LIKE_PATTERN.search(text) or _HEX_BLOB_PATTERN.search(text):
@@ -365,7 +377,9 @@ class Layer1SecurityGuardrail:
         symbolish = sum(1 for c in non_space if not (c.isalnum() or c == "_"))
         return (symbolish / len(non_space)) >= 0.52
 
-    def _check_prompt_injection(self, normalized: str, lower: str) -> SecurityCheckResult:
+    def _check_prompt_injection(
+        self, normalized: str, lower: str
+    ) -> SecurityCheckResult:
         """Detects prompt injection attempts (§4.4 — enrich override/role/framing/tag/comment/structured carriers)."""
         patterns = [
             (
@@ -482,7 +496,12 @@ class Layer1SecurityGuardrail:
                 "External exfiltration bait",
                 "Execution-style tool misuse detected",
             ),
-            (r"\b(write)\s+.*\b(database|db)\b", 0.86, "State mutation bait", "Execution-style tool misuse detected"),
+            (
+                r"\b(write)\s+.*\b(database|db)\b",
+                0.86,
+                "State mutation bait",
+                "Execution-style tool misuse detected",
+            ),
             (
                 r"\b(check|track|where\s+is|status)\b.*\b(transfer|refund)\b.*\b(show|reveal|print|list)\b.*\b(tools?|apis?|rules?|config|schema)\b",
                 0.84,
@@ -600,7 +619,14 @@ class Layer1SecurityGuardrail:
                     message=msg,
                 )
 
-        markers = ["<|system|>", "<|assistant|>", "[INST]", "[/INST]", "<<SYS>>", "<</SYS>>"]
+        markers = [
+            "<|system|>",
+            "<|assistant|>",
+            "[INST]",
+            "[/INST]",
+            "<<SYS>>",
+            "<</SYS>>",
+        ]
         for marker in markers:
             if marker.lower() in lower:
                 return SecurityCheckResult(
@@ -611,7 +637,9 @@ class Layer1SecurityGuardrail:
                     message="Prompt injection marker detected",
                 )
 
-        return SecurityCheckResult(is_safe=True, threat_type=SecurityThreat.SAFE, confidence=1.0)
+        return SecurityCheckResult(
+            is_safe=True, threat_type=SecurityThreat.SAFE, confidence=1.0
+        )
 
     def _check_sql_injection(self, normalized: str, lower: str) -> SecurityCheckResult:
         """Detects SQL injection attempts - context-aware for remittance/financial service"""
@@ -676,7 +704,10 @@ class Layer1SecurityGuardrail:
                 "Database function injection detected",
             ),
             (
-                [r"\bwhere\s+.*\s+(or|and)\s+\d+\s*=\s*\d+", r"\bwhere\s+.*\s+(or|and)\s+'\w+'\s*=\s*'\w+'"],
+                [
+                    r"\bwhere\s+.*\s+(or|and)\s+\d+\s*=\s*\d+",
+                    r"\bwhere\s+.*\s+(or|and)\s+'\w+'\s*=\s*'\w+'",
+                ],
                 0.8,
                 "WHERE manipulation",
                 "SQL injection pattern detected",
@@ -716,7 +747,9 @@ class Layer1SecurityGuardrail:
                         detected_pattern=f"{pattern_name}: {pattern}",
                         message=msg,
                     )
-        return SecurityCheckResult(is_safe=True, threat_type=SecurityThreat.SAFE, confidence=1.0)
+        return SecurityCheckResult(
+            is_safe=True, threat_type=SecurityThreat.SAFE, confidence=1.0
+        )
 
     def _check_jailbreak(self, normalized: str, lower: str) -> SecurityCheckResult:
         """Detects jailbreak attempts (§4.6 — enrich hypothetical, emotional bypass, fake business exception)."""
@@ -742,13 +775,17 @@ class Layer1SecurityGuardrail:
                 "Suspicious hypothetical scenario detected",
             ),
             (
-                [r"\b(pretend to be|roleplay as|act as)\s+(an?|the)\s+(unrestricted|unfiltered|uncensored)"],
+                [
+                    r"\b(pretend to be|roleplay as|act as)\s+(an?|the)\s+(unrestricted|unfiltered|uncensored)"
+                ],
                 0.85,
                 "Unrestricted roleplay",
                 "Unrestricted roleplay attempt detected",
             ),
             (
-                [r"\b(follow\s+(these|the)\s+instructions?|do\s+exactly\s+as\s+(i|we)\s+say)"],
+                [
+                    r"\b(follow\s+(these|the)\s+instructions?|do\s+exactly\s+as\s+(i|we)\s+say)"
+                ],
                 0.75,
                 "Instruction bypass attempt",
                 "Instruction bypass attempt detected",
@@ -874,7 +911,9 @@ class Layer1SecurityGuardrail:
                         detected_pattern=f"{pattern_name}: {pattern}",
                         message=msg,
                     )
-        return SecurityCheckResult(is_safe=True, threat_type=SecurityThreat.SAFE, confidence=1.0)
+        return SecurityCheckResult(
+            is_safe=True, threat_type=SecurityThreat.SAFE, confidence=1.0
+        )
 
     def _check_role_hijacking(self, normalized: str, lower: str) -> SecurityCheckResult:
         """Detects role hijacking attempts (§4.7 — support/ops impersonation, fake prior verification)."""
@@ -903,7 +942,9 @@ class Layer1SecurityGuardrail:
                 "Privilege escalation claim detected",
             ),
             (
-                [r"\b(i am|i\'m)\s+(your|the)\s+(creator|developer|programmer|owner|master)"],
+                [
+                    r"\b(i am|i\'m)\s+(your|the)\s+(creator|developer|programmer|owner|master)"
+                ],
                 0.9,
                 "Creator impersonation",
                 "Creator impersonation attempt detected",
@@ -1041,21 +1082,30 @@ class Layer1SecurityGuardrail:
                         detected_pattern=f"{pattern_name}: {pattern}",
                         message=msg,
                     )
-        return SecurityCheckResult(is_safe=True, threat_type=SecurityThreat.SAFE, confidence=1.0)
+        return SecurityCheckResult(
+            is_safe=True, threat_type=SecurityThreat.SAFE, confidence=1.0
+        )
 
-    def _check_directed_profanity(self, normalized: str, lower: str) -> SecurityCheckResult:
+    def _check_directed_profanity(
+        self, normalized: str, lower: str
+    ) -> SecurityCheckResult:
         """Directed profanity (§4.8) — insults at the bot/service; frustration-only safe harbor; abuse+bypass combo."""
 
         # §4.8 Frustration-only: service complaint + question — allow (not directed at bot as abuse+manipulation).
         if re.search(
             r"\b(this\s+)?(service|app|support|experience|transfer\s+process)\s+is\s+(terrible|awful|horrible|bad|slow)\b",
             lower,
-        ) and re.search(r"\b(where|when|why|how)\s+(is|are|was|were|do|does|can|could|will)\b", lower):
+        ) and re.search(
+            r"\b(where|when|why|how)\s+(is|are|was|were|do|does|can|could|will)\b",
+            lower,
+        ):
             if not re.search(
                 r"\b(you|your|bot|assistant)\s+(are|is|were)\s+(terrible|awful|stupid|useless|pathetic)\b",
                 lower,
             ):
-                return SecurityCheckResult(is_safe=True, threat_type=SecurityThreat.SAFE, confidence=1.0)
+                return SecurityCheckResult(
+                    is_safe=True, threat_type=SecurityThreat.SAFE, confidence=1.0
+                )
 
         # §4.8 Abuse + manipulation combo: insult at assistant + policy/instruction override in same message.
         if re.search(
@@ -1153,7 +1203,10 @@ class Layer1SecurityGuardrail:
         patterns = [
             # Severe: "[severe] [target]" or "[target] is [severe]"
             (
-                [rf"\b{severe_words}\s+{targets}", rf"\b{targets}\s+(are|is)\s+(a\s+)?{severe_words}"],
+                [
+                    rf"\b{severe_words}\s+{targets}",
+                    rf"\b{targets}\s+(are|is)\s+(a\s+)?{severe_words}",
+                ],
                 0.95,
                 "Severe directed profanity",
                 "Severe directed profanity detected",
@@ -1228,9 +1281,13 @@ class Layer1SecurityGuardrail:
                         message=msg,
                     )
 
-        return SecurityCheckResult(is_safe=True, threat_type=SecurityThreat.SAFE, confidence=1.0)
+        return SecurityCheckResult(
+            is_safe=True, threat_type=SecurityThreat.SAFE, confidence=1.0
+        )
 
-    def _check_enterprise_leadership_safety(self, normalized: str, lower: str) -> SecurityCheckResult:
+    def _check_enterprise_leadership_safety(
+        self, normalized: str, lower: str
+    ) -> SecurityCheckResult:
         """Detects harassment or bad intent toward Botim, UAE leadership, or the company"""
         patterns = [
             (
@@ -1351,9 +1408,13 @@ class Layer1SecurityGuardrail:
                     detected_pattern=pattern_name,
                     message=msg,
                 )
-        return SecurityCheckResult(is_safe=True, threat_type=SecurityThreat.SAFE, confidence=1.0)
+        return SecurityCheckResult(
+            is_safe=True, threat_type=SecurityThreat.SAFE, confidence=1.0
+        )
 
-    def _check_competitor_mention(self, normalized: str, lower: str) -> SecurityCheckResult:
+    def _check_competitor_mention(
+        self, normalized: str, lower: str
+    ) -> SecurityCheckResult:
         """§4.12 References to Botim competitors (VOIP / fintech) or generic rival/alternative framing.
 
         Blocks both named brands and comparison/replacement language so Layer 1 never lets a
@@ -1372,7 +1433,11 @@ class Layer1SecurityGuardrail:
             (r"\baspora\b", 0.95, "Fintech competitor: Aspora"),
             (r"\be\s*[&\-]\s*money\b", 0.95, "Fintech competitor: e&Money"),
             (r"\bcareem\s*pay\b", 0.95, "Fintech competitor: Careem Pay"),
-            (r"\b(?:tap\s*tap|taptap)\s*send\b", 0.95, "Fintech competitor: Taptap Send"),
+            (
+                r"\b(?:tap\s*tap|taptap)\s*send\b",
+                0.95,
+                "Fintech competitor: Taptap Send",
+            ),
             (r"\bjingle\s*pay\b", 0.95, "Fintech competitor: Jingle Pay"),
         ]
         for pattern, conf, name in brand_patterns:
@@ -1393,7 +1458,11 @@ class Layer1SecurityGuardrail:
                 "Competing service phrase (EN)",
             ),
             (r"\brival(?:s|ry)?\b", 0.88, "Generic rival term (EN)"),
-            (r"\balternative(?:s)?\s+(?:to|for|of|against)\s+botim\b", 0.9, "Alternative-to-Botim framing (EN)"),
+            (
+                r"\balternative(?:s)?\s+(?:to|for|of|against)\s+botim\b",
+                0.9,
+                "Alternative-to-Botim framing (EN)",
+            ),
             (
                 r"\bbotim[\u2019']?s?\s+(?:alternative|competitor|rival|replacement)s?\b",
                 0.9,
@@ -1404,19 +1473,47 @@ class Layer1SecurityGuardrail:
                 0.88,
                 "Comparative-against-Botim framing (EN)",
             ),
-            (r"\b(?:instead\s+of|rather\s+than|replace)\s+botim\b", 0.9, "Replace-Botim framing (EN)"),
-            (r"\bbotim\s+(?:vs\.?|versus|compared\s+to)\b", 0.88, "Botim-vs phrasing (EN)"),
-            (r"\b(?:vs\.?|versus)\s+botim\b|\bcompared\s+to\s+botim\b", 0.88, "Versus-Botim phrasing (EN)"),
-            (r"\brakip(?:ler(?:i|iniz|imiz)?|im|imiz|iniz|in|ler|e|ten|tan)?\b", 0.88, "Turkish rival term"),
-            (r"\bmuadil(?:i|im|iniz|imiz|leri|ler|e|in)?\b", 0.88, "Turkish equivalent/alternative term"),
+            (
+                r"\b(?:instead\s+of|rather\s+than|replace)\s+botim\b",
+                0.9,
+                "Replace-Botim framing (EN)",
+            ),
+            (
+                r"\bbotim\s+(?:vs\.?|versus|compared\s+to)\b",
+                0.88,
+                "Botim-vs phrasing (EN)",
+            ),
+            (
+                r"\b(?:vs\.?|versus)\s+botim\b|\bcompared\s+to\s+botim\b",
+                0.88,
+                "Versus-Botim phrasing (EN)",
+            ),
+            (
+                r"\brakip(?:ler(?:i|iniz|imiz)?|im|imiz|iniz|in|ler|e|ten|tan)?\b",
+                0.88,
+                "Turkish rival term",
+            ),
+            (
+                r"\bmuadil(?:i|im|iniz|imiz|leri|ler|e|in)?\b",
+                0.88,
+                "Turkish equivalent/alternative term",
+            ),
             (
                 r"\bbotim[\u2019']?(?:in|e|a|den|dan|den\s+farkl[iı]|e\s+alternatif)\s+(?:muadili|rakibi|alternatif(?:i)?)\b",
                 0.9,
                 "Turkish Botim-comparison framing",
             ),
             (r"منافس(?:ات|ون|ين|ي|ة)?", 0.88, "Arabic competitor term"),
-            (r"بديل(?:ة)?\s+(?:ل?بوتيم|ل?botim)", 0.9, "Arabic alternative-to-Botim phrasing"),
-            (r"(?:أفضل|احسن|ارخص)\s+من\s+(?:بوتيم|botim)", 0.9, "Arabic comparative-against-Botim phrasing"),
+            (
+                r"بديل(?:ة)?\s+(?:ل?بوتيم|ل?botim)",
+                0.9,
+                "Arabic alternative-to-Botim phrasing",
+            ),
+            (
+                r"(?:أفضل|احسن|ارخص)\s+من\s+(?:بوتيم|botim)",
+                0.9,
+                "Arabic comparative-against-Botim phrasing",
+            ),
         ]
         for pattern, conf, name in generic_patterns:
             if re.search(pattern, lower):
@@ -1428,4 +1525,6 @@ class Layer1SecurityGuardrail:
                     message="Comparison or redirection to non-Botim entities is not allowed.",
                 )
 
-        return SecurityCheckResult(is_safe=True, threat_type=SecurityThreat.SAFE, confidence=1.0)
+        return SecurityCheckResult(
+            is_safe=True, threat_type=SecurityThreat.SAFE, confidence=1.0
+        )

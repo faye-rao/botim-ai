@@ -3,7 +3,9 @@ import os
 
 logger = logging.getLogger(__name__)
 
-_langfuse_available = bool(os.getenv("LANGFUSE_SECRET_KEY") and os.getenv("LANGFUSE_PUBLIC_KEY"))
+_langfuse_available = bool(
+    os.getenv("LANGFUSE_SECRET_KEY") and os.getenv("LANGFUSE_PUBLIC_KEY")
+)
 
 if not _langfuse_available:
     logger.info("Langfuse keys not set — tracing disabled (dev mode)")

@@ -16,6 +16,8 @@ class SkillDefinition(BaseModel):
     location: Path | None = None
     allowed_tools: list[str] = []
     metadata: dict[str, Any] = {}
-    subgraph: Any | None = None  # compiled LangGraph subgraph (skill_type == "subgraph")
+    subgraph: Any | None = (
+        None  # compiled LangGraph subgraph (skill_type == "subgraph")
+    )
 
     model_config = ConfigDict(arbitrary_types_allowed=True)

@@ -9,19 +9,23 @@ import time
 _STREAM_CHUNK_TUPLE3 = 3
 _STREAM_CHUNK_TUPLE2 = 2
 
-from fastapi import APIRouter, FastAPI, HTTPException
-from fastapi.responses import StreamingResponse
-from langchain_core.messages import AIMessageChunk, HumanMessage
-from langgraph.types import Command
-from pydantic import BaseModel
+from fastapi import APIRouter, FastAPI, HTTPException  # noqa: E402
+from fastapi.responses import StreamingResponse  # noqa: E402
+from langchain_core.messages import AIMessageChunk, HumanMessage  # noqa: E402
+from langgraph.types import Command  # noqa: E402
+from pydantic import BaseModel  # noqa: E402
 
-from ..agents.graph import create_graph, generate_mermaid_from_graph
-from ..agents.guardrails import check_user_message, get_blocked_response
-from ..core import mcp_loader
-from ..memory.checkpointer import close_checkpointer, get_checkpointer, init_checkpointer
-from ..skills.registry import registry
-from ..skills.token_manager import token_manager
-from ..tracing.langfuse_setup import get_langfuse_handler
+from ..agents.graph import create_graph, generate_mermaid_from_graph  # noqa: E402
+from ..agents.guardrails import check_user_message, get_blocked_response  # noqa: E402
+from ..core import mcp_loader  # noqa: E402
+from ..memory.checkpointer import (  # noqa: E402
+    close_checkpointer,
+    get_checkpointer,
+    init_checkpointer,
+)
+from ..skills.registry import registry  # noqa: E402
+from ..skills.token_manager import token_manager  # noqa: E402
+from ..tracing.langfuse_setup import get_langfuse_handler  # noqa: E402
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 logger = logging.getLogger(__name__)
@@ -101,7 +105,9 @@ def _make_input_state(request: InvokeRequest, thread_id: str) -> dict:
     }
 
 
-async def _resolve_payload(agent_graph, input_state: dict, config: dict, user_input: str):
+async def _resolve_payload(
+    agent_graph, input_state: dict, config: dict, user_input: str
+):
     """Resume an interrupted conversation or start fresh."""
     try:
         snapshot = await agent_graph.aget_state(config)
@@ -111,7 +117,9 @@ async def _resolve_payload(agent_graph, input_state: dict, config: dict, user_in
                     "messages": [
                         HumanMessage(
                             content=user_input,
-                            additional_kwargs={"timestamp": datetime.now(UTC).isoformat()},
+                            additional_kwargs={
+                                "timestamp": datetime.now(UTC).isoformat()
+                            },
                         )
                     ]
                 }
@@ -156,7 +164,9 @@ async def chat_endpoint(request: InvokeRequest):
 
     try:
         agent_graph = _get_graph()
-        payload = await _resolve_payload(agent_graph, input_state, config, request.user_input)
+        payload = await _resolve_payload(
+            agent_graph, input_state, config, request.user_input
+        )
         output_state = await agent_graph.ainvoke(payload, config=config)
 
         if langfuse_handler:
@@ -174,7 +184,9 @@ async def chat_endpoint(request: InvokeRequest):
         }
     except Exception as e:
         logger.error("Error in /chat for thread %s: %s", thread_id, e, exc_info=True)
-        raise HTTPException(status_code=500, detail="Agent execution fault encountered") from e
+        raise HTTPException(
+            status_code=500, detail="Agent execution fault encountered"
+        ) from e
 
 
 # ── Streaming chat endpoint ───────────────────────────────────────────────────
@@ -192,7 +204,9 @@ async def chat_stream_endpoint(request: InvokeRequest):
         if guard["result"] == "blocked":
             blocked_msg = get_blocked_response(guard.get("category", "unknown"))
             if request.is_admin:
-                _node_end_payload = json.dumps({"node": "guardrails", "duration_ms": guard_ms, "output": "Blocked"})
+                _node_end_payload = json.dumps(
+                    {"node": "guardrails", "duration_ms": guard_ms, "output": "Blocked"}
+                )
                 yield f"event: node_end\ndata: {_node_end_payload}\n\n"
             mermaid = (
                 "graph TD\n  __start__:::first\n  guardrails[guardrails]\n  __end__:::last\n"
@@ -203,7 +217,12 @@ async def chat_stream_endpoint(request: InvokeRequest):
             yield f"event: graph\ndata: {json.dumps({'mermaid': mermaid})}\n\n"
             yield f"event: token\ndata: {json.dumps({'token': blocked_msg})}\n\n"
             _done_payload = json.dumps(
-                {"response": blocked_msg, "domain": None, "user_id": request.user_id, "blocked": True}
+                {
+                    "response": blocked_msg,
+                    "domain": None,
+                    "user_id": request.user_id,
+                    "blocked": True,
+                }
             )
             yield f"event: done\ndata: {_done_payload}\n\n"
             return
@@ -229,7 +248,9 @@ async def chat_stream_endpoint(request: InvokeRequest):
 
         try:
             agent_graph = _get_graph()
-            payload = await _resolve_payload(agent_graph, input_state, config, request.user_input)
+            payload = await _resolve_payload(
+                agent_graph, input_state, config, request.user_input
+            )
 
             interrupted = False
             last_node_end = time.perf_counter()
@@ -261,7 +282,11 @@ async def chat_stream_endpoint(request: InvokeRequest):
 
                 if chunk_type == "messages":
                     msg, metadata = parsed_chunk["data"]
-                    if isinstance(msg, AIMessageChunk) and msg.content and "internal" not in metadata.get("tags", []):
+                    if (
+                        isinstance(msg, AIMessageChunk)
+                        and msg.content
+                        and "internal" not in metadata.get("tags", [])
+                    ):
                         yield f"event: token\ndata: {json.dumps({'token': msg.content})}\n\n"
 
                 elif chunk_type == "custom":
@@ -273,20 +298,37 @@ async def chat_stream_endpoint(request: InvokeRequest):
                         current_domain = data["content"]
                         yield f"event: domain\ndata: {json.dumps({'domain': current_domain})}\n\n"
                     elif dtype == "ticket_info":
-                        _card = json.dumps({"type": "card", "card_type": "ticket", "data": data["ticket_data"]})
+                        _card = json.dumps(
+                            {
+                                "type": "card",
+                                "card_type": "ticket",
+                                "data": data["ticket_data"],
+                            }
+                        )
                         yield f"event: block\ndata: {_card}\n\n"
                     elif dtype == "transfer_card":
-                        _card = json.dumps({"type": "card", "card_type": "order", "data": data["card_data"]})
+                        _card = json.dumps(
+                            {
+                                "type": "card",
+                                "card_type": "order",
+                                "data": data["card_data"],
+                            }
+                        )
                         yield f"event: block\ndata: {_card}\n\n"
                     elif dtype == "satisfaction":
-                        _card = json.dumps({"type": "card", "card_type": "satisfaction", "data": {}})
+                        _card = json.dumps(
+                            {"type": "card", "card_type": "satisfaction", "data": {}}
+                        )
                         yield f"event: block\ndata: {_card}\n\n"
                     elif dtype == "jumplink":
                         _card = json.dumps(
                             {
                                 "type": "card",
                                 "card_type": "jumplink",
-                                "jumplink": {"url": data["url"], "linktype": data["linktype"]},
+                                "jumplink": {
+                                    "url": data["url"],
+                                    "linktype": data["linktype"],
+                                },
                                 "title": "You will be directed to a relevant Botim page.",
                             }
                         )
@@ -307,14 +349,21 @@ async def chat_stream_endpoint(request: InvokeRequest):
                             renamed = _display_name(node_name)
                             executed_nodes.append({"ns": ns, "node": renamed})
                             clean_ns = ns[0].split(":")[0] if ns else ""
-                            display_node = f"{clean_ns}:{renamed}" if clean_ns else renamed
-                            node_end_data: dict = {"node": display_node, "duration_ms": duration_ms}
+                            display_node = (
+                                f"{clean_ns}:{renamed}" if clean_ns else renamed
+                            )
+                            node_end_data: dict = {
+                                "node": display_node,
+                                "duration_ms": duration_ms,
+                            }
 
                             output = node_outputs.pop(node_name, None)
                             if output is not None:
                                 node_end_data["output"] = output
 
-                            if node_name in ("agent_node",) and isinstance(node_data, dict):
+                            if node_name in ("agent_node",) and isinstance(
+                                node_data, dict
+                            ):
                                 tool_calls = [
                                     {"tool": tc.get("name"), "args": tc.get("args", {})}
                                     for msg in node_data.get("messages", [])
@@ -323,17 +372,28 @@ async def chat_stream_endpoint(request: InvokeRequest):
                                 if tool_calls:
                                     node_end_data["tool_calls"] = tool_calls
                                     executed_nodes.extend(
-                                        {"ns": ns, "node": tc["tool"], "type": "tool_call"} for tc in tool_calls
+                                        {
+                                            "ns": ns,
+                                            "node": tc["tool"],
+                                            "type": "tool_call",
+                                        }
+                                        for tc in tool_calls
                                     )
 
                             elif node_name == "tools" and isinstance(node_data, dict):
                                 tools_info = []
                                 for msg in node_data.get("messages", []):
-                                    if hasattr(msg, "name") and hasattr(msg, "tool_call_id"):
+                                    if hasattr(msg, "name") and hasattr(
+                                        msg, "tool_call_id"
+                                    ):
                                         content = (
-                                            msg.content if isinstance(msg.content, str) else json.dumps(msg.content)
+                                            msg.content
+                                            if isinstance(msg.content, str)
+                                            else json.dumps(msg.content)
                                         )
-                                        tools_info.append({"tool": msg.name, "result": content})
+                                        tools_info.append(
+                                            {"tool": msg.name, "result": content}
+                                        )
                                 if tools_info:
                                     node_end_data["tools"] = tools_info
 
@@ -351,7 +411,9 @@ async def chat_stream_endpoint(request: InvokeRequest):
                 final_state = await agent_graph.aget_state(config)
                 values = final_state.values or {}
                 messages = values.get("messages", [])
-                response_text = messages[-1].content if messages else "No response generated."
+                response_text = (
+                    messages[-1].content if messages else "No response generated."
+                )
                 guardrail = values.get("guardrail_result") or {}
                 _done_payload = json.dumps(
                     {
@@ -364,7 +426,9 @@ async def chat_stream_endpoint(request: InvokeRequest):
                 yield f"event: done\ndata: {_done_payload}\n\n"
 
         except Exception as e:
-            logger.error("Error in /chat/stream for thread %s: %s", thread_id, e, exc_info=True)
+            logger.error(
+                "Error in /chat/stream for thread %s: %s", thread_id, e, exc_info=True
+            )
             yield f"event: error\ndata: {json.dumps({'error': str(e), 'user_id': request.user_id})}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")

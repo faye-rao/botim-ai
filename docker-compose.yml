@@ -60,7 +60,7 @@ services:
       - web
     networks:
       - default
-  
+
 
 networks:
   database_default:

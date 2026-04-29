@@ -65,7 +65,9 @@ class TokenManager:
         try:
             await asyncio.wait_for(self._wait_for_token(), timeout=timeout)
         except TimeoutError:
-            logger.warning("CS token not acquired within %.0fs — proceeding without auth", timeout)
+            logger.warning(
+                "CS token not acquired within %.0fs — proceeding without auth", timeout
+            )
         return self.token
 
     async def _wait_for_token(self):

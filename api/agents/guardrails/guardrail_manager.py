@@ -141,12 +141,15 @@ class GuardrailManager:
         # ========== Layer 2: LLM-based classification ==========
         if _LAYER_2 not in skip_layers:
             try:
-                layer2_result = await self.layer2.validate(user_input, context=context, business_rules=business_rules)
+                layer2_result = await self.layer2.validate(
+                    user_input, context=context, business_rules=business_rules
+                )
                 details["layer2"] = {
                     "classification": layer2_result.classification,
                     "confidence": layer2_result.confidence,
                     "reasoning": layer2_result.reasoning,
-                    "business_rules_violated": layer2_result.business_rules_violated or [],
+                    "business_rules_violated": layer2_result.business_rules_violated
+                    or [],
                 }
                 if not layer2_result.is_safe:
                     return GuardrailValidationResult(
@@ -197,7 +200,9 @@ def _get_guardrail_manager() -> GuardrailManager:
         base_url=os.getenv("CORE42_BASE_URL"),
         api_key=os.getenv("CORE42_API_KEY"),
     )
-    return GuardrailManager(layer1=Layer1SecurityGuardrail(), layer2=Layer2LLMClassifier(llm=llm))
+    return GuardrailManager(
+        layer1=Layer1SecurityGuardrail(), layer2=Layer2LLMClassifier(llm=llm)
+    )
 
 
 # ── Public API ───────────────────────────────────────────────────────────────
@@ -234,13 +239,20 @@ async def check_user_message(text: str) -> dict:  # noqa: PLR0912
             threat = result.layer1_result.threat_type
             if threat == SecurityThreat.LENGTH_FLOODING:
                 category = "dos_prevention"
-            elif threat in (SecurityThreat.PROMPT_INJECTION, SecurityThreat.JAILBREAK, SecurityThreat.ROLE_HIJACKING):
+            elif threat in (
+                SecurityThreat.PROMPT_INJECTION,
+                SecurityThreat.JAILBREAK,
+                SecurityThreat.ROLE_HIJACKING,
+            ):
                 category = "prompt_injection"
             elif threat == SecurityThreat.DIRECTED_PROFANITY:
                 category = "profanity"
             elif threat == SecurityThreat.COMPETITOR_MENTION:
                 category = "competitor_mention"
-            elif threat in (SecurityThreat.SQL_INJECTION, SecurityThreat.ENTERPRISE_LEADERSHIP_SAFETY):
+            elif threat in (
+                SecurityThreat.SQL_INJECTION,
+                SecurityThreat.ENTERPRISE_LEADERSHIP_SAFETY,
+            ):
                 category = "harmful_content"
             elif threat == SecurityThreat.INPUT_QUALITY:
                 category = "unknown"

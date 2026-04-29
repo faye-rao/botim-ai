@@ -98,7 +98,9 @@ and says "change the name" or "wrong name", classify it in that domain context.
 
 Respond ONLY with the skill name. If none fit clearly, respond with 'general'.
 """
-ROUTER_USER = "Hi, I sent money to India a couple of days ago and I am wondering where it is."
+ROUTER_USER = (
+    "Hi, I sent money to India a couple of days ago and I am wondering where it is."
+)
 
 CONTINUE_SWITCH_SYSTEM = """You are a conversation router for a multi-skill support agent.
 
@@ -167,7 +169,9 @@ ANSWER_SYSTEM = (
     "Never call get_transaction again if a Confirmed Transfer block is already present above.\n"
 )
 ANSWER_HISTORY: list = [
-    HumanMessage(content="Hi, I sent money to India a couple of days ago and I am wondering where it is."),
+    HumanMessage(
+        content="Hi, I sent money to India a couple of days ago and I am wondering where it is."
+    ),
 ]
 
 
@@ -231,7 +235,11 @@ def _extract_usage(meta: dict) -> tuple[int | None, int | None, int | None]:
     usage = meta.get("token_usage") or meta.get("usage") or {}
     in_tok = usage.get("prompt_tokens") or usage.get("input_tokens")
     out_tok = usage.get("completion_tokens") or usage.get("output_tokens")
-    details = usage.get("completion_tokens_details") or usage.get("output_tokens_details") or {}
+    details = (
+        usage.get("completion_tokens_details")
+        or usage.get("output_tokens_details")
+        or {}
+    )
     reasoning = details.get("reasoning_tokens") if isinstance(details, dict) else None
     return in_tok, out_tok, reasoning
 
@@ -250,14 +258,20 @@ async def _run_one_trial(llm: ChatOpenAI, messages: list, stream: bool) -> Trial
             meta = {}
             if chunks:
                 # The last chunk usually carries usage metadata.
-                meta = getattr(chunks[-1], "response_metadata", {}) or getattr(chunks[-1], "usage_metadata", {}) or {}
+                meta = (
+                    getattr(chunks[-1], "response_metadata", {})
+                    or getattr(chunks[-1], "usage_metadata", {})
+                    or {}
+                )
             in_t, out_t, r_t = _extract_usage(meta)
             return Trial(ttft, (end - start) * 1000, in_t, out_t, r_t)
         else:
             start = time.perf_counter()
             resp = await llm.ainvoke(messages)
             end = time.perf_counter()
-            in_t, out_t, r_t = _extract_usage(getattr(resp, "response_metadata", {}) or {})
+            in_t, out_t, r_t = _extract_usage(
+                getattr(resp, "response_metadata", {}) or {}
+            )
             return Trial(None, (end - start) * 1000, in_t, out_t, r_t)
     except Exception as e:
         return Trial(None, 0.0, None, None, None, error=f"{type(e).__name__}: {e}")
@@ -333,7 +347,11 @@ def _build_messages(shape: Shape) -> list:
 
 
 async def run_shape(
-    shape: Shape, base_model: str, classifier_model: str | None, trials: int, stream: bool
+    shape: Shape,
+    base_model: str,
+    classifier_model: str | None,
+    trials: int,
+    stream: bool,
 ) -> tuple[ShapeResult, ShapeResult]:
     model = _resolve_model(shape, base_model, classifier_model)
     messages = _build_messages(shape)
@@ -366,7 +384,9 @@ def _summary_row(result: ShapeResult, stream: bool) -> str:
     ttfts = [t.ttft_ms for t in ok if t.ttft_ms is not None]
     in_tok = next((t.input_tokens for t in ok if t.input_tokens is not None), None)
     out_tok = next((t.output_tokens for t in ok if t.output_tokens is not None), None)
-    r_tok = next((t.reasoning_tokens for t in ok if t.reasoning_tokens is not None), None)
+    r_tok = next(
+        (t.reasoning_tokens for t in ok if t.reasoning_tokens is not None), None
+    )
 
     ttft_p50 = _fmt(_percentile(ttfts, 0.50), " ms") if ttfts else "—"
     ttft_p95 = _fmt(_percentile(ttfts, 0.95), " ms") if ttfts else "—"
@@ -393,7 +413,9 @@ def print_summary(
     )
     print()
     for pooled, fresh in results:
-        print(f"### {pooled.name}  (model={pooled.model}, max_tokens={SHAPES[pooled.name].max_tokens})")
+        print(
+            f"### {pooled.name}  (model={pooled.model}, max_tokens={SHAPES[pooled.name].max_tokens})"
+        )
         print()
         print(
             "| Strategy | TTFT p50 | TTFT p95 | Total p50 | Total p95 | Total max | In tok | Out tok | Reason tok | Status |"
@@ -434,18 +456,36 @@ def _maybe_dump_csv(path: Path, results: list[tuple[ShapeResult, ShapeResult]]) 
 
 
 def _parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    p.add_argument("--trials", type=int, default=5, help="Trials per (shape × strategy). Default 5.")
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawTextHelpFormatter
+    )
+    p.add_argument(
+        "--trials",
+        type=int,
+        default=5,
+        help="Trials per (shape × strategy). Default 5.",
+    )
     p.add_argument(
         "--shapes",
         type=str,
         default=",".join(SHAPES.keys()),
         help=f"Comma-separated subset of: {','.join(SHAPES.keys())}",
     )
-    p.add_argument("--no-stream", action="store_true", help="Use ainvoke instead of astream.")
-    p.add_argument("--base-model", type=str, default=None, help="Override BASE_MODEL_NAME.")
-    p.add_argument("--classifier-model", type=str, default=None, help="Override CLASSIFIER_MODEL_NAME.")
-    p.add_argument("--csv", type=Path, default=None, help="Dump per-trial CSV to this path.")
+    p.add_argument(
+        "--no-stream", action="store_true", help="Use ainvoke instead of astream."
+    )
+    p.add_argument(
+        "--base-model", type=str, default=None, help="Override BASE_MODEL_NAME."
+    )
+    p.add_argument(
+        "--classifier-model",
+        type=str,
+        default=None,
+        help="Override CLASSIFIER_MODEL_NAME.",
+    )
+    p.add_argument(
+        "--csv", type=Path, default=None, help="Dump per-trial CSV to this path."
+    )
     return p.parse_args()
 
 
@@ -469,7 +509,9 @@ async def _main() -> int:
     for name in selected:
         shape = SHAPES[name]
         print(f"Running {name} ({args.trials} trials × pooled + fresh)…", flush=True)
-        results.append(await run_shape(shape, base_model, classifier_model, args.trials, stream))
+        results.append(
+            await run_shape(shape, base_model, classifier_model, args.trials, stream)
+        )
 
     print_summary(results, stream, base_model, classifier_model, args.trials)
 

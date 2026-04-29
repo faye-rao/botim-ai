@@ -4,10 +4,10 @@ from pathlib import Path
 
 _SKILL_MD_MIN_PARTS = 3
 
-from langchain_core.tools import BaseTool
-import yaml
+from langchain_core.tools import BaseTool  # noqa: E402
+import yaml  # noqa: E402
 
-from .models import SkillDefinition
+from .models import SkillDefinition  # noqa: E402
 
 _SKIP_DIRS = {"__pycache__", "scripts"}
 
@@ -69,11 +69,15 @@ class SkillRegistry:
 
                 skill_type = fm.get("type", "standard")
                 allowed_tools_str = fm.get("allowed-tools") or ""
-                allowed_tools = [t.strip() for t in str(allowed_tools_str).split(",") if t.strip()]
+                allowed_tools = [
+                    t.strip() for t in str(allowed_tools_str).split(",") if t.strip()
+                ]
 
                 if skill_type != "subgraph":
                     # Register any skill-local tools (e.g. faq has its own scripts/)
-                    skill_tools_path = (skill_dir / "scripts" / "mock_tools.py").resolve()
+                    skill_tools_path = (
+                        skill_dir / "scripts" / "mock_tools.py"
+                    ).resolve()
                     self._register_tools_from_path(skill_tools_path, name)
 
                 skill_def = SkillDefinition(
@@ -124,20 +128,26 @@ class SkillRegistry:
                     registered.append(attr_name)
 
             if registered:
-                print(f"  Registered local tools for '{skill_name}': {', '.join(registered)}")
+                print(
+                    f"  Registered local tools for '{skill_name}': {', '.join(registered)}"
+                )
         except Exception as e:
             print(f"  Warning: Could not load local tools for '{skill_name}': {e}")
 
     def _register_local_tools(self, skill_dir: Path, skill_name: str):
         """Convenience wrapper: register tools from skill_dir/scripts/mock_tools.py."""
-        self._register_tools_from_path((skill_dir / "scripts" / "mock_tools.py").resolve(), skill_name)
+        self._register_tools_from_path(
+            (skill_dir / "scripts" / "mock_tools.py").resolve(), skill_name
+        )
 
     def _load_subgraph(self, skill_def: SkillDefinition, fm: dict) -> SkillDefinition:
         """Dynamically load and compile the LangGraph subgraph declared in SKILL.md."""
         module_path = fm.get("module")
         factory_name = fm.get("factory")
         if not module_path or not factory_name:
-            print(f"  Error: Subgraph skill '{skill_def.name}' missing 'module' or 'factory' in SKILL.md")
+            print(
+                f"  Error: Subgraph skill '{skill_def.name}' missing 'module' or 'factory' in SKILL.md"
+            )
             return skill_def
         try:
             module = importlib.import_module(module_path)
@@ -172,7 +182,9 @@ class SkillRegistry:
     def get_subgraph_skills(self) -> dict[str, SkillDefinition]:
         """Returns skills that have a compiled subgraph."""
         return {
-            name: sd for name, sd in self.catalog.items() if sd.skill_type == "subgraph" and sd.subgraph is not None
+            name: sd
+            for name, sd in self.catalog.items()
+            if sd.skill_type == "subgraph" and sd.subgraph is not None
         }
 
 

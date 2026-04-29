@@ -16,12 +16,7 @@ import {
 } from "@mantine/core";
 import { DatePickerInput } from "@mantine/dates";
 import dayjs from "dayjs";
-import {
-  CategoryBadge,
-  LayerBadge,
-  ReviewDecisionBadge,
-  RuntimeActionBadge,
-} from "../../components/gras/Badges";
+import { CategoryBadge, LayerBadge, ReviewDecisionBadge, RuntimeActionBadge } from "../../components/gras/Badges";
 import { absoluteTime, truncate } from "../../components/gras/utils";
 import {
   type AlertListResponse,
@@ -246,9 +241,7 @@ export default function AlertsPage() {
             variant="transparent"
             size="xs"
             c="#86909c"
-            onClick={() =>
-              router.replace({ pathname: router.pathname, query: {} }, undefined, { shallow: true })
-            }
+            onClick={() => router.replace({ pathname: router.pathname, query: {} }, undefined, { shallow: true })}
           >
             Clear filters
           </Button>
@@ -257,9 +250,7 @@ export default function AlertsPage() {
 
         {/* Table area */}
         <div>
-          {error && (
-            <Text style={{ color: "#ff4245", fontSize: 14, padding: "16px 20px" }}>{error}</Text>
-          )}
+          {error && <Text style={{ color: "#ff4245", fontSize: 14, padding: "16px 20px" }}>{error}</Text>}
           {!error && items.length === 0 && !loading && (
             <Text style={{ color: "#86909c", fontSize: 14, textAlign: "center", padding: "48px 0" }}>
               No alerts match. Try clearing filters.
@@ -271,8 +262,12 @@ export default function AlertsPage() {
                 <Table.Thead style={{ background: "#f7f8fa" }}>
                   <Table.Tr>
                     <Table.Th style={{ fontSize: 12, color: "#86909c", fontWeight: 500 }}>Timestamp</Table.Th>
-                    <Table.Th style={{ fontSize: 12, color: "#86909c", fontWeight: 500, minWidth: 160 }}>Session</Table.Th>
-                    <Table.Th style={{ fontSize: 12, color: "#86909c", fontWeight: 500, minWidth: 120 }}>User</Table.Th>
+                    <Table.Th style={{ fontSize: 12, color: "#86909c", fontWeight: 500, minWidth: 160 }}>
+                      Session
+                    </Table.Th>
+                    <Table.Th style={{ fontSize: 12, color: "#86909c", fontWeight: 500, minWidth: 120 }}>
+                      User
+                    </Table.Th>
                     <Table.Th style={{ fontSize: 12, color: "#86909c", fontWeight: 500 }}>Rule</Table.Th>
                     <Table.Th style={{ fontSize: 12, color: "#86909c", fontWeight: 500 }}>Category</Table.Th>
                     <Table.Th style={{ fontSize: 12, color: "#86909c", fontWeight: 500 }}>Layer</Table.Th>
@@ -316,10 +311,18 @@ export default function AlertsPage() {
                           {a.rule_name}
                         </Text>
                       </Table.Td>
-                      <Table.Td><CategoryBadge value={a.category} /></Table.Td>
-                      <Table.Td><LayerBadge value={a.layer} /></Table.Td>
-                      <Table.Td><RuntimeActionBadge value={a.runtime_action} /></Table.Td>
-                      <Table.Td><ReviewDecisionBadge value={a.review_decision} /></Table.Td>
+                      <Table.Td>
+                        <CategoryBadge value={a.category} />
+                      </Table.Td>
+                      <Table.Td>
+                        <LayerBadge value={a.layer} />
+                      </Table.Td>
+                      <Table.Td>
+                        <RuntimeActionBadge value={a.runtime_action} />
+                      </Table.Td>
+                      <Table.Td>
+                        <ReviewDecisionBadge value={a.review_decision} />
+                      </Table.Td>
                     </Table.Tr>
                   ))}
                 </Table.Tbody>
@@ -345,12 +348,7 @@ export default function AlertsPage() {
               allowDeselect={false}
             />
             {totalPages > 1 && (
-              <Pagination
-                value={page}
-                total={totalPages}
-                onChange={(p) => setQuery("page", String(p))}
-                size="sm"
-              />
+              <Pagination value={page} total={totalPages} onChange={(p) => setQuery("page", String(p))} size="sm" />
             )}
           </Group>
         )}

@@ -44,7 +44,9 @@ async def list_rules(
     status: RuleStatus | None = Query(default=None),
     search: str | None = Query(default=None),
 ) -> list[RuleListItem]:
-    return store.list_rules(category=category, layer=layer, status=status, search=search)
+    return store.list_rules(
+        category=category, layer=layer, status=status, search=search
+    )
 
 
 @router.get("/rules/{rule_id}", response_model=RuleDetailResponse)
@@ -52,7 +54,9 @@ async def get_rule(rule_id: str) -> RuleDetailResponse:
     rule = store.get_rule(rule_id)
     if not rule:
         raise HTTPException(status_code=404, detail="Rule not found")
-    return RuleDetailResponse(rule=rule, recent_alerts=store.list_recent_alerts_for_rule(rule_id, limit=50))
+    return RuleDetailResponse(
+        rule=rule, recent_alerts=store.list_recent_alerts_for_rule(rule_id, limit=50)
+    )
 
 
 # ── Alerts ────────────────────────────────────────────────────────────────────

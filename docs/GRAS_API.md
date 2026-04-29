@@ -1,7 +1,7 @@
 # GRAS API — Guardrail Review & Analysis System
 
-**Version:** 1.0  
-**Base path:** `/gras`  
+**Version:** 1.0
+**Base path:** `/gras`
 **Content-Type:** `application/json`
 
 > GRAS is the offline review console for Botim AI's guardrail system. It does
@@ -531,5 +531,5 @@ The Next.js console proxies all GRAS requests through
 method, and request body to the backend URL configured by the `BACKEND_URL`
 environment variable (default: `http://localhost:5000`).
 
-From the browser's perspective, all requests go to `/api/gras/*`.  
+From the browser's perspective, all requests go to `/api/gras/*`.
 The backend receives them at `http://<backend-host>:5000/gras/*`.

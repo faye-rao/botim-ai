@@ -19,15 +19,15 @@ if not os.getenv("CORE42_BASE_URL"):
 if not os.getenv("CORE42_API_KEY"):
     os.environ["CORE42_API_KEY"] = "3ac847a0dddb4c1f835b42696f255534"
 
-from api.skills.registry import registry
+from api.skills.registry import registry  # noqa: E402
 
 registry.scan_skills()
 
-from langchain_core.messages import HumanMessage
-from langgraph.checkpoint.memory import InMemorySaver
-from langgraph.types import Command
+from langchain_core.messages import HumanMessage  # noqa: E402
+from langgraph.checkpoint.memory import InMemorySaver  # noqa: E402
+from langgraph.types import Command  # noqa: E402
 
-from api.agents.graph import create_graph
+from api.agents.graph import create_graph  # noqa: E402
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -80,7 +80,9 @@ def check_interrupt(graph, config):
                 print(f"\n  {YLW}{'━' * 52}{R}")
                 print(f"  {YLW}INTERRUPT DETECTED{R}")
                 if isinstance(val, dict):
-                    print(f"  {YLW}  {val.get('message', val.get('question', str(val))[:100])}{R}")
+                    print(
+                        f"  {YLW}  {val.get('message', val.get('question', str(val))[:100])}{R}"
+                    )
                 else:
                     print(f"  {YLW}  {val}{R}")
                 print(f"  {YLW}{'━' * 52}{R}")
@@ -111,7 +113,9 @@ async def astream_invoke(graph, payload, config):
 
 async def run_tests():
     print(f"\n  {D}Building main graph...{R}")
-    print(f"  {D}Model: {os.getenv('BASE_MODEL_NAME')} @ {os.getenv('CORE42_BASE_URL')}{R}")
+    print(
+        f"  {D}Model: {os.getenv('BASE_MODEL_NAME')} @ {os.getenv('CORE42_BASE_URL')}{R}"
+    )
 
     workflow = create_graph()
     checkpointer = InMemorySaver()
@@ -142,7 +146,13 @@ async def run_tests():
             print(f"\n  {GRN}You:{R} Yes, that's my transfer TRF-1001")
             resume_result = await astream_invoke(
                 graph,
-                Command(resume={"messages": [HumanMessage(content="Yes, that's my transfer TRF-1001")]}),
+                Command(
+                    resume={
+                        "messages": [
+                            HumanMessage(content="Yes, that's my transfer TRF-1001")
+                        ]
+                    }
+                ),
                 config_1,
             )
             show_messages(resume_result.get("messages", []), n=4)
@@ -160,7 +170,9 @@ async def run_tests():
     thread_2 = str(uuid.uuid4())
     config_2 = {"configurable": {"thread_id": thread_2}}
     input_2 = {
-        "messages": [HumanMessage(content="Can you find my recent remittance transactions?")],
+        "messages": [
+            HumanMessage(content="Can you find my recent remittance transactions?")
+        ],
         "metadata": {"user_id": "u1", "ticket_id": "test-2", "channel": "test"},
     }
 
@@ -182,7 +194,9 @@ async def run_tests():
     thread_3 = str(uuid.uuid4())
     config_3 = {"configurable": {"thread_id": thread_3}}
     input_3 = {
-        "messages": [HumanMessage(content="I need to change the recipient name on my transfer")],
+        "messages": [
+            HumanMessage(content="I need to change the recipient name on my transfer")
+        ],
         "metadata": {"user_id": "u1", "ticket_id": "test-3", "channel": "test"},
     }
 

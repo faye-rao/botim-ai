@@ -7,15 +7,15 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).parent / ".env")
 
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import FastAPI  # noqa: E402
+from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 
-from .gras.seed import populate as gras_populate
-from .routes.agent import lifespan as agent_lifespan
-from .routes.agent import router as agent_router
-from .routes.gras import router as gras_router
-from .routes.history import router as history_router
-from .routes.livekit import router as livekit_router
+from .gras.seed import populate as gras_populate  # noqa: E402
+from .routes.agent import lifespan as agent_lifespan  # noqa: E402
+from .routes.agent import router as agent_router  # noqa: E402
+from .routes.gras import router as gras_router  # noqa: E402
+from .routes.history import router as history_router  # noqa: E402
+from .routes.livekit import router as livekit_router  # noqa: E402
 
 logger = logging.getLogger(__name__)
 

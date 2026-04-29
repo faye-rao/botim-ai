@@ -42,7 +42,9 @@ def _interpolate(value):
 def load_server_configs(path: Path = _CONFIG_PATH) -> dict:
     """Read mcp_servers.json and substitute ${ENV_VAR} placeholders."""
     if not path.exists():
-        logger.warning("mcp_servers.json not found at %s — no MCP servers configured", path)
+        logger.warning(
+            "mcp_servers.json not found at %s — no MCP servers configured", path
+        )
         return {}
     with path.open(encoding="utf-8") as f:
         raw = json.load(f)
@@ -90,7 +92,9 @@ def _build_client_config(server_configs: dict) -> dict:
 # ── Client lifecycle ──────────────────────────────────────────────────────────
 
 
-async def _open_client(server_configs: dict) -> tuple[MultiServerMCPClient | None, dict[str, BaseTool]]:
+async def _open_client(
+    server_configs: dict,
+) -> tuple[MultiServerMCPClient | None, dict[str, BaseTool]]:
     """Create a MultiServerMCPClient and discover tools.
 
     We attempt to discover tools from all configured servers. If one server fails
@@ -120,7 +124,9 @@ async def _open_client(server_configs: dict) -> tuple[MultiServerMCPClient | Non
                     name,
                 )
             else:
-                logger.exception("Failed to discover tools from MCP server '%s': %s", name, exc)
+                logger.exception(
+                    "Failed to discover tools from MCP server '%s': %s", name, exc
+                )
 
     if not all_mcp_tools:
         logger.warning("No MCP tools could be discovered from any server.")
@@ -128,7 +134,9 @@ async def _open_client(server_configs: dict) -> tuple[MultiServerMCPClient | Non
 
     # Return a multi-server client for the actual execution
     client = MultiServerMCPClient(client_cfg)
-    logger.info("MCP discovery complete — %d tools discovered in total", len(all_mcp_tools))
+    logger.info(
+        "MCP discovery complete — %d tools discovered in total", len(all_mcp_tools)
+    )
     return client, all_mcp_tools
 
 

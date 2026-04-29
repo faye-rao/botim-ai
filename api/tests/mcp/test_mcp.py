@@ -14,17 +14,17 @@ import sys
 _root = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(_root))
 
-from dotenv import load_dotenv
+from dotenv import load_dotenv  # noqa: E402
 
 _env_path = _root / "api" / ".env"
 loaded = load_dotenv(_env_path, override=True)
 if not loaded:
     print(f"Warning: .env not found at {_env_path}")
 
-from langchain_mcp_adapters.client import MultiServerMCPClient
+from langchain_mcp_adapters.client import MultiServerMCPClient  # noqa: E402
 
-from api.core.mcp_loader import _build_client_config, load_server_configs
-from api.skills.token_manager import token_manager
+from api.core.mcp_loader import _build_client_config, load_server_configs  # noqa: E402
+from api.skills.token_manager import token_manager  # noqa: E402
 
 
 async def discover():
@@ -57,7 +57,9 @@ async def discover():
     print(f"Total tools discovered: {len(tools)}\n")
     sorted_tools = sorted(tools, key=lambda x: x.name)
     col1 = max((len(t.name) for t in sorted_tools), default=4)
-    descs = [(t.description or "").replace("\n", " ").replace("\r", "") for t in sorted_tools]
+    descs = [
+        (t.description or "").replace("\n", " ").replace("\r", "") for t in sorted_tools
+    ]
     col2 = max((len(d) for d in descs), default=11)
     header = f"| {'Tool':<{col1}} | {'Description':<{col2}} |"
     sep = f"|{'-' * (col1 + 2)}|{'-' * (col2 + 2)}|"

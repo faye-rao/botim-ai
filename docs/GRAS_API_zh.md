@@ -1,7 +1,7 @@
 # GRAS API — 护栏审核与分析系统
 
-**版本：** 1.0  
-**基础路径：** `/gras`  
+**版本：** 1.0
+**基础路径：** `/gras`
 **Content-Type：** `application/json`
 
 > GRAS 是 Botim AI 护栏系统的离线审核控制台，**不参与**运行时护栏决策。它将已触发的告警呈现给人工审核，并提供规则管理视图。
@@ -508,5 +508,5 @@
 
 Next.js 控制台通过 `web/pages/api/gras/[...path].ts` 代理所有 GRAS 请求。代理将路径、查询参数、请求方法和请求体转发到由 `BACKEND_URL` 环境变量配置的后端地址（默认值：`http://localhost:5000`）。
 
-从浏览器角度看，所有请求发往 `/api/gras/*`；  
+从浏览器角度看，所有请求发往 `/api/gras/*`；
 后端实际接收地址为 `http://<backend-host>:5000/gras/*`。

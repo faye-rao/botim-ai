@@ -65,7 +65,9 @@ def _percentile(values: list[float], p: float) -> float | None:
     return s[round(p * (len(s) - 1))]
 
 
-def _stream(client: httpx.Client, url: str, headers: dict, payload: dict) -> tuple[float | None, float, dict | None]:
+def _stream(
+    client: httpx.Client, url: str, headers: dict, payload: dict
+) -> tuple[float | None, float, dict | None]:
     start = time.perf_counter()
     ttft: float | None = None
     usage: dict | None = None
@@ -91,7 +93,9 @@ def _stream(client: httpx.Client, url: str, headers: dict, payload: dict) -> tup
     return ttft, (time.perf_counter() - start) * 1000, usage
 
 
-def _invoke(client: httpx.Client, url: str, headers: dict, payload: dict) -> tuple[None, float, dict | None]:
+def _invoke(
+    client: httpx.Client, url: str, headers: dict, payload: dict
+) -> tuple[None, float, dict | None]:
     start = time.perf_counter()
     r = client.post(url, json=payload, headers=headers)
     r.raise_for_status()
@@ -102,23 +106,40 @@ def _invoke(client: httpx.Client, url: str, headers: dict, payload: dict) -> tup
 
 
 def _parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    p.add_argument(
-        "--base-url", default=os.getenv("BASE_URL") or os.getenv("CORE42_BASE_URL") or os.getenv("OPENAI_BASE_URL")
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawTextHelpFormatter
     )
     p.add_argument(
-        "--api-key", default=os.getenv("API_KEY") or os.getenv("CORE42_API_KEY") or os.getenv("OPENAI_API_KEY")
+        "--base-url",
+        default=os.getenv("BASE_URL")
+        or os.getenv("CORE42_BASE_URL")
+        or os.getenv("OPENAI_BASE_URL"),
     )
-    p.add_argument("--model", default=os.getenv("MODEL") or os.getenv("BASE_MODEL_NAME"))
     p.add_argument(
-        "--prompt", default="Hi, I sent money to India a couple of days ago and I am wondering where it is."
+        "--api-key",
+        default=os.getenv("API_KEY")
+        or os.getenv("CORE42_API_KEY")
+        or os.getenv("OPENAI_API_KEY"),
     )
-    p.add_argument("--system", default="You are a helpful assistant. Reply in one short sentence.")
+    p.add_argument(
+        "--model", default=os.getenv("MODEL") or os.getenv("BASE_MODEL_NAME")
+    )
+    p.add_argument(
+        "--prompt",
+        default="Hi, I sent money to India a couple of days ago and I am wondering where it is.",
+    )
+    p.add_argument(
+        "--system", default="You are a helpful assistant. Reply in one short sentence."
+    )
     p.add_argument("--trials", type=int, default=5)
     p.add_argument("--max-tokens", type=int, default=None)
     p.add_argument("--temperature", type=float, default=0.0)
-    p.add_argument("--no-stream", action="store_true", help="Use plain POST instead of streaming.")
-    p.add_argument("--no-warmup", action="store_true", help="Skip the discarded warm-up call.")
+    p.add_argument(
+        "--no-stream", action="store_true", help="Use plain POST instead of streaming."
+    )
+    p.add_argument(
+        "--no-warmup", action="store_true", help="Skip the discarded warm-up call."
+    )
     p.add_argument("--timeout", type=float, default=60.0)
     return p.parse_args()
 
@@ -130,7 +151,10 @@ def main() -> int:
         return 2
 
     url = args.base_url.rstrip("/") + "/chat/completions"
-    headers = {"Authorization": f"Bearer {args.api_key}", "Content-Type": "application/json"}
+    headers = {
+        "Authorization": f"Bearer {args.api_key}",
+        "Content-Type": "application/json",
+    }
     payload: dict = {
         "model": args.model,
         "messages": [
@@ -166,14 +190,18 @@ def main() -> int:
 
         for i in range(1, args.trials + 1):
             try:
-                ttft, total, usage = (_stream if stream else _invoke)(client, url, headers, payload)
+                ttft, total, usage = (_stream if stream else _invoke)(
+                    client, url, headers, payload
+                )
                 totals.append(total)
                 if ttft is not None:
                     ttfts.append(ttft)
                 if usage:
                     last_usage = usage
                 ttft_str = f"{round(ttft):>5} ms" if ttft is not None else "    —"
-                print(f"trial {i:>2}: ttft={ttft_str}  total={round(total):>6} ms  usage={usage or {}}")
+                print(
+                    f"trial {i:>2}: ttft={ttft_str}  total={round(total):>6} ms  usage={usage or {}}"
+                )
             except Exception as e:
                 print(f"trial {i:>2}: ERROR {type(e).__name__}: {e}")
 

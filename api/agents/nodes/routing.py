@@ -92,7 +92,8 @@ async def route_node(state: AgentState) -> dict:
     context_messages = [
         msg
         for msg in state["messages"][-4:]
-        if isinstance(msg, HumanMessage) or (isinstance(msg, AIMessage) and not getattr(msg, "tool_calls", None))
+        if isinstance(msg, HumanMessage)
+        or (isinstance(msg, AIMessage) and not getattr(msg, "tool_calls", None))
     ]
     if not context_messages:
         # Fallback: find the last human message — never use a ToolMessage as
@@ -100,7 +101,9 @@ async def route_node(state: AgentState) -> dict:
         human_msgs = [m for m in state["messages"] if isinstance(m, HumanMessage)]
         context_messages = [human_msgs[-1]] if human_msgs else []
 
-    response = await _router_llm().ainvoke([system_msg, *context_messages], config={"tags": ["internal"]})
+    response = await _router_llm().ainvoke(
+        [system_msg, *context_messages], config={"tags": ["internal"]}
+    )
     domain = response.content.strip().lower()
     print(f"[DEBUG route_node] LLM classified → {domain}")
 

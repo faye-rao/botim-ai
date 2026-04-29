@@ -97,7 +97,9 @@ def list_rules(
             pending[rid] += 1
         elif alert["review_status"] == "Reviewed" and alert.get("reviewed_at"):
             try:
-                rev_at = datetime.fromisoformat(alert["reviewed_at"].replace("Z", "+00:00"))
+                rev_at = datetime.fromisoformat(
+                    alert["reviewed_at"].replace("Z", "+00:00")
+                )
             except ValueError:
                 continue
             if rev_at >= cutoff_30d:
@@ -114,7 +116,11 @@ def list_rules(
             continue
         if status and rule["status"] != status:
             continue
-        if needle and needle not in rule["rule_id"].lower() and needle not in rule["name"].lower():
+        if (
+            needle
+            and needle not in rule["rule_id"].lower()
+            and needle not in rule["name"].lower()
+        ):
             continue
 
         rid = rule["rule_id"]
@@ -168,7 +174,13 @@ def list_alerts_filtered(
     if user_id:
         needle = user_id.lower()
         rows = [
-            a for a in rows if needle in _sessions.get(a["session_id"], {}).get("user", {}).get("user_id", "").lower()
+            a
+            for a in rows
+            if needle
+            in _sessions.get(a["session_id"], {})
+            .get("user", {})
+            .get("user_id", "")
+            .lower()
         ]
     if category:
         rows = [a for a in rows if a["category"] == category]

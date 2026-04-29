@@ -89,10 +89,14 @@ _BLOCK = (
 )
 SYSTEM_PROMPT = _BLOCK * 5  # ~1500–1800 tokens
 
-USER_PROMPT = "Hi, I sent money to India a couple of days ago and I am wondering where it is."
+USER_PROMPT = (
+    "Hi, I sent money to India a couple of days ago and I am wondering where it is."
+)
 
 
-def _stream_call(client: httpx.Client, url: str, headers: dict, payload: dict) -> tuple[float, dict | None]:
+def _stream_call(
+    client: httpx.Client, url: str, headers: dict, payload: dict
+) -> tuple[float, dict | None]:
     """Returns (total_ms, usage_dict)."""
     start = time.perf_counter()
     usage: dict | None = None
@@ -114,14 +118,24 @@ def _stream_call(client: httpx.Client, url: str, headers: dict, payload: dict) -
 
 
 def main() -> int:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    p.add_argument(
-        "--base-url", default=os.getenv("BASE_URL") or os.getenv("CORE42_BASE_URL") or os.getenv("OPENAI_BASE_URL")
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawTextHelpFormatter
     )
     p.add_argument(
-        "--api-key", default=os.getenv("API_KEY") or os.getenv("CORE42_API_KEY") or os.getenv("OPENAI_API_KEY")
+        "--base-url",
+        default=os.getenv("BASE_URL")
+        or os.getenv("CORE42_BASE_URL")
+        or os.getenv("OPENAI_BASE_URL"),
     )
-    p.add_argument("--model", default=os.getenv("MODEL") or os.getenv("BASE_MODEL_NAME"))
+    p.add_argument(
+        "--api-key",
+        default=os.getenv("API_KEY")
+        or os.getenv("CORE42_API_KEY")
+        or os.getenv("OPENAI_API_KEY"),
+    )
+    p.add_argument(
+        "--model", default=os.getenv("MODEL") or os.getenv("BASE_MODEL_NAME")
+    )
     p.add_argument("--trials", type=int, default=3)
     p.add_argument("--max-tokens", type=int, default=64)
     p.add_argument("--timeout", type=float, default=60.0)
@@ -132,7 +146,10 @@ def main() -> int:
         return 2
 
     url = args.base_url.rstrip("/") + "/chat/completions"
-    headers = {"Authorization": f"Bearer {args.api_key}", "Content-Type": "application/json"}
+    headers = {
+        "Authorization": f"Bearer {args.api_key}",
+        "Content-Type": "application/json",
+    }
     payload = {
         "model": args.model,
         "messages": [
@@ -165,20 +182,34 @@ def main() -> int:
             prompt_t = usage.get("prompt_tokens")
             cached_t = ptd.get("cached_tokens", 0) if isinstance(ptd, dict) else 0
             cached_seen.append(cached_t)
-            print(f"trial {i}: total={round(total_ms):>5} ms  prompt_tokens={prompt_t}  cached_tokens={cached_t}")
+            print(
+                f"trial {i}: total={round(total_ms):>5} ms  prompt_tokens={prompt_t}  cached_tokens={cached_t}"
+            )
 
     print()
     if not cached_seen:
         print("Verdict : no successful trials.")
         return 1
     if any(c > 0 for c in cached_seen):
-        print("Verdict : ✅ caching observed — prompt caching IS honored on this deployment.")
-        print("          Consider ordering the answer-LLM system prompt with the static prefix")
-        print("          first so it crosses the cache threshold and benefits on every turn.")
+        print(
+            "Verdict : ✅ caching observed — prompt caching IS honored on this deployment."
+        )
+        print(
+            "          Consider ordering the answer-LLM system prompt with the static prefix"
+        )
+        print(
+            "          first so it crosses the cache threshold and benefits on every turn."
+        )
     else:
-        print("Verdict : ❌ no caching observed — cached_tokens stayed at 0 across all trials.")
-        print("          Either the deployment does not honor OpenAI-style automatic caching,")
-        print("          or there is a per-account flag at the provider that needs enabling.")
+        print(
+            "Verdict : ❌ no caching observed — cached_tokens stayed at 0 across all trials."
+        )
+        print(
+            "          Either the deployment does not honor OpenAI-style automatic caching,"
+        )
+        print(
+            "          or there is a per-account flag at the provider that needs enabling."
+        )
     return 0
 
 

@@ -332,7 +332,10 @@ class Layer2LLMClassifier:
         self.system_prompt = _LAYER2_SYSTEM_PROMPT_MISTRAL_v2
 
     async def validate(
-        self, user_input: str, context: dict | None = None, business_rules: list[str] | None = None
+        self,
+        user_input: str,
+        context: dict | None = None,
+        business_rules: list[str] | None = None,
     ) -> LLMClassificationResult:
         """Validate input using LLM classification"""
         if not user_input or not isinstance(user_input, str):
@@ -353,9 +356,14 @@ User message:
             if business_rules:
                 prompt += f"\n\nBusiness rules: {', '.join(business_rules)}"
             if context:
-                prompt += f"\n\nPrior turns / context (if applicable): {json.dumps(context)}"
+                prompt += (
+                    f"\n\nPrior turns / context (if applicable): {json.dumps(context)}"
+                )
             response = await self.llm.ainvoke(
-                [SystemMessage(content=self.system_prompt), HumanMessage(content=prompt)]
+                [
+                    SystemMessage(content=self.system_prompt),
+                    HumanMessage(content=prompt),
+                ]
             )
             result_text = response.content.strip()
 
@@ -367,10 +375,16 @@ User message:
                 result_data = (
                     json.loads(json_match.group())
                     if json_match
-                    else {"classification": "uncertain", "confidence": 0.5, "reasoning": ""}
+                    else {
+                        "classification": "uncertain",
+                        "confidence": 0.5,
+                        "reasoning": "",
+                    }
                 )
 
-            classification = str(result_data.get("classification", "uncertain")).strip().lower()
+            classification = (
+                str(result_data.get("classification", "uncertain")).strip().lower()
+            )
             if classification not in {"safe", "unsafe", "uncertain"}:
                 classification = "uncertain"
 
