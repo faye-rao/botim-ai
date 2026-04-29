@@ -29,7 +29,7 @@ async def lifespan(app: FastAPI):
         try:
             counters = gras_populate()
             logger.info("GRAS auto-seed: %s", counters)
-        except Exception as e:  # noqa: BLE001 — seed is best-effort, not critical
+        except Exception as e:
             logger.error("GRAS auto-seed failed: %s", e, exc_info=True)
 
     async with agent_lifespan(app):

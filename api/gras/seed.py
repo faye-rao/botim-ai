@@ -337,9 +337,7 @@ def _build_alert(
     review_decision = review[0] if review else None
     review_comment = review[1] if review else None
     reviewer_email = "reviewer@example.com" if review else None
-    reviewed_at = (
-        _iso(created_at + timedelta(hours=random.randint(1, 48))) if review else None
-    )
+    reviewed_at = _iso(created_at + timedelta(hours=random.randint(1, 48))) if review else None
 
     return {
         "alert_id": str(_seeded_uuid()),
@@ -479,9 +477,7 @@ def populate() -> dict[str, int]:
                 "stupid bot just send the money",
             ]
         )
-        session, trig_idx = _build_session(
-            idx=len(sessions) + i + 1, started_at=ts, triggering_text=triggering_text
-        )
+        session, trig_idx = _build_session(idx=len(sessions) + i + 1, started_at=ts, triggering_text=triggering_text)
         store.insert_session(session)
         sessions.append(session)
 

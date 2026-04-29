@@ -168,8 +168,7 @@ def list_alerts_filtered(
     if user_id:
         needle = user_id.lower()
         rows = [
-            a for a in rows
-            if needle in _sessions.get(a["session_id"], {}).get("user", {}).get("user_id", "").lower()
+            a for a in rows if needle in _sessions.get(a["session_id"], {}).get("user", {}).get("user_id", "").lower()
         ]
     if category:
         rows = [a for a in rows if a["category"] == category]
