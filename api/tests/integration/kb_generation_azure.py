@@ -36,7 +36,13 @@ _TOKEN_URL = os.getenv(
 _BASE_URL = os.getenv("AIRS_BASE_URL", "http://botimairs.uat.algento.com")
 
 INDEX_NAME = os.getenv("AIRS_INDEX_NAME", "botim-mvp-faq")
-FAQ_FILE = Path(__file__).parent.parent / "skills" / "local" / "botim-global-faq" / "botim-faqs.json"
+FAQ_FILE = (
+    Path(__file__).parent.parent
+    / "skills"
+    / "local"
+    / "botim-global-faq"
+    / "botim-faqs.json"
+)
 API_BASE = f"{_BASE_URL}/api/airs/search/v1"
 
 # ── Auth ──────────────────────────────────────────────────────────────────────
@@ -67,7 +73,10 @@ def get_access_token() -> str:
 def create_index(token: str) -> None:
     resp = requests.post(
         f"{API_BASE}/indexes",
-        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        },
         json={"name": INDEX_NAME, "enableVector": True},
         verify=False,  # nosec B501
         timeout=15,
@@ -125,7 +134,10 @@ def test_search(token: str, query: str = "What is KYC?") -> None:
     print(f"\n  Query: '{query}'")
     resp = requests.post(
         f"{API_BASE}/search/hybrid",
-        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        },
         json={
             "query": query,
             "indexName": INDEX_NAME,

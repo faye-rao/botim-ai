@@ -23,17 +23,17 @@ Usage examples:
   # Skip LLM-based metrics (faster, no API cost)
   python main.py metrics --run-id eval-20260429 --no-llm
 """
-import json
-import sys
+
 from datetime import datetime
+import json
 from pathlib import Path
+import sys
 
 import click
-
 from config import DATA_DIR, RUNS_DIR
 
-
 # ── Helpers ───────────────────────────────────────────────────────────────────
+
 
 def _make_run_id() -> str:
     return "eval-" + datetime.utcnow().strftime("%Y%m%d-%H%M%S")
@@ -54,17 +54,22 @@ def _run_dir(run_id: str) -> Path:
 
 # ── Commands ──────────────────────────────────────────────────────────────────
 
+
 @click.group()
 def cli():
     """Botim AI Functional Evaluation Framework."""
 
 
 @cli.command()
-@click.option("--skeletons", "skeletons_path", type=click.Path(), default=None,
-              help="Path to skeletons.json (default: data/skeletons.json)")
+@click.option(
+    "--skeletons",
+    "skeletons_path",
+    type=click.Path(),
+    default=None,
+    help="Path to skeletons.json (default: data/skeletons.json)",
+)
 @click.option("--run-id", default=None, help="Run ID for output directory")
-@click.option("--output", "output_path", type=click.Path(), default=None,
-              help="Output path for conversations.json")
+@click.option("--output", "output_path", type=click.Path(), default=None, help="Output path for conversations.json")
 def generate(skeletons_path, run_id, output_path):
     """Render natural conversation texts from skeletons using the Claude API."""
     from generate import generate_all
@@ -90,8 +95,13 @@ def generate(skeletons_path, run_id, output_path):
 
 
 @cli.command()
-@click.option("--conversations", "conv_path", type=click.Path(), default=None,
-              help="Path to conversations.json (default: data/runs/<run-id>/conversations.json)")
+@click.option(
+    "--conversations",
+    "conv_path",
+    type=click.Path(),
+    default=None,
+    help="Path to conversations.json (default: data/runs/<run-id>/conversations.json)",
+)
 @click.option("--run-id", default=None, help="Run ID (used to locate conversations.json if --conversations not set)")
 def run(conv_path, run_id):
     """Execute rendered conversations against the live AOP API."""
@@ -122,12 +132,21 @@ def run(conv_path, run_id):
 
 @cli.command()
 @click.option("--run-id", required=True, help="Run ID to compute metrics for")
-@click.option("--skeletons", "skeletons_path", type=click.Path(), default=None,
-              help="Path to skeletons.json (default: data/skeletons.json)")
-@click.option("--no-llm", "skip_llm", is_flag=True, default=False,
-              help="Skip LLM-based metrics (SOP Compliance, False Escalation Rate)")
-@click.option("--with-traces", is_flag=True, default=False,
-              help="Fetch Langfuse traces for SOP compliance context")
+@click.option(
+    "--skeletons",
+    "skeletons_path",
+    type=click.Path(),
+    default=None,
+    help="Path to skeletons.json (default: data/skeletons.json)",
+)
+@click.option(
+    "--no-llm",
+    "skip_llm",
+    is_flag=True,
+    default=False,
+    help="Skip LLM-based metrics (SOP Compliance, False Escalation Rate)",
+)
+@click.option("--with-traces", is_flag=True, default=False, help="Fetch Langfuse traces for SOP compliance context")
 def metrics(run_id, skeletons_path, skip_llm, with_traces):
     """Calculate evaluation metrics from a completed run."""
     from metrics import calculate_all
@@ -170,16 +189,20 @@ def metrics(run_id, skeletons_path, skip_llm, with_traces):
 
 @cli.command()
 @click.option("--run-id", default=None, help="Run ID (auto-generated if not set)")
-@click.option("--skeletons", "skeletons_path", type=click.Path(), default=None,
-              help="Path to skeletons.json (default: data/skeletons.json)")
-@click.option("--no-llm", "skip_llm", is_flag=True, default=False,
-              help="Skip LLM-based metrics (faster)")
+@click.option(
+    "--skeletons",
+    "skeletons_path",
+    type=click.Path(),
+    default=None,
+    help="Path to skeletons.json (default: data/skeletons.json)",
+)
+@click.option("--no-llm", "skip_llm", is_flag=True, default=False, help="Skip LLM-based metrics (faster)")
 def full(run_id, skeletons_path, skip_llm):
     """Run all steps: generate → run → metrics → report."""
     from generate import generate_all
-    from runner import run_all
     from metrics import calculate_all
     from report import generate_report, print_summary
+    from runner import run_all
 
     if run_id is None:
         run_id = _make_run_id()
@@ -188,21 +211,21 @@ def full(run_id, skeletons_path, skip_llm):
     sk_path = Path(skeletons_path) if skeletons_path else None
 
     # Step 1: Generate
-    click.echo(f"\n{'='*50}")
+    click.echo(f"\n{'=' * 50}")
     click.echo("STEP 1: Generating conversations")
-    click.echo("="*50)
+    click.echo("=" * 50)
     conversations = generate_all(skeletons_path=sk_path, run_id=run_id, verbose=True)
 
     # Step 2: Run
-    click.echo(f"\n{'='*50}")
+    click.echo(f"\n{'=' * 50}")
     click.echo("STEP 2: Running conversations against AOP API")
-    click.echo("="*50)
+    click.echo("=" * 50)
     results = run_all(conversations=conversations, run_id=run_id, verbose=True)
 
     # Step 3: Metrics
-    click.echo(f"\n{'='*50}")
+    click.echo(f"\n{'=' * 50}")
     click.echo("STEP 3: Computing metrics")
-    click.echo("="*50)
+    click.echo("=" * 50)
     sk_load_path = sk_path or DATA_DIR / "skeletons.json"
     skeletons = json.loads(sk_load_path.read_text(encoding="utf-8"))
 
@@ -214,9 +237,9 @@ def full(run_id, skeletons_path, skip_llm):
     )
 
     # Step 4: Report
-    click.echo(f"\n{'='*50}")
+    click.echo(f"\n{'=' * 50}")
     click.echo("STEP 4: Generating report")
-    click.echo("="*50)
+    click.echo("=" * 50)
     paths = generate_report(metrics=all_metrics, run_id=run_id, results=results)
 
     print_summary(all_metrics)

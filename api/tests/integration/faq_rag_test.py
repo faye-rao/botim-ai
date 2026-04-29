@@ -85,7 +85,9 @@ def run_test(case: dict) -> dict:
     try:
         with (
             httpx.Client(timeout=120.0) as client,
-            client.stream("POST", f"{BASE_URL}/agent/chat/stream", json=payload) as stream,
+            client.stream(
+                "POST", f"{BASE_URL}/agent/chat/stream", json=payload
+            ) as stream,
         ):
             for line in stream.iter_lines():
                 if not line.startswith("data:"):

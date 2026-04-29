@@ -10,9 +10,9 @@ from langchain_core.tools import tool
 env_path = Path(__file__).parent.parent / ".env"
 load_dotenv(dotenv_path=env_path)
 
-import httpx
+import httpx  # noqa: E402
 
-from api.core.token_manager import airs_token_manager
+from api.core.token_manager import airs_token_manager  # noqa: E402
 
 _HTTP_OK = 200
 
@@ -29,7 +29,10 @@ async def query_knowledge_base(user_query: str) -> str:
     try:
         token = await airs_token_manager.get_token()
         url = f"{AIRS_BASE_URL}/api/airs/search/v1/search/hybrid"
-        headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        }
         payload = {
             "query": user_query,
             "indexName": AIRS_INDEX_NAME,
@@ -47,7 +50,9 @@ async def query_knowledge_base(user_query: str) -> str:
                     return "No data returned from search service."
 
                 results = data_field.get("results", [])
-                results = sorted(results, key=lambda x: x.get("rerankerScore", 0), reverse=True)
+                results = sorted(
+                    results, key=lambda x: x.get("rerankerScore", 0), reverse=True
+                )
 
                 relevant_docs = []
                 for res in results:
@@ -69,6 +74,6 @@ async def query_knowledge_base(user_query: str) -> str:
 
 
 # Registry
-from langchain_core.tools import BaseTool
+from langchain_core.tools import BaseTool  # noqa: E402
 
 NATIVE_TOOLS: dict[str, BaseTool] = {"query_knowledge_base": query_knowledge_base}

@@ -1,13 +1,5 @@
-<<<<<<< HEAD
-from __future__ import annotations
-
-import asyncio
-import logging
-import os
-=======
 """
 api/skills/token_manager.py
->>>>>>> 4680474 (added rag tool and changed token management process)
 
 Backward-compatible re-export.
 Token management has been moved to api/core/token_manager.py.

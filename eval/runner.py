@@ -4,16 +4,16 @@ Parses SSE events in real-time to extract routing, tool calls, escalations, and 
 
 Each conversation result contains per-turn signals needed for all 8 metrics.
 """
+
 import asyncio
+from datetime import UTC, datetime
 import json
+from pathlib import Path
 import sys
 import uuid
-from datetime import datetime, timezone
-from pathlib import Path
-
-import httpx
 
 from config import API_BASE_URL, CHAT_STREAM_URL, RUNS_DIR
+import httpx
 
 
 async def check_api_health() -> bool:
@@ -28,14 +28,15 @@ async def check_api_health() -> bool:
 
 # ── Data types ────────────────────────────────────────────────────────────────
 
+
 def _empty_turn_result(turn: int) -> dict:
     return {
         "turn": turn,
         "user_text": "",
         "agent_response": "",
-        "domains": [],           # skill domain events emitted this turn
-        "tool_calls": [],        # [{"tool": name, "args": {...}}]
-        "tool_results": [],      # [{"tool": name, "result": str}]
+        "domains": [],  # skill domain events emitted this turn
+        "tool_calls": [],  # [{"tool": name, "args": {...}}]
+        "tool_results": [],  # [{"tool": name, "result": str}]
         "escalated": False,
         "input_blocked": False,
         "block_category": None,
@@ -44,6 +45,7 @@ def _empty_turn_result(turn: int) -> dict:
 
 
 # ── SSE parsing ───────────────────────────────────────────────────────────────
+
 
 async def _parse_sse_stream(response: httpx.Response, turn_result: dict) -> dict:
     """Parse SSE lines from a streaming response, populating turn_result in place."""
@@ -74,16 +76,20 @@ async def _parse_sse_stream(response: httpx.Response, turn_result: dict) -> dict
             elif event_type == "node_end":
                 # tool_calls come from the agent_node (what the LLM decided to call)
                 for tc in data.get("tool_calls", []):
-                    turn_result["tool_calls"].append({
-                        "tool": tc.get("tool"),
-                        "args": tc.get("args", {}),
-                    })
+                    turn_result["tool_calls"].append(
+                        {
+                            "tool": tc.get("tool"),
+                            "args": tc.get("args", {}),
+                        }
+                    )
                 # tools come from the tools node (execution results)
                 for tr in data.get("tools", []):
-                    turn_result["tool_results"].append({
-                        "tool": tr.get("tool"),
-                        "result": tr.get("result", ""),
-                    })
+                    turn_result["tool_results"].append(
+                        {
+                            "tool": tr.get("tool"),
+                            "result": tr.get("result", ""),
+                        }
+                    )
 
             elif event_type == "interrupt":
                 turn_result["escalated"] = True
@@ -108,6 +114,7 @@ async def _parse_sse_stream(response: httpx.Response, turn_result: dict) -> dict
 
 # ── Single conversation runner ────────────────────────────────────────────────
 
+
 async def run_conversation(conversation: dict, timeout: float = 60.0) -> dict:
     """
     Execute one rendered conversation against the AOP API.
@@ -118,7 +125,7 @@ async def run_conversation(conversation: dict, timeout: float = 60.0) -> dict:
     ticket_id = f"TKT-EVAL-{uuid.uuid4().hex[:8].upper()}"
     session_id = f"eval-{conv_id[:30]}"
 
-    start_timestamp = datetime.now(timezone.utc).isoformat()
+    start_timestamp = datetime.now(UTC).isoformat()
     turn_results: list[dict] = []
     conversation_escalated = False
     conversation_blocked = False
@@ -183,6 +190,7 @@ async def run_conversation(conversation: dict, timeout: float = 60.0) -> dict:
 
 # ── Batch runner ──────────────────────────────────────────────────────────────
 
+
 async def run_all_async(
     conversations: list[dict],
     output_path: Path | None = None,
@@ -241,4 +249,6 @@ def run_all(
         out_dir.mkdir(parents=True, exist_ok=True)
         output_path = out_dir / "raw_results.json"
 
-    return asyncio.run(run_all_async(conversations, output_path=output_path, verbose=verbose, progress_fn=progress_fn))
+    return asyncio.run(
+        run_all_async(conversations, output_path=output_path, verbose=verbose, progress_fn=progress_fn)
+    )

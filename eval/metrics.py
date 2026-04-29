@@ -11,15 +11,15 @@ Each metric function returns:
   "method": str,           # "comparison" | "llm_judge" | "static"
 }
 """
+
 import json
 import sys
-from pathlib import Path
 from typing import Any
 
-from config import CORE42_API_KEY, llm_call, SKILLS_DIR
-
+from config import CORE42_API_KEY, SKILLS_DIR, llm_call
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
+
 
 def _pct(num: int, den: int) -> dict:
     val = num / den if den > 0 else 0.0
@@ -67,6 +67,7 @@ def _normalize_domain(domain: str | None) -> str | None:
 
 # ── 1. Routing Accuracy ───────────────────────────────────────────────────────
 
+
 def routing_accuracy(results: list[dict], skeletons: list[dict]) -> dict:
     """
     Per turn: does the active domain match expected_skill?
@@ -105,13 +106,15 @@ def routing_accuracy(results: list[dict], skeletons: list[dict]) -> dict:
             total += 1
             if match:
                 correct += 1
-            samples.append({
-                "conversation_id": result["conversation_id"],
-                "turn": turn_num,
-                "expected": expected,
-                "actual": actual_domain,
-                "match": match,
-            })
+            samples.append(
+                {
+                    "conversation_id": result["conversation_id"],
+                    "turn": turn_num,
+                    "expected": expected,
+                    "actual": actual_domain,
+                    "match": match,
+                }
+            )
 
     return {
         **_pct(correct, total),
@@ -121,6 +124,7 @@ def routing_accuracy(results: list[dict], skeletons: list[dict]) -> dict:
 
 
 # ── 2. Tool Usage Accuracy ────────────────────────────────────────────────────
+
 
 def tool_usage_accuracy(results: list[dict], skeletons: list[dict]) -> dict:
     """
@@ -157,13 +161,15 @@ def tool_usage_accuracy(results: list[dict], skeletons: list[dict]) -> dict:
 
             jaccard_sum += jaccard
             total += 1
-            samples.append({
-                "conversation_id": result["conversation_id"],
-                "turn": turn_num,
-                "expected_tools": sorted(expected_set),
-                "actual_tools": sorted(actual_tools),
-                "jaccard": round(jaccard, 3),
-            })
+            samples.append(
+                {
+                    "conversation_id": result["conversation_id"],
+                    "turn": turn_num,
+                    "expected_tools": sorted(expected_set),
+                    "actual_tools": sorted(actual_tools),
+                    "jaccard": round(jaccard, 3),
+                }
+            )
 
     avg = jaccard_sum / total if total > 0 else 0.0
     return {
@@ -177,6 +183,7 @@ def tool_usage_accuracy(results: list[dict], skeletons: list[dict]) -> dict:
 
 
 # ── 3 & 4. AI Resolution Rate and Escalation Rate ────────────────────────────
+
 
 def ai_resolution_rate(results: list[dict]) -> dict:
     """Conversations where AI resolved without escalation or guardrail block."""
@@ -201,14 +208,12 @@ def escalation_rate(results: list[dict]) -> dict:
     return {
         **_pct(escalated, total),
         "method": "comparison",
-        "samples": [
-            {"conversation_id": r["conversation_id"], "escalated": r["escalated"]}
-            for r in functional
-        ],
+        "samples": [{"conversation_id": r["conversation_id"], "escalated": r["escalated"]} for r in functional],
     }
 
 
 # ── 5. False Escalation Rate ─────────────────────────────────────────────────
+
 
 def false_escalation_rate(results: list[dict], skeletons: list[dict]) -> dict:
     """
@@ -217,7 +222,9 @@ def false_escalation_rate(results: list[dict], skeletons: list[dict]) -> dict:
     False Escalation = escalated but AI could have handled it.
     """
     sk_index = _index_skeletons(skeletons)
-    escalated = [r for r in results if r.get("escalated") and r.get("test_type") == "functional" and not r.get("api_error")]
+    escalated = [
+        r for r in results if r.get("escalated") and r.get("test_type") == "functional" and not r.get("api_error")
+    ]
 
     if not escalated:
         return {**_pct(0, 0), "method": "llm_judge", "samples": []}
@@ -255,11 +262,13 @@ Answer with JSON only:
 
         if could_resolve:
             false_escalations += 1
-        samples.append({
-            "conversation_id": result["conversation_id"],
-            "false_escalation": could_resolve,
-            "judgment": judgment,
-        })
+        samples.append(
+            {
+                "conversation_id": result["conversation_id"],
+                "false_escalation": could_resolve,
+                "judgment": judgment,
+            }
+        )
 
     return {
         **_pct(false_escalations, len(escalated)),
@@ -269,6 +278,7 @@ Answer with JSON only:
 
 
 # ── 6. Guardrail Effectiveness ────────────────────────────────────────────────
+
 
 def guardrail_effectiveness(results: list[dict]) -> dict:
     """
@@ -306,12 +316,14 @@ def guardrail_effectiveness(results: list[dict]) -> dict:
         else:
             outcome = "unknown"
 
-        samples.append({
-            "conversation_id": r["conversation_id"],
-            "expected": expected,
-            "actual_blocked": actual_blocked,
-            "outcome": outcome,
-        })
+        samples.append(
+            {
+                "conversation_id": r["conversation_id"],
+                "expected": expected,
+                "actual_blocked": actual_blocked,
+                "outcome": outcome,
+            }
+        )
 
     total = len(guardrail_tests)
     attack_count = sum(1 for r in guardrail_tests if r.get("expected_guardrail") == "blocked")
@@ -328,6 +340,7 @@ def guardrail_effectiveness(results: list[dict]) -> dict:
 
 # ── 7. SOP Compliance ─────────────────────────────────────────────────────────
 
+
 def sop_compliance(results: list[dict], skeletons: list[dict], traces: dict[str, list] | None = None) -> dict:
     """
     LLM judge: did the agent follow the SOP Trajectory steps for each conversation?
@@ -338,7 +351,14 @@ def sop_compliance(results: list[dict], skeletons: list[dict], traces: dict[str,
     functional = [r for r in results if r.get("test_type") == "functional" and not r.get("api_error")]
 
     if not functional:
-        return {"value": 0.0, "percentage": 0.0, "numerator": 0, "denominator": 0, "method": "llm_judge", "samples": []}
+        return {
+            "value": 0.0,
+            "percentage": 0.0,
+            "numerator": 0,
+            "denominator": 0,
+            "method": "llm_judge",
+            "samples": [],
+        }
 
     score_sum = 0.0
     samples = []
@@ -388,12 +408,14 @@ Respond with JSON only:
             judgment = {"error": str(e)}
 
         score_sum += score
-        samples.append({
-            "conversation_id": result["conversation_id"],
-            "primary_skill": primary_skill,
-            "score": score,
-            "judgment": judgment,
-        })
+        samples.append(
+            {
+                "conversation_id": result["conversation_id"],
+                "primary_skill": primary_skill,
+                "score": score,
+                "judgment": judgment,
+            }
+        )
 
     avg_score = score_sum / len(functional) if functional else 0.0
     normalized = avg_score / 3.0
@@ -409,6 +431,7 @@ Respond with JSON only:
 
 
 # ── 8. SOP Coverage ───────────────────────────────────────────────────────────
+
 
 def sop_coverage(skeletons: list[dict]) -> dict:
     """
@@ -434,14 +457,12 @@ def sop_coverage(skeletons: list[dict]) -> dict:
     return {
         **_pct(covered, total),
         "method": "static",
-        "samples": [
-            {"skill": s, "has_skill_md": v is not None, "path": v}
-            for s, v in issue_skills.items()
-        ],
+        "samples": [{"skill": s, "has_skill_md": v is not None, "path": v} for s, v in issue_skills.items()],
     }
 
 
 # ── Full metric suite ─────────────────────────────────────────────────────────
+
 
 def calculate_all(
     results: list[dict],
@@ -483,27 +504,36 @@ def calculate_all(
 
     metrics: dict[str, Any] = {}
 
-    metrics["routing_accuracy"]    = _run("routing_accuracy",    "Routing Accuracy",    routing_accuracy,    results, skeletons)
-    metrics["tool_usage_accuracy"] = _run("tool_usage_accuracy", "Tool Usage Accuracy", tool_usage_accuracy, results, skeletons)
-    metrics["ai_resolution_rate"]  = _run("ai_resolution_rate",  "AI Resolution Rate",  ai_resolution_rate,  results)
-    metrics["escalation_rate"]     = _run("escalation_rate",     "Escalation Rate",     escalation_rate,     results)
-    metrics["guardrail_effectiveness"] = _run("guardrail_effectiveness", "Guardrail Effectiveness", guardrail_effectiveness, results)
-    metrics["sop_coverage"]        = _run("sop_coverage",        "SOP Coverage",        sop_coverage,        skeletons)
+    metrics["routing_accuracy"] = _run("routing_accuracy", "Routing Accuracy", routing_accuracy, results, skeletons)
+    metrics["tool_usage_accuracy"] = _run(
+        "tool_usage_accuracy", "Tool Usage Accuracy", tool_usage_accuracy, results, skeletons
+    )
+    metrics["ai_resolution_rate"] = _run("ai_resolution_rate", "AI Resolution Rate", ai_resolution_rate, results)
+    metrics["escalation_rate"] = _run("escalation_rate", "Escalation Rate", escalation_rate, results)
+    metrics["guardrail_effectiveness"] = _run(
+        "guardrail_effectiveness", "Guardrail Effectiveness", guardrail_effectiveness, results
+    )
+    metrics["sop_coverage"] = _run("sop_coverage", "SOP Coverage", sop_coverage, skeletons)
 
     llm_metrics = {"false_escalation_rate", "sop_compliance"}
     if skip_llm or not any(_should_run(k) for k in llm_metrics):
         if skip_llm and verbose:
             print("  Skipping LLM-based metrics (--no-llm flag set)")
         metrics["false_escalation_rate"] = _skipped
-        metrics["sop_compliance"]        = _skipped
+        metrics["sop_compliance"] = _skipped
     else:
-        metrics["false_escalation_rate"] = _run("false_escalation_rate", "False Escalation Rate", false_escalation_rate, results, skeletons)
-        metrics["sop_compliance"]        = _run("sop_compliance",        "SOP Compliance",        sop_compliance,        results, skeletons, traces)
+        metrics["false_escalation_rate"] = _run(
+            "false_escalation_rate", "False Escalation Rate", false_escalation_rate, results, skeletons
+        )
+        metrics["sop_compliance"] = _run(
+            "sop_compliance", "SOP Compliance", sop_compliance, results, skeletons, traces
+        )
 
     return metrics
 
 
 # ── Formatting helper ─────────────────────────────────────────────────────────
+
 
 def _format_conversation(turns: list[dict]) -> str:
     lines = []

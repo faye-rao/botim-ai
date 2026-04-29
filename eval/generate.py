@@ -5,15 +5,16 @@ Usage:
     python generate.py --run-id <id>
     python generate.py --skeletons data/skeletons.json --output data/runs/<id>/conversations.json
 """
+
 import json
-import sys
 from pathlib import Path
+import sys
 
 from config import (
     CORE42_API_KEY,
-    llm_call,
     DATA_DIR,
     RUNS_DIR,
+    llm_call,
 )
 
 
@@ -29,16 +30,13 @@ def load_skeletons(path: Path | None = None) -> list[dict]:
 
 def _build_prompt(skeleton: dict, persona: dict) -> str:
     turns = skeleton["turns"]
-    turn_lines = "\n".join(
-        f"  Turn {t['turn']}: intent={t['intent']}"
-        for t in turns
-    )
+    turn_lines = "\n".join(f"  Turn {t['turn']}: intent={t['intent']}" for t in turns)
     return f"""You are generating realistic user chat messages for a customer support chatbot functional test.
 
-Persona: {persona['name']}
-Persona style: {persona['style_prompt']}
+Persona: {persona["name"]}
+Persona style: {persona["style_prompt"]}
 
-Background context: {skeleton['background']}
+Background context: {skeleton["background"]}
 
 The conversation has {len(turns)} turn(s). Generate ONLY the user's messages — one per turn.
 Each message must naturally express the intent listed below while matching the persona style.
@@ -96,7 +94,8 @@ def _llm_render(skeleton: dict, persona: dict) -> list[str]:
     except json.JSONDecodeError:
         # Try to extract JSON array from text
         import re
-        match = re.search(r'\[.*\]', raw, re.DOTALL)
+
+        match = re.search(r"\[.*\]", raw, re.DOTALL)
         if match:
             result = json.loads(match.group())
         else:
@@ -117,8 +116,8 @@ def _llm_render(skeleton: dict, persona: dict) -> list[str]:
 
 _TARGET_AGENT_SKELETONS: dict[str, set[str]] = {
     "Track Remittance Status": {"SK-01", "SK-02", "SK-03"},
-    "FAQ":                     {"SK-08", "SK-09"},
-    "Guardrail":               {"SK-12", "SK-13"},
+    "FAQ": {"SK-08", "SK-09"},
+    "Guardrail": {"SK-12", "SK-13"},
 }
 
 
@@ -174,6 +173,7 @@ def generate_all(
                     progress_fn(f"Generated {conv_id}", count, total)
             except Exception as e:
                 import traceback
+
                 print(f"FAILED: {e}", file=sys.stderr)
                 traceback.print_exc(file=sys.stderr)
                 if progress_fn:

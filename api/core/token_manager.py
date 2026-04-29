@@ -127,7 +127,9 @@ class BaseTokenManager:
             except asyncio.CancelledError:
                 break
             except Exception as e:
-                logger.exception("%s: error fetching token: %s", self.__class__.__name__, e)
+                logger.exception(
+                    "%s: error fetching token: %s", self.__class__.__name__, e
+                )
                 await asyncio.sleep(10)
 
     async def _fetch_token(self) -> tuple[str, int]:

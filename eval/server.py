@@ -5,21 +5,19 @@ Wraps the CLI pipeline as HTTP + SSE endpoints for frontend integration.
 Run:
     cd eval && uvicorn server:app --port 8001 --reload
 """
+
 import asyncio
+from datetime import UTC, datetime
 import json
 import threading
 import traceback
-from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any
 
+from config import DATA_DIR, RUNS_DIR
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-
-from config import DATA_DIR, RUNS_DIR
-
 
 app = FastAPI(title="Botim AI Evaluation Service")
 
@@ -36,6 +34,7 @@ _runs: dict[str, dict[str, Any]] = {}
 
 # ── Models ────────────────────────────────────────────────────────────────────
 
+
 class RunRequest(BaseModel):
     target_agent: str | None = None
     test_mode: str | None = None
@@ -46,6 +45,7 @@ class RunRequest(BaseModel):
 
 # ── Pipeline ──────────────────────────────────────────────────────────────────
 
+
 def _make_run_id() -> str:
     return "eval-" + datetime.utcnow().strftime("%Y%m%d-%H%M%S")
 
@@ -53,8 +53,7 @@ def _make_run_id() -> str:
 def _strip_samples(metrics: dict) -> dict:
     """Remove large samples arrays — safe to omit from SSE/API responses."""
     return {
-        key: {k: v for k, v in val.items() if k != "samples"}
-        if isinstance(val, dict) else val
+        key: {k: v for k, v in val.items() if k != "samples"} if isinstance(val, dict) else val
         for key, val in metrics.items()
     }
 
@@ -84,7 +83,9 @@ def _run_pipeline(
             total_generated[0] = total
             emit({"type": "progress", "step": "generate", "current": current, "total": total, "message": msg})
 
-        conversations = generate_all(run_id=run_id, target_agent=request.target_agent, verbose=False, progress_fn=gen_progress)
+        conversations = generate_all(
+            run_id=run_id, target_agent=request.target_agent, verbose=False, progress_fn=gen_progress
+        )
         emit({"type": "step_done", "step": "generate", "count": len(conversations)})
 
         # ── Step 2: Run ───────────────────────────────────────────────────────
@@ -124,7 +125,7 @@ def _run_pipeline(
 
         result = {
             "run_id": run_id,
-            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "generated_at": datetime.now(UTC).isoformat(),
             "total_conversations": len(results),
             "metrics": all_metrics,
         }
@@ -139,6 +140,7 @@ def _run_pipeline(
 
 
 # ── Routes ────────────────────────────────────────────────────────────────────
+
 
 @app.get("/health")
 async def health() -> dict:
@@ -206,12 +208,14 @@ async def list_runs() -> list:
             continue
         try:
             data = json.loads(metrics_path.read_text(encoding="utf-8"))
-            runs.append({
-                "run_id": run_dir.name,
-                "generated_at": data.get("generated_at"),
-                "total_conversations": data.get("total_conversations"),
-                "metrics": _strip_samples(data.get("metrics", {})),
-            })
+            runs.append(
+                {
+                    "run_id": run_dir.name,
+                    "generated_at": data.get("generated_at"),
+                    "total_conversations": data.get("total_conversations"),
+                    "metrics": _strip_samples(data.get("metrics", {})),
+                }
+            )
         except Exception:
             pass
     return runs

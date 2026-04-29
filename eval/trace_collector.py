@@ -1,13 +1,13 @@
 """
 Fetch Langfuse traces for post-run analysis (used by SOP compliance metric).
 """
+
 import asyncio
 import base64
 from typing import Any
 
-import httpx
-
 from config import LANGFUSE_BASE_URL, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY
+import httpx
 
 
 def _auth_header() -> str:
@@ -76,6 +76,7 @@ def fetch_traces_for_results(results: list[dict]) -> dict[str, list[dict]]:
     Fetch Langfuse traces for all conversation results.
     Returns dict keyed by conversation_id → list of traces.
     """
+
     async def _fetch_all():
         tasks = []
         for r in results:
