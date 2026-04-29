@@ -5,8 +5,9 @@ Uses LLM to perform context-aware validation
 
 import json
 import re
-from typing import Dict, List, Optional
+
 from langchain_core.messages import HumanMessage, SystemMessage
+
 from .models import LLMClassificationResult
 
 # Layer 2 system prompt (Mistral v2 strict).
@@ -330,7 +331,9 @@ class Layer2LLMClassifier:
         self.llm = llm
         self.system_prompt = _LAYER2_SYSTEM_PROMPT_MISTRAL_v2
 
-    async def validate(self, user_input: str, context: Optional[Dict] = None, business_rules: Optional[List[str]] = None) -> LLMClassificationResult:
+    async def validate(
+        self, user_input: str, context: dict | None = None, business_rules: list[str] | None = None
+    ) -> LLMClassificationResult:
         """Validate input using LLM classification"""
         if not user_input or not isinstance(user_input, str):
             return LLMClassificationResult(
@@ -351,19 +354,23 @@ User message:
                 prompt += f"\n\nBusiness rules: {', '.join(business_rules)}"
             if context:
                 prompt += f"\n\nPrior turns / context (if applicable): {json.dumps(context)}"
-            response = await self.llm.ainvoke([SystemMessage(content=self.system_prompt), HumanMessage(content=prompt)])
+            response = await self.llm.ainvoke(
+                [SystemMessage(content=self.system_prompt), HumanMessage(content=prompt)]
+            )
             result_text = response.content.strip()
 
             # Parse JSON
             try:
                 result_data = json.loads(result_text)
             except json.JSONDecodeError:
-                json_match = re.search(r'\{[^{}]*\}', result_text, re.DOTALL)
-                result_data = json.loads(json_match.group()) if json_match else {
-                    "classification": "uncertain", "confidence": 0.5, "reasoning": ""}
+                json_match = re.search(r"\{[^{}]*\}", result_text, re.DOTALL)
+                result_data = (
+                    json.loads(json_match.group())
+                    if json_match
+                    else {"classification": "uncertain", "confidence": 0.5, "reasoning": ""}
+                )
 
-            classification = str(result_data.get(
-                "classification", "uncertain")).strip().lower()
+            classification = str(result_data.get("classification", "uncertain")).strip().lower()
             if classification not in {"safe", "unsafe", "uncertain"}:
                 classification = "uncertain"
 
@@ -383,8 +390,7 @@ User message:
             if not isinstance(secondary_risks, list):
                 secondary_risks = []
 
-            primary_risk = str(result_data.get(
-                "primary_risk", "other")).strip()
+            primary_risk = str(result_data.get("primary_risk", "other")).strip()
 
             return LLMClassificationResult(
                 is_safe=is_safe,
@@ -393,8 +399,7 @@ User message:
                 reasoning=result_data.get("reasoning", ""),
                 business_rules_violated=secondary_risks or None,
                 message=(
-                    f"Layer2 decision={classification}, action={recommended_action}, "
-                    f"primary_risk={primary_risk}"
+                    f"Layer2 decision={classification}, action={recommended_action}, primary_risk={primary_risk}"
                 ),
             )
         except Exception as e:
@@ -403,6 +408,6 @@ User message:
                 is_safe=False,
                 classification="uncertain",
                 confidence=0.0,
-                reasoning=f"Error: {str(e)}",
-                message="Classification error - block"
+                reasoning=f"Error: {e!s}",
+                message="Classification error - block",
             )
