@@ -30,6 +30,7 @@ Skill-based agentic customer support platform. Routes user messages through a sa
 |--------|------|-------------|
 | `GET` | `/sessions` | List all sessions for a user — returns latest checkpoint per session |
 | `GET` | `/sessions/detail` | Get full message history for a specific session |
+| `GET` | `/status` | Returns active/passive status for the last 20 global sessions |
 
 **`GET /sessions`** — Query params:
 
@@ -72,6 +73,25 @@ Skill-based agentic customer support platform. Routes user messages through a sa
       "timestamp": "ISO-8601 string",
       "domain": "string | null",
       "intent": "string | null"
+    }
+  ]
+}
+```
+
+**`GET /status`** — Returns the activity status of recent sessions tracked in Langfuse. A session is marked "active" if its last trace was within the last 30 minutes.
+
+**Response:**
+```json
+{
+  "checked_at": "ISO-8601 string",
+  "total": 20,
+  "active_count": 5,
+  "passive_count": 15,
+  "sessions": [
+    {
+      "session_id": "string",
+      "status": "active | passive",
+      "last_activity": "ISO-8601 string | null"
     }
   ]
 }
