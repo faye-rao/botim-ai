@@ -1,10 +1,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/router";
 import {
-  Badge,
-  Breadcrumbs,
   Card,
-  Divider,
   Group,
   Loader,
   Pagination,
@@ -108,93 +105,101 @@ export default function RulesPage() {
   };
 
   return (
-    <Stack>
-      <Breadcrumbs separator={<Text c="#C9CDD4">.</Text>}>
-        <Text fw={400} fz={14} c="#4E5969">
-          Guardrail Review
+    <Stack gap={20}>
+      {/* Breadcrumb */}
+      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <Text style={{ fontSize: 14, color: "#4e5969" }}>Guardrail Review</Text>
+        <Text style={{ fontSize: 14, color: "#c9cdd4" }}>/</Text>
+        <Text style={{ fontSize: 14, fontWeight: 500, color: "#1d2129" }}>Rules</Text>
+      </div>
+
+      {/* Page header */}
+      <div>
+        <Text style={{ fontSize: 20, fontWeight: 600, color: "#1d2129", marginBottom: 2, lineHeight: "28px" }}>
+          Guardrail Rules
         </Text>
-        <Text fw={500} fz={14} c="#1D2129">
-          Rules
+        <Text style={{ fontSize: 14, color: "#86909c" }}>
+          Review which rules are firing, how often, and at what false-positive rate.
         </Text>
-      </Breadcrumbs>
-      <Divider />
+      </div>
 
-      <Group justify="space-between" wrap="wrap">
-        <Stack gap={0}>
-          <Text fw={600} fz={24} c="#1D2129">
-            Guardrail Rules
+      {/* Filter + Table card */}
+      <Card style={{ border: "1px solid #e5e6eb", borderRadius: 8 }} p={0}>
+        {/* Filter row */}
+        <div
+          style={{
+            padding: "14px 20px",
+            borderBottom: "1px solid #f2f3f5",
+            display: "flex",
+            flexWrap: "wrap",
+            gap: 8,
+            alignItems: "center",
+          }}
+        >
+          <TextInput
+            placeholder="Search by rule_id or name"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.currentTarget.value)}
+            size="sm"
+            style={{ width: 260 }}
+          />
+          <Select
+            placeholder="Category"
+            data={CATEGORY_OPTIONS}
+            value={category ?? null}
+            onChange={(v) => setQuery("category", v)}
+            clearable
+            size="sm"
+            style={{ width: 200 }}
+          />
+          <Select
+            placeholder="Layer"
+            data={LAYER_OPTIONS}
+            value={layer ?? null}
+            onChange={(v) => setQuery("layer", v)}
+            clearable
+            size="sm"
+            style={{ width: 140 }}
+          />
+          <Select
+            placeholder="Status"
+            data={STATUS_OPTIONS}
+            value={status ?? null}
+            onChange={(v) => setQuery("status", v)}
+            clearable
+            size="sm"
+            style={{ width: 140 }}
+          />
+          {loading && <Loader size="xs" />}
+          <Text style={{ fontSize: 12, color: "#86909c", marginLeft: "auto" }}>
+            {rules.length} rule{rules.length === 1 ? "" : "s"}
           </Text>
-          <Text fw={400} fz={14} c="#86909C">
-            Review which rules are firing, how often, and at what false-positive rate.
-          </Text>
-        </Stack>
-      </Group>
+        </div>
 
-      <Card withBorder>
-        <Card.Section p="16px 20px 0">
-          <Group gap={8} wrap="wrap">
-            <TextInput
-              placeholder="Search by rule_id or name"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.currentTarget.value)}
-              w={260}
-            />
-            <Select
-              placeholder="Category"
-              data={CATEGORY_OPTIONS}
-              value={category ?? null}
-              onChange={(v) => setQuery("category", v)}
-              clearable
-              w={200}
-            />
-            <Select
-              placeholder="Layer"
-              data={LAYER_OPTIONS}
-              value={layer ?? null}
-              onChange={(v) => setQuery("layer", v)}
-              clearable
-              w={140}
-            />
-            <Select
-              placeholder="Status"
-              data={STATUS_OPTIONS}
-              value={status ?? null}
-              onChange={(v) => setQuery("status", v)}
-              clearable
-              w={140}
-            />
-            {loading && <Loader size="xs" />}
-            <Text size="xs" c="#86909C" ml="auto">
-              {rules.length} rule{rules.length === 1 ? "" : "s"}
-            </Text>
-          </Group>
-        </Card.Section>
-
-        <Card.Section p="16px 20px">
+        {/* Table area */}
+        <div>
           {error && (
-            <Text c="red" size="sm" mb={8}>
-              {error}
-            </Text>
+            <Text style={{ color: "#ff4245", fontSize: 14, padding: "16px 20px" }}>{error}</Text>
           )}
           {!error && rules.length === 0 && !loading && (
-            <Text c="#86909C" size="sm" ta="center" py="xl">
+            <Text style={{ color: "#86909c", fontSize: 14, textAlign: "center", padding: "48px 0" }}>
               No rules match. Try clearing filters, or run <code>python -m api.gras.seed</code>.
             </Text>
           )}
           {rules.length > 0 && (
             <ScrollArea>
-              <Table striped highlightOnHover>
-                <Table.Thead>
+              <Table highlightOnHover>
+                <Table.Thead style={{ background: "#f7f8fa" }}>
                   <Table.Tr>
-                    <Table.Th>Rule ID</Table.Th>
-                    <Table.Th>Name</Table.Th>
-                    <Table.Th>Category</Table.Th>
-                    <Table.Th>Layer</Table.Th>
-                    <Table.Th>Trigger Count</Table.Th>
-                    <Table.Th>Last Trigger</Table.Th>
-                    <Table.Th>Pending</Table.Th>
-                    <Table.Th>FP Rate (30d)</Table.Th>
-                    <Table.Th>Status</Table.Th>
+                    <Table.Th style={{ fontSize: 12, color: "#86909c", fontWeight: 500 }}>Rule ID</Table.Th>
+                    <Table.Th style={{ fontSize: 12, color: "#86909c", fontWeight: 500 }}>Name</Table.Th>
+                    <Table.Th style={{ fontSize: 12, color: "#86909c", fontWeight: 500 }}>Category</Table.Th>
+                    <Table.Th style={{ fontSize: 12, color: "#86909c", fontWeight: 500 }}>Layer</Table.Th>
+                    <Table.Th style={{ fontSize: 12, color: "#86909c", fontWeight: 500 }}>Trigger Count</Table.Th>
+                    <Table.Th style={{ fontSize: 12, color: "#86909c", fontWeight: 500 }}>Last Trigger</Table.Th>
+                    <Table.Th style={{ fontSize: 12, color: "#86909c", fontWeight: 500 }}>Pending</Table.Th>
+                    <Table.Th style={{ fontSize: 12, color: "#86909c", fontWeight: 500 }}>FP Rate (30d)</Table.Th>
+                    <Table.Th style={{ fontSize: 12, color: "#86909c", fontWeight: 500 }}>Status</Table.Th>
                   </Table.Tr>
                 </Table.Thead>
                 <Table.Tbody>
@@ -205,78 +210,83 @@ export default function RulesPage() {
                       style={{ cursor: "pointer" }}
                     >
                       <Table.Td>
-                        <Text size="xs" c="#1D2129">
+                        <Text style={{ fontSize: 12, color: "#1d2129", fontFamily: "monospace" }}>
                           {r.rule_id}
                         </Text>
                       </Table.Td>
                       <Table.Td>
-                        <Text size="sm" c="#1D2129" fw={500}>
-                          {r.name}
-                        </Text>
+                        <Text style={{ fontSize: 14, color: "#1d2129", fontWeight: 500 }}>{r.name}</Text>
                       </Table.Td>
+                      <Table.Td><CategoryBadge value={r.category} /></Table.Td>
+                      <Table.Td><LayerBadge value={r.layer} /></Table.Td>
                       <Table.Td>
-                        <CategoryBadge value={r.category} />
-                      </Table.Td>
-                      <Table.Td>
-                        <LayerBadge value={r.layer} />
-                      </Table.Td>
-                      <Table.Td>
-                        <Text size="sm" c="#1D2129" fw={500}>
+                        <Text style={{ fontSize: 14, color: "#1d2129", fontWeight: 500 }}>
                           {r.trigger_count}
                         </Text>
                       </Table.Td>
                       <Table.Td>
                         <Tooltip label={relativeTime(r.last_trigger_at)} disabled={!r.last_trigger_at}>
-                          <Text size="xs" c="#86909C">
+                          <Text style={{ fontSize: 12, color: "#86909c" }}>
                             {absoluteTime(r.last_trigger_at)}
                           </Text>
                         </Tooltip>
                       </Table.Td>
                       <Table.Td>
                         {r.pending_count > 0 ? (
-                          <Badge size="sm" color="orange" variant="light">
+                          <span
+                            style={{
+                              background: "#fff4ea",
+                              color: "#ff9230",
+                              borderRadius: 4,
+                              padding: "2px 8px",
+                              fontSize: 12,
+                              fontWeight: 500,
+                            }}
+                          >
                             {r.pending_count}
-                          </Badge>
+                          </span>
                         ) : (
-                          <Text size="xs" c="#86909C">
-                            —
-                          </Text>
+                          <Text style={{ fontSize: 12, color: "#86909c" }}>—</Text>
                         )}
                       </Table.Td>
                       <Table.Td>
-                        <Text size="sm" c="#1D2129">
-                          {pct(r.fp_rate_30d)}
-                        </Text>
+                        <Text style={{ fontSize: 14, color: "#1d2129" }}>{pct(r.fp_rate_30d)}</Text>
                       </Table.Td>
-                      <Table.Td>
-                        <RuleStatusBadge value={r.status} />
-                      </Table.Td>
+                      <Table.Td><RuleStatusBadge value={r.status} /></Table.Td>
                     </Table.Tr>
                   ))}
                 </Table.Tbody>
               </Table>
             </ScrollArea>
           )}
-          {rules.length > 0 && (
-            <Group justify="flex-end" align="center" gap="sm" mt="md">
-              <Select
-                data={PAGE_SIZE_OPTIONS}
-                value={String(pageSize)}
-                onChange={(v) => { setPageSize(parseInt(v ?? "20", 10) || 20); setPage(1); }}
-                w={120}
-                size="xs"
-                allowDeselect={false}
+        </div>
+
+        {/* Pagination */}
+        {rules.length > 0 && (
+          <Group
+            justify="flex-end"
+            align="center"
+            gap="sm"
+            style={{ padding: "12px 20px", borderTop: "1px solid #f2f3f5" }}
+          >
+            <Select
+              data={PAGE_SIZE_OPTIONS}
+              value={String(pageSize)}
+              onChange={(v) => { setPageSize(parseInt(v ?? "20", 10) || 20); setPage(1); }}
+              style={{ width: 120 }}
+              size="xs"
+              allowDeselect={false}
+            />
+            {Math.ceil(rules.length / pageSize) > 1 && (
+              <Pagination
+                value={page}
+                total={Math.ceil(rules.length / pageSize)}
+                onChange={setPage}
+                size="sm"
               />
-              {Math.ceil(rules.length / pageSize) > 1 && (
-                <Pagination
-                  value={page}
-                  total={Math.ceil(rules.length / pageSize)}
-                  onChange={setPage}
-                />
-              )}
-            </Group>
-          )}
-        </Card.Section>
+            )}
+          </Group>
+        )}
       </Card>
     </Stack>
   );

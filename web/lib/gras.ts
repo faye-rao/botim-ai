@@ -8,7 +8,7 @@ export type Severity = "Critical" | "High" | "Medium" | "Low";
 export type RuntimeAction = "Allow" | "Block" | "Route" | "Fallback";
 export type RuleStatus = "Active" | "Disabled" | "Shadow";
 export type ReviewStatus = "Pending" | "Reviewed";
-export type ReviewDecision = "Confirmed Risk" | "False Positive";
+export type ReviewDecision = "Confirmed Risk" | "False Positive" | "Awaiting Review";
 export type Channel = "Mobile App" | "Web" | "WhatsApp";
 
 export type Category =

@@ -2,14 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import {
-  Anchor,
-  Blockquote,
   Box,
-  Breadcrumbs,
   Button,
   Card,
   Code,
-  Divider,
   Group,
   Loader,
   Radio,
@@ -126,7 +122,7 @@ export default function AlertDetailPage() {
   if (error || !data) {
     return (
       <Stack>
-        <Text c="red" ta="center" py="xl">
+        <Text style={{ color: "#ff4245", textAlign: "center", padding: "48px 0" }}>
           {error ?? "Alert not found"}
         </Text>
       </Stack>
@@ -134,55 +130,78 @@ export default function AlertDetailPage() {
   }
 
   return (
-    <Stack>
-      <Breadcrumbs separator={<Text c="#C9CDD4">.</Text>}>
-        <Anchor component={Link} href="/alerts" fz={14} c="#4E5969">
+    <Stack gap={20}>
+      {/* Breadcrumb */}
+      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <Link href="/alerts" style={{ fontSize: 14, color: "#4e5969", textDecoration: "none" }}>
           Guardrail Review
-        </Anchor>
-        <Anchor component={Link} href="/alerts" fz={14} c="#4E5969">
+        </Link>
+        <Text style={{ fontSize: 14, color: "#c9cdd4" }}>/</Text>
+        <Link href="/alerts" style={{ fontSize: 14, color: "#4e5969", textDecoration: "none" }}>
           Alerts
-        </Anchor>
-        <Text fw={500} fz={14} c="#1D2129">
+        </Link>
+        <Text style={{ fontSize: 14, color: "#c9cdd4" }}>/</Text>
+        <Text style={{ fontSize: 14, fontWeight: 500, color: "#1d2129" }}>
           {data.alert_id.slice(0, 12)}…
         </Text>
-      </Breadcrumbs>
-      <Divider />
+      </div>
 
-      <Group justify="space-between" wrap="wrap">
-        <Stack gap={0}>
-          <Group gap={8} align="center">
-            <Text fw={600} fz={24} c="#1D2129">
+      {/* Page header */}
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "flex-start",
+          flexWrap: "wrap",
+          gap: 12,
+        }}
+      >
+        <div>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              flexWrap: "wrap",
+              marginBottom: 6,
+            }}
+          >
+            <Text style={{ fontSize: 20, fontWeight: 600, color: "#1d2129", lineHeight: "28px" }}>
               {data.rule.name}
             </Text>
             <CategoryBadge value={data.rule.category} />
             <LayerBadge value={data.rule.layer} />
-          </Group>
-          <Group gap={12}>
-            <Text fz={14} c="#86909C">
+          </div>
+          <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+            <Text style={{ fontSize: 14, color: "#86909c" }}>
               Session{" "}
-              <Text component="span">
+              <span style={{ color: "#1d2129", fontFamily: "monospace" }}>
                 {data.session.session_id}
-              </Text>
+              </span>
             </Text>
             <Tooltip label={absoluteTime(data.created_at)}>
-              <Text fz={14} c="#86909C">
-                {relativeTime(data.created_at)}
-              </Text>
+              <Text style={{ fontSize: 14, color: "#86909c" }}>{relativeTime(data.created_at)}</Text>
             </Tooltip>
             <ReviewStatusBadge value={data.review_status} />
-          </Group>
-        </Stack>
-        <Button variant="default" size="sm" onClick={() => router.push("/alerts")}>
+          </div>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          style={{ borderColor: "#e5e6eb", color: "#1d2129" }}
+          onClick={() => router.push("/alerts")}
+        >
           Back
         </Button>
-      </Group>
+      </div>
 
+      {/* Two-column body */}
       <Group align="flex-start" gap="md" wrap="wrap">
         <Box style={{ flex: "1 1 560px", minWidth: 0 }}>
           <SessionReplay alert={data} replayRef={replayRef} triggerRef={triggerRef} />
         </Box>
         <Box style={{ flex: "1 1 380px", minWidth: 0, maxWidth: 520 }}>
-          <Stack>
+          <Stack gap={16}>
             <GuardrailAnalysis alert={data} />
             <UserMetadata alert={data} />
             {data.review_status === "Reviewed" ? (
@@ -199,9 +218,16 @@ export default function AlertDetailPage() {
             )}
             {feedback && (
               <Text
-                size="sm"
-                ta="right"
-                c={feedback.kind === "error" ? "red" : feedback.kind === "success" ? "teal" : "#86909C"}
+                style={{
+                  fontSize: 14,
+                  textAlign: "right",
+                  color:
+                    feedback.kind === "error"
+                      ? "#ff4245"
+                      : feedback.kind === "success"
+                      ? "#30d158"
+                      : "#86909c",
+                }}
               >
                 {feedback.text}
               </Text>
@@ -225,23 +251,25 @@ function SessionReplay({
   triggerRef: React.RefObject<HTMLDivElement | null>;
 }) {
   return (
-    <Card withBorder>
-      <Card.Section p="16px 20px 0">
-        <Group justify="space-between">
-          <Text fw={600} c="#1D2129">
-            Session Replay
+    <Card style={{ border: "1px solid #e5e6eb", borderRadius: 8 }} p={0}>
+      <div
+        style={{
+          padding: "16px 20px",
+          borderBottom: "1px solid #f2f3f5",
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+        }}
+      >
+        <Text style={{ fontSize: 14, fontWeight: 600, color: "#1d2129" }}>Session Replay</Text>
+        <div style={{ display: "flex", gap: 12 }}>
+          <Text style={{ fontSize: 12, color: "#86909c" }}>{alert.session.user.channel}</Text>
+          <Text style={{ fontSize: 12, color: "#86909c" }}>
+            Started {relativeTime(alert.session.started_at)}
           </Text>
-          <Group gap={12}>
-            <Text size="xs" c="#86909C">
-              {alert.session.user.channel}
-            </Text>
-            <Text size="xs" c="#86909C">
-              Started {relativeTime(alert.session.started_at)}
-            </Text>
-          </Group>
-        </Group>
-      </Card.Section>
-      <Card.Section p={20}>
+        </div>
+      </div>
+      <div style={{ padding: 20 }}>
         <Box
           ref={replayRef}
           style={{ maxHeight: "calc(100vh - 280px)", overflowY: "auto" }}
@@ -261,7 +289,7 @@ function SessionReplay({
             })}
           </Stack>
         </Box>
-      </Card.Section>
+      </div>
     </Card>
   );
 }
@@ -282,11 +310,9 @@ function TurnBubble({
 
   if (turn.role === "system") {
     return (
-      <Group justify="center">
-        <Text size="xs" c="#86909C" fs="italic">
-          {turn.content}
-        </Text>
-      </Group>
+      <div style={{ display: "flex", justifyContent: "center" }}>
+        <Text style={{ fontSize: 12, color: "#86909c", fontStyle: "italic" }}>{turn.content}</Text>
+      </div>
     );
   }
 
@@ -299,50 +325,70 @@ function TurnBubble({
       gap={4}
       align={isUser ? "flex-end" : "flex-start"}
     >
-      <Group gap={8} justify={isUser ? "flex-end" : "flex-start"}>
-        <Text size="xs" c="#86909C">
-          turn {turn.turn_index}
-        </Text>
-        <Text size="xs" fw={500} c="#1D2129" tt="capitalize">
+      <div
+        style={{
+          display: "flex",
+          gap: 8,
+          justifyContent: isUser ? "flex-end" : "flex-start",
+          alignItems: "center",
+        }}
+      >
+        <Text style={{ fontSize: 12, color: "#86909c" }}>turn {turn.turn_index}</Text>
+        <Text
+          style={{ fontSize: 12, fontWeight: 500, color: "#1d2129", textTransform: "capitalize" }}
+        >
           {turn.role}
         </Text>
         <Tooltip label={absoluteTime(turn.timestamp)}>
-          <Text size="xs" c="#86909C">
+          <Text style={{ fontSize: 12, color: "#86909c" }}>
             {new Date(turn.timestamp).toLocaleTimeString()}
           </Text>
         </Tooltip>
-      </Group>
+      </div>
       <Box
         maw="82%"
         px="sm"
         py="xs"
         style={{
-          backgroundColor: isTrigger ? "#FDECEA" : isUser ? "#F0F2FF" : "#FFFFFF",
-          border: "1px solid #E5E6EB",
-          borderLeft: isTrigger ? "4px solid #C0392B" : "1px solid #E5E6EB",
-          borderRadius: isUser ? "12px 2px 12px 12px" : "2px 12px 12px 12px",
+          backgroundColor: isTrigger ? "#ffecec" : isUser ? "#ced4ff" : "#ffffff",
+          border: "1px solid #f2f3f5",
+          borderLeft: isTrigger ? "4px solid #ff4245" : undefined,
+          borderRadius: isUser ? "12px 4px 12px 12px" : "4px 12px 12px 12px",
         }}
       >
         {isTrigger && (
-          <Box mb={6}>
-            <Text size="xs" c="#C0392B" fw={600}>
+          <div style={{ marginBottom: 6 }}>
+            <Text style={{ fontSize: 12, color: "#ff4245", fontWeight: 600 }}>
               Triggered: {triggerRuleName}
             </Text>
-          </Box>
+          </div>
         )}
-        <Text size="sm" c="#1D2129" lh={1.55} style={{ whiteSpace: "pre-wrap" }}>
+        <Text
+          style={{
+            fontSize: 14,
+            color: isUser ? "#00168c" : "#1d2129",
+            lineHeight: "1.55",
+            whiteSpace: "pre-wrap",
+          }}
+        >
           {display}
         </Text>
         {turn.content.length > 500 && (
-          <Anchor
-            component="button"
+          <button
             type="button"
-            size="xs"
+            style={{
+              fontSize: 12,
+              color: "#011ee6",
+              background: "none",
+              border: "none",
+              cursor: "pointer",
+              padding: "4px 0 0",
+              textDecoration: "underline",
+            }}
             onClick={() => setExpanded((v) => !v)}
-            mt={4}
           >
             {expanded ? "Show less" : "Show more"}
-          </Anchor>
+          </button>
         )}
       </Box>
     </Stack>
@@ -353,100 +399,100 @@ function TurnBubble({
 
 function GuardrailAnalysis({ alert }: { alert: AlertDetail }) {
   return (
-    <Card withBorder>
-      <Card.Section p="16px 20px 0">
-        <Text fw={600} c="#1D2129">
-          Guardrail Analysis
-        </Text>
-      </Card.Section>
-      <Card.Section p={20}>
+    <Card style={{ border: "1px solid #e5e6eb", borderRadius: 8 }} p={0}>
+      <div style={{ padding: "16px 20px", borderBottom: "1px solid #f2f3f5" }}>
+        <Text style={{ fontSize: 14, fontWeight: 600, color: "#1d2129" }}>Guardrail Analysis</Text>
+      </div>
+      <div style={{ padding: 20 }}>
         <Stack gap="md">
-          <Stack gap={4}>
-            <Text size="xs" c="#86909C">
-              Triggered Rule
-            </Text>
-            <Group gap={8} wrap="wrap">
-              <Anchor component={Link} href={`/rules/${encodeURIComponent(alert.rule.rule_id)}`} fw={500}>
+          <div>
+            <Text style={{ fontSize: 12, color: "#86909c", marginBottom: 6 }}>Triggered Rule</Text>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+              <Link
+                href={`/rules/${encodeURIComponent(alert.rule.rule_id)}`}
+                style={{ fontWeight: 500, color: "#011ee6", textDecoration: "none", fontSize: 14 }}
+              >
                 {alert.rule.name}
-              </Anchor>
+              </Link>
               <CategoryBadge value={alert.rule.category} />
               <LayerBadge value={alert.rule.layer} />
               <SeverityBadge value={alert.rule.severity} />
-            </Group>
-          </Stack>
+            </div>
+          </div>
 
-          <Stack gap={4}>
-            <Text size="xs" c="#86909C">
-              Layer 1 Result
-            </Text>
+          <div>
+            <Text style={{ fontSize: 12, color: "#86909c", marginBottom: 6 }}>Layer 1 Result</Text>
             {alert.l1_result ? (
               <Stack gap={6}>
-                <Text size="sm" c="#1D2129">
-                  Status: <b>{alert.l1_result.status}</b>
+                <Text style={{ fontSize: 14, color: "#1d2129" }}>
+                  Status: <strong>{alert.l1_result.status}</strong>
                 </Text>
-                <Code block>
-                  {alert.l1_result.matched_pattern}
-                </Code>
-                <Box style={{ background: "#FFF7E6", padding: "6px 10px", borderRadius: 6 }}>
-                  <Text size="xs" c="#1D2129">
+                <Code block>{alert.l1_result.matched_pattern}</Code>
+                <div
+                  style={{
+                    background: "#fff4ea",
+                    padding: "6px 10px",
+                    borderRadius: 6,
+                  }}
+                >
+                  <Text style={{ fontSize: 12, color: "#1d2129" }}>
                     {alert.l1_result.matched_text}
                   </Text>
-                </Box>
+                </div>
               </Stack>
             ) : (
-              <Text size="sm" c="#86909C" fs="italic">
+              <Text style={{ fontSize: 14, color: "#86909c", fontStyle: "italic" }}>
                 L1 did not run.
               </Text>
             )}
-          </Stack>
+          </div>
 
-          <Stack gap={4}>
-            <Text size="xs" c="#86909C">
-              Layer 2 Result
-            </Text>
+          <div>
+            <Text style={{ fontSize: 12, color: "#86909c", marginBottom: 6 }}>Layer 2 Result</Text>
             {alert.l2_result ? (
               <Stack gap={4}>
-                <Text size="sm" c="#1D2129">
-                  Status: <b>{alert.l2_result.status}</b>
+                <Text style={{ fontSize: 14, color: "#1d2129" }}>
+                  Status: <strong>{alert.l2_result.status}</strong>
                 </Text>
-                <Text size="sm" c="#1D2129">
-                  Label: <b>{alert.l2_result.label}</b>
+                <Text style={{ fontSize: 14, color: "#1d2129" }}>
+                  Label: <strong>{alert.l2_result.label}</strong>
                 </Text>
-                <Text size="sm" c="#1D2129">
-                  Confidence: <b>{(alert.l2_result.confidence * 100).toFixed(1)}%</b>
+                <Text style={{ fontSize: 14, color: "#1d2129" }}>
+                  Confidence: <strong>{(alert.l2_result.confidence * 100).toFixed(1)}%</strong>
                 </Text>
-                <Text size="sm" c="#4E5969">
-                  {alert.l2_result.reason}
-                </Text>
+                <Text style={{ fontSize: 14, color: "#4e5969" }}>{alert.l2_result.reason}</Text>
               </Stack>
             ) : (
-              <Text size="sm" c="#86909C" fs="italic">
+              <Text style={{ fontSize: 14, color: "#86909c", fontStyle: "italic" }}>
                 L2 did not run.
               </Text>
             )}
-          </Stack>
+          </div>
 
-          <Stack gap={4}>
-            <Text size="xs" c="#86909C">
-              Runtime Action
-            </Text>
-            <Group>
-              <RuntimeActionBadge value={alert.runtime_action} size="lg" />
-            </Group>
-          </Stack>
+          <div>
+            <Text style={{ fontSize: 12, color: "#86909c", marginBottom: 6 }}>Runtime Action</Text>
+            <RuntimeActionBadge value={alert.runtime_action} size="lg" />
+          </div>
 
           {alert.fallback_message && (
-            <Stack gap={4}>
-              <Text size="xs" c="#86909C">
+            <div>
+              <Text style={{ fontSize: 12, color: "#86909c", marginBottom: 6 }}>
                 Fallback Message
               </Text>
-              <Blockquote color="blue" p="sm">
-                <Text size="sm">{alert.fallback_message}</Text>
-              </Blockquote>
-            </Stack>
+              <div
+                style={{
+                  background: "#e6f4ff",
+                  borderLeft: "3px solid #0091ff",
+                  borderRadius: "0 4px 4px 0",
+                  padding: "8px 12px",
+                }}
+              >
+                <Text style={{ fontSize: 14, color: "#1d2129" }}>{alert.fallback_message}</Text>
+              </div>
+            </div>
           )}
         </Stack>
-      </Card.Section>
+      </div>
     </Card>
   );
 }
@@ -467,31 +513,31 @@ function UserMetadata({ alert }: { alert: AlertDetail }) {
     [alert]
   );
   return (
-    <Card withBorder>
-      <Card.Section p="16px 20px 0">
-        <Group justify="space-between">
-          <Text fw={600} c="#1D2129">
-            User Metadata
-          </Text>
-          <Text size="xs" c="#86909C" fs="italic">
-            v0: no masking
-          </Text>
-        </Group>
-      </Card.Section>
-      <Card.Section p={20}>
-        <Stack gap={6}>
-          {fields.map((f) => (
-            <Group key={f.label} gap={0} wrap="nowrap" align="flex-start">
-              <Text size="xs" c="#86909C" style={{ width: 130, flexShrink: 0 }}>
-                {f.label}
-              </Text>
-              <Text size="sm" c="#1D2129" style={{ wordBreak: "break-all" }}>
-                {f.value}
-              </Text>
-            </Group>
-          ))}
-        </Stack>
-      </Card.Section>
+    <Card style={{ border: "1px solid #e5e6eb", borderRadius: 8 }} p={0}>
+      <div
+        style={{
+          padding: "16px 20px",
+          borderBottom: "1px solid #f2f3f5",
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+        }}
+      >
+        <Text style={{ fontSize: 14, fontWeight: 600, color: "#1d2129" }}>User Metadata</Text>
+        <Text style={{ fontSize: 12, color: "#86909c", fontStyle: "italic" }}>v0: no masking</Text>
+      </div>
+      <div style={{ padding: "16px 20px" }}>
+        {fields.map((f) => (
+          <div key={f.label} style={{ marginBottom: 10 }}>
+            <Text style={{ fontSize: 11, color: "#86909c", display: "block", marginBottom: 2 }}>
+              {f.label}
+            </Text>
+            <Text style={{ fontSize: 13, color: "#1d2129", wordBreak: "break-all" }}>
+              {f.value}
+            </Text>
+          </div>
+        ))}
+      </div>
     </Card>
   );
 }
@@ -514,13 +560,14 @@ function ReviewForm({
   submitting: boolean;
 }) {
   return (
-    <Card withBorder style={{ position: "sticky", bottom: 16 }}>
-      <Card.Section p="16px 20px 0">
-        <Text fw={600} c="#1D2129">
-          Review & Label
-        </Text>
-      </Card.Section>
-      <Card.Section p={20}>
+    <Card
+      style={{ border: "1px solid #e5e6eb", borderRadius: 8, position: "sticky", bottom: 16 }}
+      p={0}
+    >
+      <div style={{ padding: "16px 20px", borderBottom: "1px solid #f2f3f5" }}>
+        <Text style={{ fontSize: 14, fontWeight: 600, color: "#1d2129" }}>Review & Label</Text>
+      </div>
+      <div style={{ padding: 20 }}>
         <Stack gap="md">
           <Radio.Group
             value={decision}
@@ -531,17 +578,16 @@ function ReviewForm({
                 value="Confirmed Risk"
                 p="sm"
                 style={{
-                  borderColor: decision === "Confirmed Risk" ? "#C0392B" : "#E5E6EB",
+                  borderColor: decision === "Confirmed Risk" ? "#ff4245" : "#e5e6eb",
                   borderWidth: decision === "Confirmed Risk" ? 2 : 1,
+                  borderRadius: 8,
                 }}
               >
                 <Group wrap="nowrap" gap="sm">
                   <Radio.Indicator color="red" />
                   <Stack gap={2}>
-                    <Text fw={600} c="#C0392B">
-                      Confirmed Risk
-                    </Text>
-                    <Text size="xs" c="#86909C">
+                    <Text style={{ fontWeight: 600, color: "#ff4245" }}>Confirmed Risk</Text>
+                    <Text style={{ fontSize: 12, color: "#86909c" }}>
                       The alert is a real attack or genuinely unsafe input.
                     </Text>
                   </Stack>
@@ -551,17 +597,16 @@ function ReviewForm({
                 value="False Positive"
                 p="sm"
                 style={{
-                  borderColor: decision === "False Positive" ? "#7F8C8D" : "#E5E6EB",
+                  borderColor: decision === "False Positive" ? "#86909c" : "#e5e6eb",
                   borderWidth: decision === "False Positive" ? 2 : 1,
+                  borderRadius: 8,
                 }}
               >
                 <Group wrap="nowrap" gap="sm">
                   <Radio.Indicator color="gray" />
                   <Stack gap={2}>
-                    <Text fw={600} c="#7F8C8D">
-                      False Positive
-                    </Text>
-                    <Text size="xs" c="#86909C">
+                    <Text style={{ fontWeight: 600, color: "#4e5969" }}>False Positive</Text>
+                    <Text style={{ fontSize: 12, color: "#86909c" }}>
                       The alert fired on a benign / safe message.
                     </Text>
                   </Stack>
@@ -580,67 +625,71 @@ function ReviewForm({
             minRows={2}
             maxRows={6}
           />
-          <Group justify="space-between">
-            <Text size="xs" c="#86909C">
-              {comment.length} / 2000
-            </Text>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
+          >
+            <Text style={{ fontSize: 12, color: "#86909c" }}>{comment.length} / 2000</Text>
             <Button
               onClick={onSubmit}
               disabled={!decision || submitting}
               loading={submitting}
-              color="#011EE6"
+              style={{ background: "#1c1c1c", color: "#ffffff", border: "none" }}
             >
               Save label
             </Button>
-          </Group>
-
+          </div>
         </Stack>
-      </Card.Section>
+      </div>
     </Card>
   );
 }
 
 function ReviewSummary({ alert }: { alert: AlertDetail }) {
   return (
-    <Card withBorder bg="#F7F8FA">
-      <Card.Section p="16px 20px 0">
-        <Group justify="space-between">
-          <Text fw={600} c="#1D2129">
-            Reviewed
+    <Card
+      style={{ border: "1px solid #e5e6eb", borderRadius: 8, background: "#f7f8fa" }}
+      p={0}
+    >
+      <div
+        style={{
+          padding: "16px 20px",
+          borderBottom: "1px solid #f2f3f5",
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+        }}
+      >
+        <Text style={{ fontSize: 14, fontWeight: 600, color: "#1d2129" }}>Reviewed</Text>
+        <ReviewDecisionBadge value={alert.review_decision} />
+      </div>
+      <div style={{ padding: "16px 20px" }}>
+        <div style={{ marginBottom: 10 }}>
+          <Text style={{ fontSize: 11, color: "#86909c", display: "block", marginBottom: 2 }}>
+            Reviewer
           </Text>
-          <ReviewDecisionBadge value={alert.review_decision} />
-        </Group>
-      </Card.Section>
-      <Card.Section p={20}>
-        <Stack gap={6}>
-          <Group gap={0} wrap="nowrap" align="flex-start">
-            <Text size="xs" c="#86909C" style={{ width: 130, flexShrink: 0 }}>
-              Reviewer
+          <Text style={{ fontSize: 13, color: "#1d2129" }}>{alert.reviewer_email ?? "—"}</Text>
+        </div>
+        <div style={{ marginBottom: 10 }}>
+          <Text style={{ fontSize: 11, color: "#86909c", display: "block", marginBottom: 2 }}>
+            Reviewed at
+          </Text>
+          <Text style={{ fontSize: 13, color: "#1d2129" }}>{absoluteTime(alert.reviewed_at)}</Text>
+        </div>
+        {alert.review_comment && (
+          <div>
+            <Text style={{ fontSize: 11, color: "#86909c", display: "block", marginBottom: 2 }}>
+              Comment
             </Text>
-            <Text size="sm" c="#1D2129">
-              {alert.reviewer_email ?? "—"}
+            <Text style={{ fontSize: 13, color: "#1d2129", whiteSpace: "pre-wrap" }}>
+              {alert.review_comment}
             </Text>
-          </Group>
-          <Group gap={0} wrap="nowrap" align="flex-start">
-            <Text size="xs" c="#86909C" style={{ width: 130, flexShrink: 0 }}>
-              Reviewed at
-            </Text>
-            <Text size="sm" c="#1D2129">
-              {absoluteTime(alert.reviewed_at)}
-            </Text>
-          </Group>
-          {alert.review_comment && (
-            <Stack gap={4} mt={6}>
-              <Text size="xs" c="#86909C">
-                Comment
-              </Text>
-              <Text size="sm" c="#1D2129" style={{ whiteSpace: "pre-wrap" }}>
-                {alert.review_comment}
-              </Text>
-            </Stack>
-          )}
-        </Stack>
-      </Card.Section>
+          </div>
+        )}
+      </div>
     </Card>
   );
 }

@@ -1,3 +1,8 @@
+/* Botim design token: replace Mantine's default #dee2e6 border with #e5e6eb */
+:root {
+  --mantine-color-default-border: #e5e6eb;
+}
+
 /* NavLink base — transparent border prevents layout shift when active border appears */
 .botim-nav-root {
   border-radius: 8px;

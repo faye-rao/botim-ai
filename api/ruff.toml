@@ -1,0 +1,3 @@
+[lint.per-file-ignores]
+# seed.py uses random for fake test-data generation only — not cryptographic use.
+"gras/seed.py" = ["S311", "PERF401", "PLR2004"]
