@@ -105,6 +105,53 @@ Skill-based agentic customer support platform. Routes user messages through a sa
 > - 2-part: `user_id::ticket_id` (from `/agent/chat`)
 > - 3-part: `user_id::ticket_id::session_id` (from `/agent/chat/stream`)
 
+### Langfuse Traces
+
+| Method | Path                                  | Description                                 |
+| ------ | ------------------------------------- | ------------------------------------------- |
+| `GET`  | `/langfuse/blocked-traces`            | List guardrail-blocked traces from Langfuse |
+| `GET`  | `/langfuse/blocked-traces/{trace_id}` | Get a single blocked trace by ID            |
+
+**`GET /langfuse/blocked-traces`** — Query params:
+
+| Param            | Type       | Default | Description                              |
+| ---------------- | ---------- | ------- | ---------------------------------------- |
+| `page`           | `int`      | `1`     | Page number (1-indexed)                  |
+| `limit`          | `int`      | `20`    | Items per page (max 100)                 |
+| `user_id`        | `string`   | —       | Filter by user ID                        |
+| `session_id`     | `string`   | —       | Filter by session ID                     |
+| `category`       | `string`   | —       | Filter by guardrail category             |
+| `from_timestamp` | `datetime` | —       | Start of time range (ISO 8601)           |
+| `to_timestamp`   | `datetime` | —       | End of time range (ISO 8601)             |
+
+**Response:**
+
+```json
+{
+  "items": [
+    {
+      "trace_id": "string",
+      "name": "guardrail_blocked",
+      "user_id": "string",
+      "session_id": "string",
+      "tags": ["guardrail_blocked", "profanity", "TKT-001"],
+      "category": "profanity",
+      "user_input": "string",
+      "blocked_response": "string",
+      "details": { "layer1": { "threat_type": "...", "confidence": 0.9 } },
+      "timestamp": "ISO-8601 string",
+      "latency": 0.001
+    }
+  ],
+  "total": 100,
+  "page": 1,
+  "limit": 20,
+  "total_pages": 5
+}
+```
+
+> **Note:** Requires `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` environment variables. Returns `503` if Langfuse is not configured.
+
 ## Running Locally
 
 **Prerequisites**: Python 3.11+, Node.js 18+
