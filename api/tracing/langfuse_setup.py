@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import logging
 import os
 
@@ -39,3 +41,12 @@ def get_langfuse_handler(
     from langfuse.langchain import CallbackHandler
 
     return CallbackHandler()
+
+
+def get_langfuse_client():
+    """Returns the direct Langfuse client for manual tracing."""
+    if not _langfuse_available:
+        return None
+    from langfuse import Langfuse
+
+    return Langfuse()

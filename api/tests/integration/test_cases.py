@@ -9,6 +9,7 @@ Then run:
     python -m api.tests.integration.test_cases
 """
 
+from __future__ import annotations
 import asyncio
 import json
 import uuid

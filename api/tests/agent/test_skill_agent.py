@@ -3,6 +3,7 @@ Quick test for the skill-oriented remittance agent via the main graph.
 Tests 3 scenarios: cancel, search, change name — with interrupt support.
 """
 
+from __future__ import annotations
 import asyncio
 import os
 import uuid

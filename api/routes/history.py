@@ -1,6 +1,8 @@
+from __future__ import annotations
+
 import asyncio
 import base64
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import logging
 import os
 import uuid
@@ -83,14 +85,14 @@ def _msg_type(msg) -> str:
 
 def _format_ts(ts) -> str:
     if ts is None:
-        return datetime.now(UTC).isoformat()
+        return datetime.now(timezone.utc).isoformat()
     if isinstance(ts, datetime):
         return ts.isoformat()
     try:
         u = uuid.UUID(str(ts))
         if u.version == 1:
             unix_ts = (u.time - 0x01B21DD213814000) / 1e7
-            return datetime.fromtimestamp(unix_ts, tz=UTC).isoformat()
+            return datetime.fromtimestamp(unix_ts, tz=timezone.utc).isoformat()
     except (ValueError, AttributeError):
         pass
     return str(ts)
@@ -406,7 +408,7 @@ async def get_session_status():
     A session is active if its last trace was within 30 minutes.
     """
     session_ids = await _fetch_last_sessions(limit=20)
-    now = datetime.now(UTC)
+    now = datetime.now(timezone.utc)
     threshold = timedelta(minutes=SESSION_TIMEOUT_MINUTES)
 
     tasks = {sid: asyncio.create_task(_get_last_activity(sid)) for sid in session_ids}

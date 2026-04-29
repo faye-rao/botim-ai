@@ -12,6 +12,7 @@ route_node responsibility:
     skill subgraph's intent_router handles CONTINUE/SWITCH from here on).
 """
 
+from __future__ import annotations
 from functools import cache
 import os
 

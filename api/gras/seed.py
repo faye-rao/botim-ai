@@ -13,7 +13,7 @@ Idempotent: drops the in-memory store before populating.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import logging
 import random
 import uuid
@@ -265,7 +265,7 @@ USER_FOLLOWUPS = [
 
 
 def _now_utc() -> datetime:
-    return datetime.now(UTC)
+    return datetime.now(timezone.utc)
 
 
 def _iso(dt: datetime) -> str:

@@ -6,7 +6,8 @@ Adding a real MCP server for any of these automatically takes precedence
 because mcp_loader merges: {**mcp_tools, **MOCK_TOOLS} — MCP wins on name collision.
 """
 
-from datetime import UTC, datetime
+from __future__ import annotations
+from datetime import datetime, timezone
 
 from langchain_core.tools import BaseTool, tool
 
@@ -22,7 +23,7 @@ def hang_up_call(conversation_id: str) -> dict:
         "status": "success",
         "action": "call_terminated",
         "conversation_id": conversation_id,
-        "timestamp": datetime.now(UTC).isoformat(),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -35,7 +36,7 @@ def push_csat_widget(widget_type: str, conversation_id: str) -> dict:
         "status": "success",
         "widget_type": widget_type,
         "conversation_id": conversation_id,
-        "timestamp": datetime.now(UTC).isoformat(),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
 

@@ -1,7 +1,8 @@
-import asyncio
+from __future__ import annotations
+
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 import json
 import logging
 import time
@@ -26,6 +27,57 @@ from ..memory.checkpointer import (  # noqa: E402
 from ..skills.registry import registry  # noqa: E402
 from ..skills.token_manager import token_manager  # noqa: E402
 from ..tracing.langfuse_setup import get_langfuse_handler  # noqa: E402
+
+
+def log_guardrail_blocked(
+    user_id: str,
+    session_id: str,
+    ticket_id: str,
+    user_input: str,
+    blocked_msg: str,
+    category: str,
+    details: dict,
+) -> None:
+    """Log a guardrail block as a trace in Langfuse using CallbackHandler."""
+    import uuid
+
+    tags = ["guardrail_blocked", category]
+    if ticket_id:
+        tags.append(ticket_id)
+    handler = get_langfuse_handler(
+        user_id=user_id,
+        session_id=session_id,
+        tags=tags,
+    )
+    if handler is None:
+        return
+    run_id = uuid.uuid4()
+    try:
+        handler.on_chain_start(
+            {"name": "guardrail_blocked"},
+            {"input": user_input},
+            run_id=run_id,
+            metadata={
+                "langfuse_user_id": user_id,
+                "langfuse_session_id": session_id,
+                "langfuse_tags": tags,
+                "category": category,
+            },
+            tags=tags,
+        )
+        handler.on_chain_end(
+            {"output": blocked_msg, "category": category, "details": details},
+            run_id=run_id,
+        )
+        # Flush so the trace arrives before the HTTP response is returned.
+        client = getattr(handler, "_langfuse_client", None) or getattr(
+            handler, "langfuse", None
+        )
+        if client and hasattr(client, "flush"):
+            client.flush()
+    except Exception as exc:  # never crash the API due to tracing
+        logger.warning("Langfuse guardrail trace failed: %s", exc)
+
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 logger = logging.getLogger(__name__)
@@ -91,7 +143,7 @@ def _make_input_state(request: InvokeRequest, thread_id: str) -> dict:
         "messages": [
             HumanMessage(
                 content=request.user_input,
-                additional_kwargs={"timestamp": datetime.now(UTC).isoformat()},
+                additional_kwargs={"timestamp": datetime.now(timezone.utc).isoformat()},
             )
         ],
         "metadata": {
@@ -118,7 +170,7 @@ async def _resolve_payload(
                         HumanMessage(
                             content=user_input,
                             additional_kwargs={
-                                "timestamp": datetime.now(UTC).isoformat()
+                                "timestamp": datetime.now(timezone.utc).isoformat()
                             },
                         )
                     ]
@@ -138,8 +190,21 @@ async def chat_endpoint(request: InvokeRequest):
 
     guard = await check_user_message(request.user_input)
     if guard["result"] == "blocked":
+        blocked_msg = get_blocked_response(guard.get("category", "unknown"))
+
+        # Log to Langfuse when blocked
+        log_guardrail_blocked(
+            user_id=request.user_id,
+            session_id=request.session_id or request.user_id,
+            ticket_id=request.ticket_id,
+            user_input=request.user_input,
+            blocked_msg=blocked_msg,
+            category=guard.get("category", "unknown"),
+            details=guard.get("details", {}),
+        )
+
         return {
-            "response": get_blocked_response(guard.get("category", "unknown")),
+            "response": blocked_msg,
             "domain": None,
             "guardrail": guard,
             "thread_id": thread_id,
@@ -169,10 +234,7 @@ async def chat_endpoint(request: InvokeRequest):
         )
         output_state = await agent_graph.ainvoke(payload, config=config)
 
-        if langfuse_handler:
-            client = getattr(langfuse_handler, "langfuse", None)
-            if client and hasattr(client, "flush"):
-                asyncio.get_event_loop().run_in_executor(None, client.flush)
+        # Langfuse automatically flushes in the background; manual flush via run_in_executor causes ContextVar errors
 
         messages = output_state.get("messages", [])
         response_text = messages[-1].content if messages else "No response generated."
@@ -203,6 +265,18 @@ async def chat_stream_endpoint(request: InvokeRequest):
 
         if guard["result"] == "blocked":
             blocked_msg = get_blocked_response(guard.get("category", "unknown"))
+
+            # Log to Langfuse when blocked
+            log_guardrail_blocked(
+                user_id=request.user_id,
+                session_id=request.session_id or request.user_id,
+                ticket_id=request.ticket_id,
+                user_input=request.user_input,
+                blocked_msg=blocked_msg,
+                category=guard.get("category", "unknown"),
+                details=guard.get("details", {}),
+            )
+
             if request.is_admin:
                 _node_end_payload = json.dumps(
                     {"node": "guardrails", "duration_ms": guard_ms, "output": "Blocked"}
@@ -399,10 +473,7 @@ async def chat_stream_endpoint(request: InvokeRequest):
 
                             yield f"event: node_end\ndata: {json.dumps(node_end_data)}\n\n"
 
-            if langfuse_handler:
-                client = getattr(langfuse_handler, "langfuse", None)
-                if client and hasattr(client, "flush"):
-                    asyncio.get_event_loop().run_in_executor(None, client.flush)
+            # Langfuse automatically flushes in the background; manual flush via run_in_executor causes ContextVar errors
 
             mermaid_str = generate_mermaid_from_graph(executed_nodes)
             yield f"event: graph\ndata: {json.dumps({'mermaid': mermaid_str})}\n\n"

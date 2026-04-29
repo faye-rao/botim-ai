@@ -3,7 +3,8 @@ Remittance agent tools (v4).
 Dummy implementations — will be replaced by an MCP server in a future iteration.
 """
 
-from datetime import UTC, datetime
+from __future__ import annotations
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import re
@@ -224,7 +225,7 @@ def create_support_case(
 
     return {
         "ticket_id": f"TKT-{uuid4()}",
-        "created_at": datetime.now(UTC).isoformat(),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -256,7 +257,7 @@ def generate_case_summary(transfer_id: str, issue: str) -> dict:
     """Generates a summary of the case before handing off to a human agent."""
     return {
         "summary": f"Transfer {transfer_id}: {issue}. Needs manual review.",
-        "generated_at": datetime.now(UTC).isoformat(),
+        "generated_at": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -265,7 +266,7 @@ def append_case_note(ticket_id: str, status: str, notes: str) -> dict:
     """Updates an existing support case with the outcome and notes from the conversation."""
     return {
         "ticket_id": ticket_id,
-        "updated_at": datetime.now(UTC).isoformat(),
+        "updated_at": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -351,7 +352,7 @@ def update_beneficiary_name(transfer_id: str, new_name: str) -> dict:
         "transfer_id": transfer_id,
         "new_name": new_name,
         "message": "Name change successfully submitted.",
-        "updated_at": datetime.now(UTC).isoformat(),
+        "updated_at": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -411,7 +412,7 @@ def execute_cancellation(transfer_id: str) -> dict:
         "status": "success",
         "transfer_id": transfer_id,
         "message": "Cancellation request successfully submitted.",
-        "updated_at": datetime.now(UTC).isoformat(),
+        "updated_at": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -540,7 +541,7 @@ def push_csat_widget(widget_type: str, conversation_id: str) -> dict:
         "status": "success",
         "widget_type": widget_type,
         "conversation_id": conversation_id,
-        "timestamp": datetime.now(UTC).isoformat(),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -554,7 +555,7 @@ def hang_up_call(conversation_id: str) -> dict:
         "status": "success",
         "action": "call_terminated",
         "conversation_id": conversation_id,
-        "timestamp": datetime.now(UTC).isoformat(),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -720,7 +721,7 @@ def estimate_fee(
     fee_amount = round(amount * rate, 2)
     return {
         "fee_amount": fee_amount,
-        "current_time": datetime.now(UTC).isoformat(),
+        "current_time": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -737,7 +738,7 @@ def estimate_fx(
     return {
         "rate": rate,
         "converted_amount": converted_amount,
-        "current_time": datetime.now(UTC).isoformat(),
+        "current_time": datetime.now(timezone.utc).isoformat(),
     }
 
 

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from contextlib import asynccontextmanager
 import logging
 import os
@@ -18,6 +20,9 @@ from .routes.history import router as history_router  # noqa: E402
 from .routes.livekit import router as livekit_router  # noqa: E402
 
 logger = logging.getLogger(__name__)
+
+# Suppress benign but noisy OpenTelemetry ContextVar errors when streaming with Langfuse
+logging.getLogger("opentelemetry.context").setLevel(logging.CRITICAL)
 
 
 @asynccontextmanager

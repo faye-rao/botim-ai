@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 # test_state_flow.py
 import asyncio
 

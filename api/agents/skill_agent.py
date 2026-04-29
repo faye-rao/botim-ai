@@ -20,7 +20,7 @@ Key design points:
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from functools import cache
 import json
 import os
@@ -323,7 +323,7 @@ def _make_agent_node(tools_map: dict[str, BaseTool]):
                 "ticket_id": f"TKT-{uuid4()}",
                 "user_id": state.get("metadata", {}).get("user_id", "unknown"),
                 "category": active_skill,
-                "created_at": datetime.now(UTC).isoformat(),
+                "created_at": datetime.now(timezone.utc).isoformat(),
             }
             updates["session_ticket"] = session_ticket
 

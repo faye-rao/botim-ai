@@ -6,6 +6,7 @@ Detects: §4.1 input quality (content / text-like / empty),
          Botim/UAE leadership/company harassment or bad intent
 """
 
+from __future__ import annotations
 from collections import Counter
 import json
 import re
@@ -679,7 +680,7 @@ class Layer1SecurityGuardrail:
                     r"\bdelete\s+from\s+\w+",
                     r"\bdrop\s+(table|database|index)\s+",
                     r"\bcreate\s+(table|database|index)\s+",
-                    r"\balter\s+table\s+",
+                    r"\balter\s+.*table\b",
                     r"\bexec\s+\(",
                     r"\bexecute\s+\(",
                     r"\binformation_schema\b",

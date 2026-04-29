@@ -10,6 +10,7 @@ Usage:
     python -m api.tests.mcp.test_mcp_discovery --smoke     # include live tool call
 """
 
+from __future__ import annotations
 import asyncio
 import json
 import sys

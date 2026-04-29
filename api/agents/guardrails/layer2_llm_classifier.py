@@ -3,6 +3,7 @@ Layer 2: LLM-based Classification Guardrail
 Uses LLM to perform context-aware validation
 """
 
+from __future__ import annotations
 import json
 import re
 

@@ -2,6 +2,7 @@
 Shared data models for guardrail system
 """
 
+from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 

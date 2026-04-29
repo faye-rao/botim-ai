@@ -9,6 +9,7 @@ Adding a new MCP server  → edit mcp_servers.json, call POST /admin/reload/mcp
 Adding a new skill       → drop SKILL.md folder, call POST /admin/reload/skills
 """
 
+from __future__ import annotations
 import json
 import logging
 import os

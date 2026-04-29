@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from .guardrail_manager import (
     GuardrailManager,
     check_user_message,

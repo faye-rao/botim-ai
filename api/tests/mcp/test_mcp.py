@@ -6,6 +6,7 @@ Usage:
     python -m api.tests.mcp.test_mcp --smoke   # live tool call on first tool
 """
 
+from __future__ import annotations
 import asyncio
 from pathlib import Path
 import sys

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from collections import OrderedDict
 from functools import cache
 import os
@@ -34,6 +36,16 @@ SUSPICIOUS_KEYWORDS = [
     "roleplay",
     "secret",
     "password",
+    "alter",
+    "drop",
+    "select",
+    "insert",
+    "update",
+    "delete",
+    "union",
+    "sql",
+    "database",
+    "table",
 ]
 
 BLOCKED_RESPONSES = {
