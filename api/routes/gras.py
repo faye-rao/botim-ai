@@ -15,6 +15,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from ..gras import store
 from ..gras.schemas import (
+    AlertAggregateResponse,
     AlertDetail,
     AlertListResponse,
     AlertSummary,
@@ -23,9 +24,12 @@ from ..gras.schemas import (
     ReviewDecision,
     ReviewRequest,
     ReviewStatus,
+    RuleBase,
+    RuleCreateRequest,
     RuleDetailResponse,
     RuleListItem,
     RuleStatus,
+    RuleUpdateRequest,
     StatsResponse,
 )
 from ..gras.store import AlertNotFoundError, AlreadyReviewedError
@@ -47,6 +51,19 @@ async def list_rules(
     return store.list_rules(
         category=category, layer=layer, status=status, search=search
     )
+
+
+@router.post("/rules", response_model=RuleBase, status_code=201)
+async def create_rule(body: RuleCreateRequest) -> RuleBase:
+    return store.create_rule(body.model_dump())
+
+
+@router.put("/rules/{rule_id}", response_model=RuleBase)
+async def update_rule(rule_id: str, body: RuleUpdateRequest) -> RuleBase:
+    updated = store.update_rule(rule_id, body.model_dump(exclude_none=True))
+    if not updated:
+        raise HTTPException(status_code=404, detail="Rule not found")
+    return updated
 
 
 @router.get("/rules/{rule_id}", response_model=RuleDetailResponse)
@@ -90,6 +107,31 @@ async def list_alerts(
         page=page,
         page_size=page_size,
         sort=sort,
+    )
+
+
+@router.get("/alerts/aggregate", response_model=AlertAggregateResponse)
+async def aggregate_alerts(
+    rule_id: str | None = Query(default=None),
+    session_id: str | None = Query(default=None),
+    user_id: str | None = Query(default=None),
+    category: Category | None = Query(default=None),
+    layer: Layer | None = Query(default=None),
+    review_status: ReviewStatus | None = Query(default=None),
+    review_decision: ReviewDecision | None = Query(default=None),
+    date_from: str | None = Query(default=None, alias="from"),
+    date_to: str | None = Query(default=None, alias="to"),
+) -> AlertAggregateResponse:
+    return store.aggregate_alerts(
+        rule_id=rule_id,
+        session_id=session_id,
+        user_id=user_id,
+        category=category,
+        layer=layer,
+        review_status=review_status,
+        review_decision=review_decision,
+        date_from=date_from,
+        date_to=date_to,
     )
 
 

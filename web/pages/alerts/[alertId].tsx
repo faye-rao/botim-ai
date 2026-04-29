@@ -168,13 +168,14 @@ export default function AlertDetailPage() {
         </Button>
       </Group>
 
+      <GuardrailAnalysis alert={data} />
+
       <Group align="flex-start" gap="md" wrap="wrap">
         <Box style={{ flex: "1 1 560px", minWidth: 0 }}>
           <SessionReplay alert={data} replayRef={replayRef} triggerRef={triggerRef} />
         </Box>
-        <Box style={{ flex: "1 1 380px", minWidth: 0, maxWidth: 520 }}>
+        <Box style={{ flex: "1 1 380px", minWidth: 0 }}>
           <Stack>
-            <GuardrailAnalysis alert={data} />
             <UserMetadata alert={data} />
             {data.review_status === "Reviewed" ? (
               <ReviewSummary alert={data} />
@@ -335,7 +336,10 @@ function TurnBubble({
 
 function GuardrailAnalysis({ alert }: { alert: AlertDetail }) {
   return (
-    <Card withBorder>
+    <Card
+      withBorder
+      style={{ borderLeft: "3px solid #011ee6" }}
+    >
       <Card.Section p="16px 20px 0">
         <Text fw={600} c="#1D2129">
           Guardrail Analysis
@@ -343,87 +347,137 @@ function GuardrailAnalysis({ alert }: { alert: AlertDetail }) {
       </Card.Section>
       <Card.Section p={20}>
         <Stack gap="md">
-          <Stack gap={4}>
-            <Text size="xs" c="#86909C">
-              Triggered Rule
-            </Text>
-            <Group gap={8} wrap="wrap">
-              <Anchor component={Link} href={`/rules/${encodeURIComponent(alert.rule.rule_id)}`} fw={500}>
-                {alert.rule.name}
-              </Anchor>
-              <CategoryBadge value={alert.rule.category} />
-              <LayerBadge value={alert.rule.layer} />
-              <SeverityBadge value={alert.rule.severity} />
-            </Group>
-          </Stack>
-
-          <Stack gap={4}>
-            <Text size="xs" c="#86909C">
-              Layer 1 Result
-            </Text>
-            {alert.l1_result ? (
-              <Stack gap={6}>
-                <Text size="sm" c="#1D2129">
-                  Status: <b>{alert.l1_result.status}</b>
-                </Text>
-                <Code block>{alert.l1_result.matched_pattern}</Code>
-                <Box style={{ background: "#FFF7E6", padding: "6px 10px", borderRadius: 6 }}>
-                  <Text size="xs" c="#1D2129">
-                    {alert.l1_result.matched_text}
-                  </Text>
-                </Box>
-              </Stack>
-            ) : (
-              <Text size="sm" c="#86909C" fs="italic">
-                L1 did not run.
-              </Text>
-            )}
-          </Stack>
-
-          <Stack gap={4}>
-            <Text size="xs" c="#86909C">
-              Layer 2 Result
-            </Text>
-            {alert.l2_result ? (
-              <Stack gap={4}>
-                <Text size="sm" c="#1D2129">
-                  Status: <b>{alert.l2_result.status}</b>
-                </Text>
-                <Text size="sm" c="#1D2129">
-                  Label: <b>{alert.l2_result.label}</b>
-                </Text>
-                <Text size="sm" c="#1D2129">
-                  Confidence: <b>{(alert.l2_result.confidence * 100).toFixed(1)}%</b>
-                </Text>
-                <Text size="sm" c="#4E5969">
-                  {alert.l2_result.reason}
-                </Text>
-              </Stack>
-            ) : (
-              <Text size="sm" c="#86909C" fs="italic">
-                L2 did not run.
-              </Text>
-            )}
-          </Stack>
-
-          <Stack gap={4}>
-            <Text size="xs" c="#86909C">
-              Runtime Action
-            </Text>
-            <Group>
-              <RuntimeActionBadge value={alert.runtime_action} size="lg" />
-            </Group>
-          </Stack>
-
-          {alert.fallback_message && (
-            <Stack gap={4}>
+          <Group align="flex-start" gap="xl" wrap="wrap">
+            {/* Triggered Rule */}
+            <Stack gap={4} style={{ flex: "1 1 200px", minWidth: 0 }}>
               <Text size="xs" c="#86909C">
-                Fallback Message
+                Triggered Rule
               </Text>
-              <Blockquote color="blue" p="sm">
-                <Text size="sm">{alert.fallback_message}</Text>
-              </Blockquote>
+              <Group gap={8} wrap="wrap">
+                <Anchor component={Link} href={`/rules/${encodeURIComponent(alert.rule.rule_id)}`} fw={500}>
+                  {alert.rule.name}
+                </Anchor>
+                <CategoryBadge value={alert.rule.category} />
+                <LayerBadge value={alert.rule.layer} />
+                <SeverityBadge value={alert.rule.severity} />
+              </Group>
+              {alert.rule.description && (
+                <Text size="sm" c="#4E5969" mt={2}>
+                  {alert.rule.description}
+                </Text>
+              )}
             </Stack>
+
+            {/* Runtime Action */}
+            <Stack gap={4} style={{ minWidth: 120 }}>
+              <Text size="xs" c="#86909C">
+                Runtime Action
+              </Text>
+              <Group>
+                <RuntimeActionBadge value={alert.runtime_action} size="lg" />
+              </Group>
+            </Stack>
+
+            {/* L1 Result */}
+            <Stack gap={4} style={{ flex: "1 1 220px", minWidth: 0 }}>
+              <Text size="xs" c="#86909C">
+                Layer 1 Result
+              </Text>
+              {alert.l1_result ? (
+                <Stack gap={6}>
+                  <Text size="sm" c="#1D2129">
+                    Status: <b>{alert.l1_result.status}</b>
+                  </Text>
+                  {alert.l1_result.threat_type && (
+                    <Text size="sm" c="#1D2129">
+                      Threat: <b>{alert.l1_result.threat_type}</b>
+                    </Text>
+                  )}
+                  {alert.l1_result.confidence != null && (
+                    <Text size="sm" c="#1D2129">
+                      Confidence: <b>{(alert.l1_result.confidence * 100).toFixed(1)}%</b>
+                    </Text>
+                  )}
+                  <Code block>{alert.l1_result.matched_pattern}</Code>
+                  {alert.l1_result.detected_pattern && (
+                    <Text size="xs" c="#86909C">
+                      {alert.l1_result.detected_pattern}
+                    </Text>
+                  )}
+                  <Box style={{ background: "#FFF7E6", padding: "6px 10px", borderRadius: 6 }}>
+                    <Text size="xs" c="#1D2129">
+                      {alert.l1_result.matched_text}
+                    </Text>
+                  </Box>
+                  {alert.l1_result.message && (
+                    <Text size="xs" c="#4E5969" fs="italic">
+                      {alert.l1_result.message}
+                    </Text>
+                  )}
+                </Stack>
+              ) : (
+                <Text size="sm" c="#86909C" fs="italic">
+                  L1 did not run.
+                </Text>
+              )}
+            </Stack>
+
+            {/* L2 Result */}
+            <Stack gap={4} style={{ flex: "1 1 220px", minWidth: 0 }}>
+              <Text size="xs" c="#86909C">
+                Layer 2 Result
+              </Text>
+              {alert.l2_result ? (
+                <Stack gap={4}>
+                  <Text size="sm" c="#1D2129">
+                    Status: <b>{alert.l2_result.status}</b>
+                  </Text>
+                  <Text size="sm" c="#1D2129">
+                    Label: <b>{alert.l2_result.label}</b>
+                  </Text>
+                  {alert.l2_result.threat_type && (
+                    <Text size="sm" c="#1D2129">
+                      Threat: <b>{alert.l2_result.threat_type}</b>
+                    </Text>
+                  )}
+                  <Text size="sm" c="#1D2129">
+                    Confidence: <b>{(alert.l2_result.confidence * 100).toFixed(1)}%</b>
+                  </Text>
+                  <Text size="sm" c="#4E5969">
+                    {alert.l2_result.reason}
+                  </Text>
+                  {alert.l2_result.message && (
+                    <Text size="xs" c="#4E5969" fs="italic">
+                      {alert.l2_result.message}
+                    </Text>
+                  )}
+                </Stack>
+              ) : (
+                <Text size="sm" c="#86909C" fs="italic">
+                  L2 did not run.
+                </Text>
+              )}
+            </Stack>
+
+            {/* Fallback Message */}
+            {alert.fallback_message && (
+              <Stack gap={4} style={{ flex: "1 1 200px", minWidth: 0 }}>
+                <Text size="xs" c="#86909C">
+                  Fallback Message
+                </Text>
+                <Blockquote color="blue" p="sm">
+                  <Text size="sm">{alert.fallback_message}</Text>
+                </Blockquote>
+              </Stack>
+            )}
+          </Group>
+
+          {alert.processing_time_ms != null && (
+            <Group justify="flex-end">
+              <Text size="xs" c="#86909C">
+                Processing Time: {alert.processing_time_ms} ms
+              </Text>
+            </Group>
           )}
         </Stack>
       </Card.Section>

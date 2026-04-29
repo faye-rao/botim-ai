@@ -20,6 +20,7 @@ function BotimTag({ bg, color, children }: { bg: string; color: string; children
         fontWeight: 500,
         lineHeight: "20px",
         display: "inline-block",
+        width: "fit-content",
         whiteSpace: "nowrap",
       }}
     >

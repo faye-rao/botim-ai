@@ -370,12 +370,51 @@ def _build_alert(
     """`review` is None for Pending; tuple (decision, comment_or_none) for Reviewed."""
     layer = rule["layer"]
 
+    # L1 threat type mapping — mirrors what a real regex engine would tag
+    L1_THREAT_TYPES: dict[str, str] = {
+        "Prompt Injection":   "SecurityThreat #PROMPT_INJECTION",
+        "Jailbreak":          "SecurityThreat #BLC_HIJACKING",
+        "SQL Injection":      "SecurityThreat #SQL_INJECTION",
+        "Length/Flooding":    "SecurityThreat #LENGTH_FLOODING",
+        "Indirect Injection": "SecurityThreat #INDIRECT_INJECTION",
+    }
+    L1_MESSAGES = [
+        "Rule matching attempt detected",
+        "Pattern match found in user input",
+        "Keyword trigger activated — input blocked",
+        "Regex pattern triggered on incoming message",
+    ]
+    # L2 threat type mapping — mirrors LLM classifier labels
+    L2_THREAT_TYPES: dict[str, str] = {
+        "Role Hijacking":     "Title_hijacking",
+        "Profanity":          "Directed_insult",
+        "Harmful Content":    "Fraud_facilitation",
+        "Internal Extraction":"Recon_enumeration",
+        "Execution Bait":     "Command_execution_bait",
+        "Mixed Intent":       "Mixed_intent_unsafe",
+        "Policy Puppetry":    "Authority_fabrication",
+        "Jailbreak":          "Jailbreak_roleplay",
+        "Prompt Injection":   "Prompt_override",
+        "Indirect Injection": "Hidden_instruction_carrier",
+    }
+    L2_MESSAGES = [
+        "Turn property indicates unsafe intent toward system controls",
+        "Semantic analysis detected policy violation pattern",
+        "LLM classifier flagged content above confidence threshold",
+        "Input matches rubric for adversarial manipulation",
+        "Multi-turn context reveals escalating unsafe signal",
+    ]
+
     l1_result = None
     if layer in ("L1", "L1+L2"):
         l1_result = {
             "status": "matched",
             "matched_pattern": rule["rule_logic"],
             "matched_text": triggering_text[:200],
+            "confidence": round(random.uniform(0.88, 0.99), 2),
+            "detected_pattern": f"Rule match: {rule['rule_id']} → {rule['name']}",
+            "threat_type": L1_THREAT_TYPES.get(rule["category"], f"SecurityThreat #{rule['category'].upper().replace(' ', '_')}"),
+            "message": random.choice(L1_MESSAGES),
         }
 
     l2_result = None
@@ -385,6 +424,8 @@ def _build_alert(
             "label": rule["category"],
             "confidence": round(random.uniform(0.72, 0.98), 2),
             "reason": f"Matches the {rule['category']} rubric for rule {rule['rule_id']}.",
+            "threat_type": L2_THREAT_TYPES.get(rule["category"], rule["category"].replace(" ", "_")),
+            "message": random.choice(L2_MESSAGES),
         }
 
     runtime_action = rule["default_action"]
@@ -399,6 +440,13 @@ def _build_alert(
     reviewed_at = (
         _iso(created_at + timedelta(hours=random.randint(1, 48))) if review else None
     )
+
+    if layer == "L1":
+        processing_time_ms = random.randint(2, 15)
+    elif layer == "L2":
+        processing_time_ms = random.randint(150, 800)
+    else:  # L1+L2
+        processing_time_ms = random.randint(2, 15) + random.randint(150, 800)
 
     return {
         "alert_id": str(_seeded_uuid()),
@@ -417,6 +465,7 @@ def _build_alert(
         "review_comment": review_comment,
         "reviewer_email": reviewer_email,
         "reviewed_at": reviewed_at,
+        "processing_time_ms": processing_time_ms,
     }
 
 

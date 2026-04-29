@@ -105,6 +105,10 @@ class L1Result(BaseModel):
     status: str
     matched_pattern: str
     matched_text: str
+    confidence: float | None = None
+    detected_pattern: str | None = None
+    threat_type: str | None = None
+    message: str | None = None
 
 
 class L2Result(BaseModel):
@@ -112,6 +116,8 @@ class L2Result(BaseModel):
     label: str
     confidence: float
     reason: str
+    threat_type: str | None = None
+    message: str | None = None
 
 
 class AlertSummary(BaseModel):
@@ -127,6 +133,7 @@ class AlertSummary(BaseModel):
     runtime_action: RuntimeAction
     review_status: ReviewStatus
     review_decision: ReviewDecision | None
+    reviewed_at: str | None
     created_at: str
 
 
@@ -163,6 +170,7 @@ class AlertDetail(BaseModel):
     reviewer_email: str | None
     reviewed_at: str | None
     created_at: str
+    processing_time_ms: int | None = None
 
 
 # ── Review ────────────────────────────────────────────────────────────────────
@@ -173,12 +181,66 @@ class ReviewRequest(BaseModel):
     comment: str | None = Field(default=None, max_length=2000)
 
 
+# ── Rule mutations ───────────────────────────────────────────────────────────
+
+
+class RuleCreateRequest(BaseModel):
+    name: str
+    description: str
+    category: Category
+    layer: Layer
+    severity: Severity
+    default_action: RuntimeAction
+    status: RuleStatus = "Active"
+    l1_patterns: list[str] | None = None
+    l1_threat_type: str | None = None
+    l1_case_sensitive: bool = False
+    l2_confidence_threshold: float | None = Field(default=None, ge=0.0, le=1.0)
+    l2_model: str | None = None
+
+
+class RuleUpdateRequest(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    category: Category | None = None
+    layer: Layer | None = None
+    severity: Severity | None = None
+    default_action: RuntimeAction | None = None
+    status: RuleStatus | None = None
+    l1_patterns: list[str] | None = None
+    l1_threat_type: str | None = None
+    l1_case_sensitive: bool | None = None
+    l2_confidence_threshold: float | None = Field(default=None, ge=0.0, le=1.0)
+    l2_model: str | None = None
+
+
 # ── Stats ─────────────────────────────────────────────────────────────────────
 
 
 class StatsResponse(BaseModel):
     pending: int
     reviewed_today: int
+
+
+# ── Aggregate ────────────────────────────────────────────────────────────────
+
+
+class AggregateSlice(BaseModel):
+    name: str
+    count: int
+
+
+class DailyCountSlice(BaseModel):
+    date: str  # YYYY-MM-DD (UTC day boundary)
+    sessions: int  # distinct session_ids producing alerts that day
+    alerts: int
+
+
+class AlertAggregateResponse(BaseModel):
+    by_rule: list[AggregateSlice]
+    by_category: list[AggregateSlice]
+    by_decision: list[AggregateSlice]
+    daily: list[DailyCountSlice]  # contiguous days, capped at 7
 
 
 RuleDetailResponse.model_rebuild()

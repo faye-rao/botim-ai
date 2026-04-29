@@ -11,15 +11,20 @@ When that happens, the public functions in this module are the contract.
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 import logging
 from typing import Any
 
+import uuid
+
 from .schemas import (
+    AggregateSlice,
+    AlertAggregateResponse,
     AlertDetail,
     AlertListResponse,
     AlertRuleEmbed,
     AlertSummary,
+    DailyCountSlice,
     ReviewDecision,
     RuleBase,
     RuleListItem,
@@ -248,6 +253,7 @@ def get_alert_detail(alert_id: str) -> AlertDetail | None:
         reviewer_email=raw.get("reviewer_email"),
         reviewed_at=raw.get("reviewed_at"),
         created_at=raw["created_at"],
+        processing_time_ms=raw.get("processing_time_ms"),
     )
 
 
@@ -302,6 +308,146 @@ def get_stats() -> tuple[int, int]:
     return pending, reviewed_today
 
 
+def create_rule(data: dict[str, Any]) -> RuleBase:
+    rule_id = f"rule_{uuid.uuid4().hex[:8]}"
+    rule: dict[str, Any] = {
+        "rule_id": rule_id,
+        "rule_logic": "",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        **data,
+    }
+    _rules[rule_id] = rule
+    return RuleBase(**{k: v for k, v in rule.items() if k in RuleBase.model_fields})
+
+
+def update_rule(rule_id: str, updates: dict[str, Any]) -> RuleBase | None:
+    raw = _rules.get(rule_id)
+    if not raw:
+        return None
+    for k, v in updates.items():
+        raw[k] = v
+    return RuleBase(**{k: v for k, v in raw.items() if k in RuleBase.model_fields})
+
+
+def aggregate_alerts(
+    *,
+    rule_id: str | None = None,
+    session_id: str | None = None,
+    user_id: str | None = None,
+    category: str | None = None,
+    layer: str | None = None,
+    review_status: str | None = None,
+    review_decision: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+) -> AlertAggregateResponse:
+    rows = list(_alerts.values())
+
+    if rule_id:
+        rows = [a for a in rows if a["rule_id"] == rule_id]
+    if session_id:
+        needle = session_id.lower()
+        rows = [a for a in rows if needle in a["session_id"].lower()]
+    if user_id:
+        needle = user_id.lower()
+        rows = [
+            a for a in rows
+            if needle in _sessions.get(a["session_id"], {}).get("user", {}).get("user_id", "").lower()
+        ]
+    if category:
+        rows = [a for a in rows if a["category"] == category]
+    if layer:
+        rows = [a for a in rows if a["layer"] == layer]
+    if review_status:
+        rows = [a for a in rows if a["review_status"] == review_status]
+    if review_decision:
+        rows = [a for a in rows if a.get("review_decision") == review_decision]
+    if date_from:
+        rows = [a for a in rows if a["created_at"] >= date_from]
+    if date_to:
+        upper = date_to if "T" in date_to else date_to + "T23:59:59+00:00"
+        rows = [a for a in rows if a["created_at"] <= upper]
+
+    rule_counts: dict[str, int] = defaultdict(int)
+    cat_counts: dict[str, int] = defaultdict(int)
+    dec_counts: dict[str, int] = defaultdict(int)
+
+    for a in rows:
+        rule = _rules.get(a["rule_id"], {})
+        rule_counts[rule.get("name", a["rule_id"])] += 1
+        cat_counts[a["category"]] += 1
+        if a["review_status"] == "Pending" or not a.get("review_decision"):
+            dec_counts["Awaiting Review"] += 1
+        else:
+            dec_counts[a["review_decision"]] += 1
+
+    sorted_rules = sorted(rule_counts.items(), key=lambda x: -x[1])
+    top5 = sorted_rules[:5]
+    other = sum(c for _, c in sorted_rules[5:])
+    by_rule = [AggregateSlice(name=n, count=c) for n, c in top5]
+    if other:
+        by_rule.append(AggregateSlice(name="Other", count=other))
+
+    by_category = [AggregateSlice(name=k, count=v) for k, v in sorted(cat_counts.items(), key=lambda x: -x[1])]
+    by_decision = [AggregateSlice(name=k, count=v) for k, v in sorted(dec_counts.items(), key=lambda x: -x[1])]
+
+    daily = _daily_counts(rows, date_from=date_from, date_to=date_to)
+
+    return AlertAggregateResponse(by_rule=by_rule, by_category=by_category, by_decision=by_decision, daily=daily)
+
+
+def _daily_counts(
+    rows: list[dict[str, Any]],
+    *,
+    date_from: str | None,
+    date_to: str | None,
+) -> list[DailyCountSlice]:
+    """Daily session/alert counts over a contiguous window, capped at 7 days.
+
+    Window resolution:
+    - end = parsed `date_to` (date part) if present, else today UTC
+    - start = parsed `date_from` (date part) if present, else end - 6 days
+    - if window > 7 days, anchor to end and trim to last 7 (matches the chart cap)
+    """
+    today = datetime.now(timezone.utc).date()
+    end = _parse_day(date_to) or today
+    start = _parse_day(date_from) or (end - timedelta(days=6))
+    if start > end:
+        start = end - timedelta(days=6)
+    if (end - start).days > 6:
+        start = end - timedelta(days=6)
+
+    alert_counts: dict[str, int] = defaultdict(int)
+    session_sets: dict[str, set[str]] = defaultdict(set)
+    for a in rows:
+        d = a["created_at"][:10]
+        alert_counts[d] += 1
+        session_sets[d].add(a["session_id"])
+
+    out: list[DailyCountSlice] = []
+    cur = start
+    while cur <= end:
+        key = cur.isoformat()
+        out.append(
+            DailyCountSlice(
+                date=key,
+                sessions=len(session_sets.get(key, set())),
+                alerts=alert_counts.get(key, 0),
+            )
+        )
+        cur += timedelta(days=1)
+    return out
+
+
+def _parse_day(value: str | None) -> date | None:
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(value[:10])
+    except ValueError:
+        return None
+
+
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 
@@ -319,5 +465,6 @@ def _to_alert_summary(alert: dict[str, Any]) -> AlertSummary:
         runtime_action=alert["runtime_action"],
         review_status=alert["review_status"],
         review_decision=alert.get("review_decision"),
+        reviewed_at=alert.get("reviewed_at"),
         created_at=alert["created_at"],
     )
