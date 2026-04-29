@@ -1,8 +1,12 @@
-from datetime import UTC, datetime
+import asyncio
+import base64
+from datetime import UTC, datetime, timedelta
 import logging
+import os
 import uuid
 
 from fastapi import APIRouter, HTTPException, Query
+import httpx
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from pydantic import BaseModel
 
@@ -44,6 +48,20 @@ class SessionDetailResponse(BaseModel):
     message_count: int = 0
     last_domain: str | None = None
     messages: list[MessageDetail]
+
+
+class SessionStatusItem(BaseModel):
+    session_id: str
+    status: str  # "active" | "passive"
+    last_activity: str | None = None
+
+
+class SessionStatusResponse(BaseModel):
+    checked_at: str
+    total: int
+    active_count: int
+    passive_count: int
+    sessions: list[SessionStatusItem]
 
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
@@ -111,6 +129,47 @@ def _is_valid_thread(thread_id: str, user_id: str) -> bool:
     if len(parts) == _THREAD_PARTS_THREE:
         return parts[2] not in ("", "None")
     return False
+
+
+LANGFUSE_BASE_URL = os.getenv("LANGFUSE_BASE_URL", "http://localhost:3000")
+LANGFUSE_PUBLIC_KEY = os.getenv("LANGFUSE_PUBLIC_KEY", "")
+LANGFUSE_SECRET_KEY = os.getenv("LANGFUSE_SECRET_KEY", "")
+SESSION_TIMEOUT_MINUTES = 30
+
+
+def _get_langfuse_auth() -> str:
+    credentials = f"{LANGFUSE_PUBLIC_KEY}:{LANGFUSE_SECRET_KEY}"
+    return "Basic " + base64.b64encode(credentials.encode()).decode()
+
+
+async def _fetch_last_sessions(limit: int = 20) -> list[str]:
+    async with httpx.AsyncClient() as client:
+        response = await client.get(
+            f"{LANGFUSE_BASE_URL}/api/public/sessions",
+            params={"limit": limit, "orderBy": "createdAt", "order": "DESC"},
+            headers={"Authorization": _get_langfuse_auth()},
+            timeout=10.0,
+        )
+        return [s["id"] for s in response.json().get("data", [])]
+
+
+async def _get_last_activity(session_id: str) -> datetime | None:
+    async with httpx.AsyncClient() as client:
+        response = await client.get(
+            f"{LANGFUSE_BASE_URL}/api/public/traces",
+            params={
+                "sessionId": session_id,
+                "limit": 1,
+                "order": "DESC",
+            },
+            headers={"Authorization": _get_langfuse_auth()},
+            timeout=5.0,
+        )
+        traces = response.json().get("data", [])
+        if not traces:
+            return None
+        ts = traces[0]["timestamp"].replace("Z", "+00:00")
+        return datetime.fromisoformat(ts)
 
 
 def _derive_last_domain(messages: list) -> str | None:
@@ -313,3 +372,44 @@ async def get_session_detail(session_id: str, user_id: str = Query(...)):
     except Exception as e:
         logger.error(f"Error fetching session {session_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to fetch session detail") from e
+
+
+@router.get("/status", response_model=SessionStatusResponse)
+async def get_session_status():
+    """
+    Returns active/passive status for last 20 sessions.
+    A session is active if its last trace was within 30 minutes.
+    """
+    session_ids = await _fetch_last_sessions(limit=20)
+    now = datetime.now(UTC)
+    threshold = timedelta(minutes=SESSION_TIMEOUT_MINUTES)
+
+    tasks = {sid: asyncio.create_task(_get_last_activity(sid)) for sid in session_ids}
+
+    sessions = []
+    for sid, task in tasks.items():
+        last_activity = await task
+        if last_activity is None:
+            status = "passive"
+        elif (now - last_activity) < threshold:
+            status = "active"
+        else:
+            status = "passive"
+
+        sessions.append(
+            SessionStatusItem(
+                session_id=sid,
+                status=status,
+                last_activity=last_activity.isoformat() if last_activity else None,
+            )
+        )
+
+    active_count = sum(1 for s in sessions if s.status == "active")
+
+    return SessionStatusResponse(
+        checked_at=now.isoformat(),
+        total=len(sessions),
+        active_count=active_count,
+        passive_count=len(sessions) - active_count,
+        sessions=sessions,
+    )

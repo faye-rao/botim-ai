@@ -2,10 +2,14 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import {
+  Anchor,
+  Badge,
+  Breadcrumbs,
   Button,
   Card,
   Code,
   CopyButton,
+  Divider,
   Group,
   Loader,
   ScrollArea,
@@ -17,6 +21,7 @@ import {
   CategoryBadge,
   LayerBadge,
   ReviewDecisionBadge,
+  ReviewStatusBadge,
   RuleStatusBadge,
   RuntimeActionBadge,
   SeverityBadge,
@@ -54,7 +59,7 @@ export default function RuleDetailPage() {
   if (error || !data) {
     return (
       <Stack>
-        <Text style={{ color: "#ff4245", textAlign: "center", padding: "48px 0" }}>
+        <Text c="red" ta="center" py="xl">
           {error ?? "Rule not found"}
         </Text>
       </Stack>
@@ -64,163 +69,136 @@ export default function RuleDetailPage() {
   const rule = data.rule;
 
   return (
-    <Stack gap={20}>
-      {/* Breadcrumb */}
-      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-        <Link href="/rules" style={{ fontSize: 14, color: "#4e5969", textDecoration: "none" }}>
+    <Stack>
+      <Breadcrumbs separator={<Text c="#C9CDD4">.</Text>}>
+        <Anchor component={Link} href="/rules" fz={14} c="#4E5969">
           Guardrail Review
-        </Link>
-        <Text style={{ fontSize: 14, color: "#c9cdd4" }}>/</Text>
-        <Link href="/rules" style={{ fontSize: 14, color: "#4e5969", textDecoration: "none" }}>
+        </Anchor>
+        <Anchor component={Link} href="/rules" fz={14} c="#4E5969">
           Rules
-        </Link>
-        <Text style={{ fontSize: 14, color: "#c9cdd4" }}>/</Text>
-        <Text style={{ fontSize: 14, fontWeight: 500, color: "#1d2129", fontFamily: "monospace" }}>
+        </Anchor>
+        <Text fw={500} fz={14} c="#1D2129">
           {rule.rule_id}
         </Text>
-      </div>
+      </Breadcrumbs>
+      <Divider />
 
-      {/* Page header */}
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-start",
-          flexWrap: "wrap",
-          gap: 12,
-        }}
-      >
-        <div>
-          <Text
-            style={{ fontSize: 20, fontWeight: 600, color: "#1d2129", marginBottom: 2, lineHeight: "28px" }}
-          >
+      <Group justify="space-between" wrap="wrap">
+        <Stack gap={0}>
+          <Text fw={600} fz={24} c="#1D2129">
             {rule.name}
           </Text>
-          <Text style={{ fontSize: 14, color: "#86909c" }}>{rule.description}</Text>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          style={{ borderColor: "#e5e6eb", color: "#1d2129" }}
-          onClick={() => router.push("/rules")}
-        >
+          <Text fw={400} fz={14} c="#86909C">
+            {rule.description}
+          </Text>
+        </Stack>
+        <Button variant="default" size="sm" onClick={() => router.push("/rules")}>
           Back
         </Button>
-      </div>
+      </Group>
 
-      {/* Rule Information card */}
-      <Card style={{ border: "1px solid #e5e6eb", borderRadius: 8 }} p={0}>
-        <div style={{ padding: "16px 20px", borderBottom: "1px solid #e5e6eb" }}>
-          <Text style={{ fontSize: 14, fontWeight: 600, color: "#1d2129" }}>Rule Information</Text>
-        </div>
-        <div style={{ padding: 20 }}>
+      <Card withBorder>
+        <Card.Section p="16px 20px 0">
+          <Text fw={600} c="#1D2129">
+            Rule Information
+          </Text>
+        </Card.Section>
+        <Card.Section p={20}>
           <Stack gap="md">
-            {/* Metadata fields */}
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "16px 32px" }}>
-              <div>
-                <Text style={{ fontSize: 12, color: "#86909c", marginBottom: 4 }}>Rule ID</Text>
-                <Text style={{ fontSize: 13, color: "#1d2129", fontFamily: "monospace" }}>
+            <Group gap={32} wrap="wrap">
+              <Stack gap={4}>
+                <Text size="xs" c="#86909C">
+                  Rule ID
+                </Text>
+                <Text size="sm" c="#1D2129">
                   {rule.rule_id}
                 </Text>
-              </div>
-              <div>
-                <Text style={{ fontSize: 12, color: "#86909c", marginBottom: 4 }}>Category</Text>
+              </Stack>
+              <Stack gap={4}>
+                <Text size="xs" c="#86909C">
+                  Category
+                </Text>
                 <CategoryBadge value={rule.category} />
-              </div>
-              <div>
-                <Text style={{ fontSize: 12, color: "#86909c", marginBottom: 4 }}>Layer</Text>
+              </Stack>
+              <Stack gap={4}>
+                <Text size="xs" c="#86909C">
+                  Layer
+                </Text>
                 <LayerBadge value={rule.layer} />
-              </div>
-              <div>
-                <Text style={{ fontSize: 12, color: "#86909c", marginBottom: 4 }}>Severity</Text>
+              </Stack>
+              <Stack gap={4}>
+                <Text size="xs" c="#86909C">
+                  Severity
+                </Text>
                 <SeverityBadge value={rule.severity} />
-              </div>
-              <div>
-                <Text style={{ fontSize: 12, color: "#86909c", marginBottom: 4 }}>Status</Text>
+              </Stack>
+              <Stack gap={4}>
+                <Text size="xs" c="#86909C">
+                  Status
+                </Text>
                 <RuleStatusBadge value={rule.status} />
-              </div>
-              <div>
-                <Text style={{ fontSize: 12, color: "#86909c", marginBottom: 4 }}>
+              </Stack>
+              <Stack gap={4}>
+                <Text size="xs" c="#86909C">
                   Default Runtime Action
                 </Text>
                 <RuntimeActionBadge value={rule.default_action} size="md" />
-              </div>
-            </div>
+              </Stack>
+            </Group>
 
-            {/* Rule Logic */}
-            <div>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  marginBottom: 8,
-                }}
-              >
-                <Text style={{ fontSize: 12, color: "#86909c" }}>Rule Logic</Text>
+            <Stack gap={4}>
+              <Group justify="space-between">
+                <Text size="xs" c="#86909C">
+                  Rule Logic
+                </Text>
                 <CopyButton value={rule.rule_logic}>
                   {({ copied, copy }) => (
-                    <button
+                    <Badge
+                      variant="light"
+                      color={copied ? "teal" : "blue"}
+                      style={{ cursor: "pointer" }}
                       onClick={copy}
-                      style={{
-                        background: copied ? "#eafaee" : "#f2f3f5",
-                        color: copied ? "#30d158" : "#4e5969",
-                        border: "none",
-                        borderRadius: 4,
-                        padding: "2px 8px",
-                        fontSize: 12,
-                        fontWeight: 500,
-                        cursor: "pointer",
-                      }}
                     >
                       {copied ? "Copied" : "Copy"}
-                    </button>
+                    </Badge>
                   )}
                 </CopyButton>
-              </div>
+              </Group>
               <Code block>{rule.rule_logic}</Code>
-            </div>
+            </Stack>
           </Stack>
-        </div>
+        </Card.Section>
       </Card>
 
-      {/* Associated Alerts card */}
-      <Card style={{ border: "1px solid #e5e6eb", borderRadius: 8 }} p={0}>
-        <div
-          style={{
-            padding: "16px 20px",
-            borderBottom: "1px solid #e5e6eb",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-          }}
-        >
-          <Text style={{ fontSize: 14, fontWeight: 600, color: "#1d2129" }}>
-            Associated Alerts
-          </Text>
-          <Text style={{ fontSize: 12, color: "#86909c" }}>
-            Showing the most recent {data.recent_alerts.length}
-          </Text>
-        </div>
-        <div>
+      <Card withBorder>
+        <Card.Section p="16px 20px 0">
+          <Group justify="space-between">
+            <Text fw={600} c="#1D2129">
+              Associated Alerts
+            </Text>
+            <Text size="xs" c="#86909C">
+              Showing the most recent {data.recent_alerts.length}
+            </Text>
+          </Group>
+        </Card.Section>
+        <Card.Section p={20}>
           {data.recent_alerts.length === 0 && (
-            <Text
-              style={{ color: "#86909c", fontSize: 14, textAlign: "center", padding: "48px 0" }}
-            >
+            <Text c="#86909C" size="sm" ta="center" py="xl">
               No alerts have fired for this rule yet.
             </Text>
           )}
           {data.recent_alerts.length > 0 && (
             <ScrollArea>
-              <Table highlightOnHover>
-                <Table.Thead style={{ background: "#f7f8fa" }}>
+              <Table striped highlightOnHover>
+                <Table.Thead>
                   <Table.Tr>
-                    <Table.Th style={{ fontSize: 12, color: "#86909c", fontWeight: 500 }}>Timestamp</Table.Th>
-                    <Table.Th style={{ fontSize: 12, color: "#86909c", fontWeight: 500, minWidth: 160 }}>Session</Table.Th>
-                    <Table.Th style={{ fontSize: 12, color: "#86909c", fontWeight: 500, minWidth: 120 }}>User</Table.Th>
-                    <Table.Th style={{ fontSize: 12, color: "#86909c", fontWeight: 500 }}>Layer</Table.Th>
-                    <Table.Th style={{ fontSize: 12, color: "#86909c", fontWeight: 500 }}>Runtime Action</Table.Th>
-                    <Table.Th style={{ fontSize: 12, color: "#86909c", fontWeight: 500 }}>Decision</Table.Th>
+                    <Table.Th>Timestamp</Table.Th>
+                    <Table.Th style={{ minWidth: 160 }}>Session</Table.Th>
+                    <Table.Th style={{ minWidth: 120 }}>User</Table.Th>
+                    <Table.Th>Layer</Table.Th>
+                    <Table.Th>Runtime Action</Table.Th>
+                    <Table.Th>Review</Table.Th>
+                    <Table.Th>Decision</Table.Th>
                   </Table.Tr>
                 </Table.Thead>
                 <Table.Tbody>
@@ -231,30 +209,39 @@ export default function RuleDetailPage() {
                       style={{ cursor: "pointer" }}
                     >
                       <Table.Td>
-                        <Text style={{ fontSize: 12, color: "#86909c" }}>
+                        <Text size="xs" c="#86909C">
                           {absoluteTime(a.created_at)}
                         </Text>
                       </Table.Td>
                       <Table.Td>
-                        <Text style={{ fontSize: 12, color: "#1d2129", fontFamily: "monospace" }}>
+                        <Text size="xs" c="#1D2129">
                           {truncate(a.session_id, 20)}
                         </Text>
                       </Table.Td>
                       <Table.Td>
-                        <Text style={{ fontSize: 12, color: "#1d2129" }}>
+                        <Text size="xs" c="#1D2129">
                           {truncate(a.user_id, 16)}
                         </Text>
                       </Table.Td>
-                      <Table.Td><LayerBadge value={a.layer} /></Table.Td>
-                      <Table.Td><RuntimeActionBadge value={a.runtime_action} /></Table.Td>
-                      <Table.Td><ReviewDecisionBadge value={a.review_decision} /></Table.Td>
+                      <Table.Td>
+                        <LayerBadge value={a.layer} />
+                      </Table.Td>
+                      <Table.Td>
+                        <RuntimeActionBadge value={a.runtime_action} />
+                      </Table.Td>
+                      <Table.Td>
+                        <ReviewStatusBadge value={a.review_status} />
+                      </Table.Td>
+                      <Table.Td>
+                        <ReviewDecisionBadge value={a.review_decision} />
+                      </Table.Td>
                     </Table.Tr>
                   ))}
                 </Table.Tbody>
               </Table>
             </ScrollArea>
           )}
-        </div>
+        </Card.Section>
       </Card>
     </Stack>
   );
