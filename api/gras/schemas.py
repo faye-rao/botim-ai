@@ -8,7 +8,6 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-
 # ── Enum-like type aliases ────────────────────────────────────────────────────
 
 Layer = Literal["L1", "L2", "L1+L2"]
