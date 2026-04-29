@@ -14,6 +14,11 @@ import os
 from fastapi import APIRouter, HTTPException, Query
 
 from ..gras import store
+from ..gras.langfuse_adapter import (
+    aggregate_alerts_from_langfuse,
+    get_alert_detail_from_langfuse,
+    list_alerts_from_langfuse,
+)
 from ..gras.schemas import (
     AlertAggregateResponse,
     AlertDetail,
@@ -94,6 +99,20 @@ async def list_alerts(
     page_size: int = Query(default=50, ge=1, le=200),
     sort: str = Query(default="created_at_desc"),
 ) -> AlertListResponse:
+    # Try Langfuse first for real blocked-trace data
+    lf_result = list_alerts_from_langfuse(
+        session_id=session_id,
+        user_id=user_id,
+        category=category,
+        date_from=date_from,
+        date_to=date_to,
+        page=page,
+        page_size=page_size,
+    )
+    if lf_result is not None:
+        return lf_result
+
+    # Fallback to in-memory seed data
     return store.list_alerts_filtered(
         rule_id=rule_id,
         session_id=session_id,
@@ -122,6 +141,18 @@ async def aggregate_alerts(
     date_from: str | None = Query(default=None, alias="from"),
     date_to: str | None = Query(default=None, alias="to"),
 ) -> AlertAggregateResponse:
+    # Try Langfuse first for real blocked-trace data
+    lf_result = aggregate_alerts_from_langfuse(
+        session_id=session_id,
+        user_id=user_id,
+        category=category,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    if lf_result is not None:
+        return lf_result
+
+    # Fallback to in-memory seed data
     return store.aggregate_alerts(
         rule_id=rule_id,
         session_id=session_id,
@@ -137,6 +168,12 @@ async def aggregate_alerts(
 
 @router.get("/alerts/{alert_id}", response_model=AlertDetail)
 async def get_alert(alert_id: str) -> AlertDetail:
+    # Try Langfuse first
+    lf_detail = get_alert_detail_from_langfuse(alert_id)
+    if lf_detail is not None:
+        return lf_detail
+
+    # Fallback to seed store
     detail = store.get_alert_detail(alert_id)
     if not detail:
         raise HTTPException(status_code=404, detail="Alert not found")
