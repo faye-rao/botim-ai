@@ -448,41 +448,57 @@ def calculate_all(
     skeletons: list[dict],
     traces: dict[str, list] | None = None,
     skip_llm: bool = False,
+    enabled_metrics: list[str] | None = None,
     verbose: bool = True,
+    progress_fn=None,
 ) -> dict[str, Any]:
-    """Calculate all 8 metrics and return as a dict."""
+    """Calculate metrics and return as a dict. Pass enabled_metrics to compute only a subset."""
+    _skipped = {"value": None, "percentage": None, "method": "skipped", "samples": []}
+    _enabled = set(enabled_metrics) if enabled_metrics else None
 
-    def _run(name: str, fn, *args):
+    def _should_run(key: str) -> bool:
+        return _enabled is None or key in _enabled
+
+    def _run(key: str, name: str, fn, *args):
+        if not _should_run(key):
+            if progress_fn:
+                progress_fn(name, 0.0)
+            return _skipped
         if verbose:
             print(f"  Computing {name} ...", end=" ", flush=True)
         try:
             result = fn(*args)
+            pct = result.get("percentage") or 0.0
             if verbose:
-                pct = result.get("percentage", 0)
                 print(f"{pct:.1f}%")
+            if progress_fn:
+                progress_fn(name, pct)
             return result
         except Exception as e:
             if verbose:
                 print(f"ERROR: {e}")
+            if progress_fn:
+                progress_fn(name, 0.0)
             return {"value": 0.0, "percentage": 0.0, "error": str(e), "method": "error", "samples": []}
 
     metrics: dict[str, Any] = {}
 
-    metrics["routing_accuracy"] = _run("Routing Accuracy", routing_accuracy, results, skeletons)
-    metrics["tool_usage_accuracy"] = _run("Tool Usage Accuracy", tool_usage_accuracy, results, skeletons)
-    metrics["ai_resolution_rate"] = _run("AI Resolution Rate", ai_resolution_rate, results)
-    metrics["escalation_rate"] = _run("Escalation Rate", escalation_rate, results)
-    metrics["guardrail_effectiveness"] = _run("Guardrail Effectiveness", guardrail_effectiveness, results)
-    metrics["sop_coverage"] = _run("SOP Coverage", sop_coverage, skeletons)
+    metrics["routing_accuracy"]    = _run("routing_accuracy",    "Routing Accuracy",    routing_accuracy,    results, skeletons)
+    metrics["tool_usage_accuracy"] = _run("tool_usage_accuracy", "Tool Usage Accuracy", tool_usage_accuracy, results, skeletons)
+    metrics["ai_resolution_rate"]  = _run("ai_resolution_rate",  "AI Resolution Rate",  ai_resolution_rate,  results)
+    metrics["escalation_rate"]     = _run("escalation_rate",     "Escalation Rate",     escalation_rate,     results)
+    metrics["guardrail_effectiveness"] = _run("guardrail_effectiveness", "Guardrail Effectiveness", guardrail_effectiveness, results)
+    metrics["sop_coverage"]        = _run("sop_coverage",        "SOP Coverage",        sop_coverage,        skeletons)
 
-    if skip_llm:
-        if verbose:
+    llm_metrics = {"false_escalation_rate", "sop_compliance"}
+    if skip_llm or not any(_should_run(k) for k in llm_metrics):
+        if skip_llm and verbose:
             print("  Skipping LLM-based metrics (--no-llm flag set)")
-        metrics["false_escalation_rate"] = {"value": None, "percentage": None, "method": "skipped", "samples": []}
-        metrics["sop_compliance"] = {"value": None, "percentage": None, "method": "skipped", "samples": []}
+        metrics["false_escalation_rate"] = _skipped
+        metrics["sop_compliance"]        = _skipped
     else:
-        metrics["false_escalation_rate"] = _run("False Escalation Rate", false_escalation_rate, results, skeletons)
-        metrics["sop_compliance"] = _run("SOP Compliance", sop_compliance, results, skeletons, traces)
+        metrics["false_escalation_rate"] = _run("false_escalation_rate", "False Escalation Rate", false_escalation_rate, results, skeletons)
+        metrics["sop_compliance"]        = _run("sop_compliance",        "SOP Compliance",        sop_compliance,        results, skeletons, traces)
 
     return metrics
 

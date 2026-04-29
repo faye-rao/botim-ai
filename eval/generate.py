@@ -18,13 +18,13 @@ from config import (
 
 
 def load_personas() -> dict[str, dict]:
-    data = json.loads((DATA_DIR / "personas.json").read_text())
+    data = json.loads((DATA_DIR / "personas.json").read_text(encoding="utf-8"))
     return {p["id"]: p for p in data}
 
 
 def load_skeletons(path: Path | None = None) -> list[dict]:
     src = path or DATA_DIR / "skeletons.json"
-    return json.loads(src.read_text())
+    return json.loads(src.read_text(encoding="utf-8"))
 
 
 def _build_prompt(skeleton: dict, persona: dict) -> str:
@@ -89,7 +89,7 @@ def render_conversation(skeleton: dict, persona: dict) -> dict:
 def _llm_render(skeleton: dict, persona: dict) -> list[str]:
     """Call Core42 to generate user messages. Returns list of strings."""
     prompt = _build_prompt(skeleton, persona)
-    raw = llm_call(prompt, max_tokens=1500).strip()
+    raw = llm_call(prompt, max_tokens=1024).strip()
 
     try:
         result = json.loads(raw)
@@ -115,11 +115,20 @@ def _llm_render(skeleton: dict, persona: dict) -> list[str]:
     return result
 
 
+_TARGET_AGENT_SKELETONS: dict[str, set[str]] = {
+    "Track Remittance Status": {"SK-01", "SK-02", "SK-03"},
+    "FAQ":                     {"SK-08", "SK-09"},
+    "Guardrail":               {"SK-12", "SK-13"},
+}
+
+
 def generate_all(
     skeletons_path: Path | None = None,
     output_path: Path | None = None,
     run_id: str | None = None,
+    target_agent: str | None = None,
     verbose: bool = True,
+    progress_fn=None,
 ) -> list[dict]:
     """Generate rendered conversations for all skeleton+persona combinations."""
     if not CORE42_API_KEY:
@@ -128,6 +137,10 @@ def generate_all(
 
     skeletons = load_skeletons(skeletons_path)
     personas = load_personas()
+
+    allowed_ids = _TARGET_AGENT_SKELETONS.get(target_agent or "")
+    if allowed_ids:
+        skeletons = [sk for sk in skeletons if sk.get("id") in allowed_ids]
 
     if output_path is None:
         if run_id:
@@ -138,6 +151,8 @@ def generate_all(
             output_path = DATA_DIR / "conversations.json"
 
     conversations: list[dict] = []
+    total = sum(len(sk["persona_ids"]) for sk in skeletons)
+    count = 0
 
     for sk in skeletons:
         for pid in sk["persona_ids"]:
@@ -146,6 +161,7 @@ def generate_all(
                 print(f"  WARNING: persona '{pid}' not found, skipping", file=sys.stderr)
                 continue
             conv_id = f"{sk['id']}-{pid}"
+            count += 1
             if verbose:
                 print(f"  Generating {conv_id} ...", end=" ", flush=True)
             try:
@@ -154,12 +170,16 @@ def generate_all(
                 conversations.append(rendered)
                 if verbose:
                     print("OK")
+                if progress_fn:
+                    progress_fn(f"Generated {conv_id}", count, total)
             except Exception as e:
                 import traceback
                 print(f"FAILED: {e}", file=sys.stderr)
                 traceback.print_exc(file=sys.stderr)
+                if progress_fn:
+                    progress_fn(f"Failed {conv_id}", count, total)
 
-    output_path.write_text(json.dumps(conversations, indent=2, ensure_ascii=False))
+    output_path.write_text(json.dumps(conversations, indent=2, ensure_ascii=False), encoding="utf-8")
     if verbose:
         print(f"\nSaved {len(conversations)} conversations → {output_path}")
     return conversations

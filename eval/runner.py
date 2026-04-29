@@ -187,6 +187,7 @@ async def run_all_async(
     conversations: list[dict],
     output_path: Path | None = None,
     verbose: bool = True,
+    progress_fn=None,
 ) -> list[dict]:
     if not await check_api_health():
         print(
@@ -211,12 +212,16 @@ async def run_all_async(
                 esc = " [ESCALATED]" if result["escalated"] else ""
                 blk = " [BLOCKED]" if result["input_blocked"] else ""
                 print(f"OK ({turns_ran} turns){esc}{blk}")
+            if progress_fn:
+                progress_fn(f"Ran {cid}", i, total)
         except Exception as e:
             print(f"FAILED: {e}", file=sys.stderr)
+            if progress_fn:
+                progress_fn(f"Failed {cid}", i, total)
 
     if output_path:
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(json.dumps(results, indent=2, ensure_ascii=False))
+        output_path.write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
         if verbose:
             print(f"\nSaved {len(results)} results → {output_path}")
 
@@ -228,6 +233,7 @@ def run_all(
     output_path: Path | None = None,
     run_id: str | None = None,
     verbose: bool = True,
+    progress_fn=None,
 ) -> list[dict]:
     """Synchronous wrapper around run_all_async."""
     if output_path is None and run_id:
@@ -235,4 +241,4 @@ def run_all(
         out_dir.mkdir(parents=True, exist_ok=True)
         output_path = out_dir / "raw_results.json"
 
-    return asyncio.run(run_all_async(conversations, output_path=output_path, verbose=verbose))
+    return asyncio.run(run_all_async(conversations, output_path=output_path, verbose=verbose, progress_fn=progress_fn))

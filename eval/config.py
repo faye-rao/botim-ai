@@ -51,6 +51,8 @@ def llm_call(prompt: str, max_tokens: int = 1500) -> str:
     }
 
     resp = httpx.post(url, headers=headers, json=body, timeout=60)
+    if not resp.is_success:
+        print(f"ERROR {resp.status_code}: {resp.text}", file=sys.stderr)
     resp.raise_for_status()
     data = resp.json()
 

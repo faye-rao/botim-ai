@@ -43,7 +43,7 @@ def _load_json(path: Path, label: str) -> list | dict:
     if not path.exists():
         click.echo(f"ERROR: {label} not found: {path}", err=True)
         sys.exit(1)
-    return json.loads(path.read_text())
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def _run_dir(run_id: str) -> Path:
@@ -204,7 +204,7 @@ def full(run_id, skeletons_path, skip_llm):
     click.echo("STEP 3: Computing metrics")
     click.echo("="*50)
     sk_load_path = sk_path or DATA_DIR / "skeletons.json"
-    skeletons = json.loads(sk_load_path.read_text())
+    skeletons = json.loads(sk_load_path.read_text(encoding="utf-8"))
 
     all_metrics = calculate_all(
         results=results,

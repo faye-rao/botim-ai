@@ -71,10 +71,10 @@ def generate_report(
     }
 
     json_path = out_dir / "metrics.json"
-    json_path.write_text(json.dumps(report, indent=2, ensure_ascii=False))
+    json_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
 
     md_path = out_dir / "summary.md"
-    md_path.write_text(_build_markdown(report, results))
+    md_path.write_text(_build_markdown(report, results), encoding="utf-8")
 
     return {"json": json_path, "markdown": md_path}
 
