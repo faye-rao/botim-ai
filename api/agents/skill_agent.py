@@ -348,7 +348,7 @@ def _make_agent_node(tools_map: dict[str, BaseTool]):
                         else:
                             parsed = raw_content
 
-                        # Handle MCP adapter format: [{"type": "text", "text": "{\"orderNo\": ...}"}]
+                        # Handle MCP adapter format
                         if (
                             isinstance(parsed, list)
                             and len(parsed) > 0
@@ -363,6 +363,17 @@ def _make_agent_node(tools_map: dict[str, BaseTool]):
                             result = parsed
 
                         if isinstance(result, dict) and not result.get("error"):
+                            # 👇 BURAYA EKLE
+                            for key in (
+                                "orderNo",
+                                "recipientId",
+                                "channelOrderNo",
+                                "payerId",
+                                "payeeId",
+                            ):
+                                if key in result and result[key] is not None:
+                                    result[key] = str(result[key])
+
                             confirmed_transfer = result
                             updates["confirmed_transfer"] = confirmed_transfer
                             print(
