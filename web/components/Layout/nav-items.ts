@@ -1,5 +1,8 @@
 export const ROUTES = {
   playground: "/playground",
+  sessions: "/sessions",
+  scenarios: "/scenarios",
+  batches: "/batches",
   tools: "/tools",
   analytics: {
     dashboard: "/analytics/dashboard",

@@ -24,12 +24,41 @@ function NavItems({ onClose }: { onClose: () => void }) {
   return (
     <>
       <NavLink
-        component={Link}
-        href={ROUTES.playground}
         label="Playground"
-        onClick={onClose}
+        childrenOffset={28}
         leftSection={<Image src={TerminalSquareIcon} alt="Playground" width={16} height={16} />}
-        active={active(ROUTES.playground)}
+        active={pathname.startsWith("/playground") || pathname.startsWith("/scenarios") || pathname.startsWith("/batches")}
+        defaultOpened
+      >
+        <NavLink
+          component={Link}
+          href={ROUTES.playground}
+          label="Single Run"
+          onClick={onClose}
+          active={active(ROUTES.playground)}
+        />
+        <NavLink
+          component={Link}
+          href={ROUTES.scenarios}
+          label="Scenarios"
+          onClick={onClose}
+          active={active(ROUTES.scenarios)}
+        />
+        <NavLink
+          component={Link}
+          href={ROUTES.batches}
+          label="Batch Runs"
+          onClick={onClose}
+          active={active(ROUTES.batches)}
+        />
+      </NavLink>
+      <NavLink
+        component={Link}
+        href={ROUTES.sessions}
+        label="Sessions"
+        onClick={onClose}
+        leftSection={<Image src={FileSearchIcon} alt="Sessions" width={16} height={16} />}
+        active={active(ROUTES.sessions)}
       />
       <NavLink
         component={Link}
@@ -153,6 +182,11 @@ export function Navbar({ desktopOpened, onDesktopToggle, onMobileClose }: Navbar
           <Tooltip label="Playground" position="right" withArrow>
             <UnstyledButton component={Link} href={ROUTES.playground} onClick={onDesktopToggle}>
               <Image src={TerminalSquareIcon} alt="Playground" width={20} height={20} />
+            </UnstyledButton>
+          </Tooltip>
+          <Tooltip label="Sessions" position="right" withArrow>
+            <UnstyledButton component={Link} href={ROUTES.sessions} onClick={onDesktopToggle}>
+              <Image src={FileSearchIcon} alt="Sessions" width={20} height={20} />
             </UnstyledButton>
           </Tooltip>
           <Tooltip label="Tools" position="right" withArrow>
