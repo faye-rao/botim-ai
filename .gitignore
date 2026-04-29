@@ -23,3 +23,11 @@ documentation/
 dev/
 
 package-lock.json
+
+workspace
+cli
+stash
+test_commands
+mcp_tools
+resources/
+eval/data/runs/
