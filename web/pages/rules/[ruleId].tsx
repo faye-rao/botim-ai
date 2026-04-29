@@ -21,7 +21,6 @@ import {
   CategoryBadge,
   LayerBadge,
   ReviewDecisionBadge,
-  ReviewStatusBadge,
   RuleStatusBadge,
   RuntimeActionBadge,
   SeverityBadge,
@@ -197,7 +196,6 @@ export default function RuleDetailPage() {
                     <Table.Th style={{ minWidth: 120 }}>User</Table.Th>
                     <Table.Th>Layer</Table.Th>
                     <Table.Th>Runtime Action</Table.Th>
-                    <Table.Th>Review</Table.Th>
                     <Table.Th>Decision</Table.Th>
                   </Table.Tr>
                 </Table.Thead>
@@ -228,9 +226,6 @@ export default function RuleDetailPage() {
                       </Table.Td>
                       <Table.Td>
                         <RuntimeActionBadge value={a.runtime_action} />
-                      </Table.Td>
-                      <Table.Td>
-                        <ReviewStatusBadge value={a.review_status} />
                       </Table.Td>
                       <Table.Td>
                         <ReviewDecisionBadge value={a.review_decision} />
