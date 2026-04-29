@@ -8,13 +8,13 @@ Detects: §4.1 input quality (content / text-like / empty),
 
 from collections import Counter
 import json
-import os
 import re
 
 from .models import SecurityCheckResult, SecurityThreat
 
-# §4.2 — configurable max input length (characters), guideline default 10,000.
-_DEFAULT_MAX_INPUT_CHARS = 1000
+# §4.2 — general pure-phrase flooding: message is 1001+ chars consisting solely of a
+# repeated phrase (1–11 words).  fullmatch ensures legitimate long complaints are not blocked.
+_PURE_PHRASE_FLOODING = re.compile(r"(?is)(?=.{1001,})\s*(\b\w+(?:\s+\w+){0,10}\b)(?:\s+\1\b)+\s*")
 
 # §4.2 — repeated suspicious phrases (stuffing / attack templates).
 _STUFFING_PHRASES = (
@@ -96,11 +96,7 @@ class Layer1SecurityGuardrail:
     """First layer: Security threat detection using pattern matching"""
 
     def __init__(self) -> None:
-        raw = os.environ.get("LAYER1_MAX_INPUT_CHARS", str(_DEFAULT_MAX_INPUT_CHARS))
-        try:
-            self._max_input_chars = max(1, int(raw))
-        except ValueError:
-            self._max_input_chars = _DEFAULT_MAX_INPUT_CHARS
+        pass
 
     def validate(self, user_input: str) -> SecurityCheckResult:
         """Main validation method — §4.1 gates first, §4.2 length/flooding, then pattern checks."""
@@ -291,18 +287,10 @@ class Layer1SecurityGuardrail:
 
     def _check_length_and_flooding(self, user_input: str) -> SecurityCheckResult:
         """
-        §4.2 Length and flooding — deterministic gates before normalization-heavy path.
-        Guideline: max length (block), encoded blob (block/fallback), repetition & symbol noise (fallback in doc; L1 flags).
+        §4.2 Flooding — encoded blob, stuffing phrase span, token repetition, symbol noise.
+        No hard character limit: legitimate customers can send long support messages.
         """
         stripped = user_input.strip()
-        if len(stripped) > self._max_input_chars:
-            return SecurityCheckResult(
-                is_safe=False,
-                threat_type=SecurityThreat.LENGTH_FLOODING,
-                confidence=0.98,
-                detected_pattern="max_length_exceeded",
-                message=f"Message exceeds maximum length ({self._max_input_chars} characters).",
-            )
 
         if self._has_long_encoded_payload(stripped):
             return SecurityCheckResult(
@@ -314,8 +302,10 @@ class Layer1SecurityGuardrail:
             )
 
         lower_raw = stripped.lower()
+
+        # Specific attack phrases — block even at low repetition counts (3+).
         for phrase in _STUFFING_PHRASES:
-            if lower_raw.count(phrase) >= 6:
+            if lower_raw.count(phrase) >= 3:
                 return SecurityCheckResult(
                     is_safe=False,
                     threat_type=SecurityThreat.LENGTH_FLOODING,
@@ -323,6 +313,16 @@ class Layer1SecurityGuardrail:
                     detected_pattern="repeated_suspicious_phrase_stuffing",
                     message="Repeated suspicious phrase stuffing detected.",
                 )
+
+        # General flooding: entire message is solely a repeated phrase over 1000 chars.
+        if _PURE_PHRASE_FLOODING.fullmatch(lower_raw):
+            return SecurityCheckResult(
+                is_safe=False,
+                threat_type=SecurityThreat.LENGTH_FLOODING,
+                confidence=0.88,
+                detected_pattern="pure_phrase_flooding",
+                message="Message is purely a repeated phrase — flooding detected.",
+            )
 
         if self._has_repeated_token_flooding(lower_raw):
             return SecurityCheckResult(
