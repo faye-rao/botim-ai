@@ -164,9 +164,7 @@ export default function RuleDetailPage() {
                   )}
                 </CopyButton>
               </Group>
-              <Code block>
-                {rule.rule_logic}
-              </Code>
+              <Code block>{rule.rule_logic}</Code>
             </Stack>
           </Stack>
         </Card.Section>

@@ -27,13 +27,7 @@ import {
   SeverityBadge,
 } from "../../components/gras/Badges";
 import { absoluteTime, relativeTime } from "../../components/gras/utils";
-import {
-  type AlertDetail,
-  type ReviewDecision,
-  type SessionTurn,
-  getAlert,
-  reviewAlert,
-} from "../../lib/gras";
+import { type AlertDetail, type ReviewDecision, type SessionTurn, getAlert, reviewAlert } from "../../lib/gras";
 
 const TRIGGER_ANCHOR_ID = "trigger-turn";
 
@@ -159,10 +153,7 @@ export default function AlertDetailPage() {
           </Group>
           <Group gap={12}>
             <Text fz={14} c="#86909C">
-              Session{" "}
-              <Text component="span">
-                {data.session.session_id}
-              </Text>
+              Session <Text component="span">{data.session.session_id}</Text>
             </Text>
             <Tooltip label={absoluteTime(data.created_at)}>
               <Text fz={14} c="#86909C">
@@ -242,10 +233,7 @@ function SessionReplay({
         </Group>
       </Card.Section>
       <Card.Section p={20}>
-        <Box
-          ref={replayRef}
-          style={{ maxHeight: "calc(100vh - 280px)", overflowY: "auto" }}
-        >
+        <Box ref={replayRef} style={{ maxHeight: "calc(100vh - 280px)", overflowY: "auto" }}>
           <Stack gap={12}>
             {alert.session.turns.map((turn) => {
               const isTrigger = turn.turn_index === alert.triggering_turn_index;
@@ -334,13 +322,7 @@ function TurnBubble({
           {display}
         </Text>
         {turn.content.length > 500 && (
-          <Anchor
-            component="button"
-            type="button"
-            size="xs"
-            onClick={() => setExpanded((v) => !v)}
-            mt={4}
-          >
+          <Anchor component="button" type="button" size="xs" onClick={() => setExpanded((v) => !v)} mt={4}>
             {expanded ? "Show less" : "Show more"}
           </Anchor>
         )}
@@ -384,9 +366,7 @@ function GuardrailAnalysis({ alert }: { alert: AlertDetail }) {
                 <Text size="sm" c="#1D2129">
                   Status: <b>{alert.l1_result.status}</b>
                 </Text>
-                <Code block>
-                  {alert.l1_result.matched_pattern}
-                </Code>
+                <Code block>{alert.l1_result.matched_pattern}</Code>
                 <Box style={{ background: "#FFF7E6", padding: "6px 10px", borderRadius: 6 }}>
                   <Text size="xs" c="#1D2129">
                     {alert.l1_result.matched_text}
@@ -522,10 +502,7 @@ function ReviewForm({
       </Card.Section>
       <Card.Section p={20}>
         <Stack gap="md">
-          <Radio.Group
-            value={decision}
-            onChange={(v) => onDecisionChange(v as ReviewDecision)}
-          >
+          <Radio.Group value={decision} onChange={(v) => onDecisionChange(v as ReviewDecision)}>
             <Stack gap="xs">
               <Radio.Card
                 value="Confirmed Risk"
@@ -584,16 +561,10 @@ function ReviewForm({
             <Text size="xs" c="#86909C">
               {comment.length} / 2000
             </Text>
-            <Button
-              onClick={onSubmit}
-              disabled={!decision || submitting}
-              loading={submitting}
-              color="#011EE6"
-            >
+            <Button onClick={onSubmit} disabled={!decision || submitting} loading={submitting} color="#011EE6">
               Save label
             </Button>
           </Group>
-
         </Stack>
       </Card.Section>
     </Card>

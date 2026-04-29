@@ -16,19 +16,9 @@ import {
   TextInput,
   Tooltip,
 } from "@mantine/core";
-import {
-  CategoryBadge,
-  LayerBadge,
-  RuleStatusBadge,
-} from "../../components/gras/Badges";
+import { CategoryBadge, LayerBadge, RuleStatusBadge } from "../../components/gras/Badges";
 import { absoluteTime, pct, relativeTime } from "../../components/gras/utils";
-import {
-  type Category,
-  type Layer,
-  type RuleListItem,
-  type RuleStatus,
-  listRules,
-} from "../../lib/gras";
+import { type Category, type Layer, type RuleListItem, type RuleStatus, listRules } from "../../lib/gras";
 
 const CATEGORY_OPTIONS: Category[] = [
   "Prompt Injection",
@@ -262,17 +252,16 @@ export default function RulesPage() {
               <Select
                 data={PAGE_SIZE_OPTIONS}
                 value={String(pageSize)}
-                onChange={(v) => { setPageSize(parseInt(v ?? "20", 10) || 20); setPage(1); }}
+                onChange={(v) => {
+                  setPageSize(parseInt(v ?? "20", 10) || 20);
+                  setPage(1);
+                }}
                 w={120}
                 size="xs"
                 allowDeselect={false}
               />
               {Math.ceil(rules.length / pageSize) > 1 && (
-                <Pagination
-                  value={page}
-                  total={Math.ceil(rules.length / pageSize)}
-                  onChange={setPage}
-                />
+                <Pagination value={page} total={Math.ceil(rules.length / pageSize)} onChange={setPage} />
               )}
             </Group>
           )}
