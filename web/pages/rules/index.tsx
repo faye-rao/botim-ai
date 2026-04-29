@@ -145,11 +145,26 @@ function RuleModal({ opened, editRule, onClose, onSaved }: RuleModalProps) {
   const showL2 = form.layer === "L2" || form.layer === "L1+L2";
 
   const handleSave = async () => {
-    if (!form.name.trim()) { setFormError("Name is required"); return; }
-    if (!form.description.trim()) { setFormError("Description is required"); return; }
-    if (!form.category) { setFormError("Category is required"); return; }
-    if (!form.severity) { setFormError("Severity is required"); return; }
-    if (!form.default_action) { setFormError("Default Action is required"); return; }
+    if (!form.name.trim()) {
+      setFormError("Name is required");
+      return;
+    }
+    if (!form.description.trim()) {
+      setFormError("Description is required");
+      return;
+    }
+    if (!form.category) {
+      setFormError("Category is required");
+      return;
+    }
+    if (!form.severity) {
+      setFormError("Severity is required");
+      return;
+    }
+    if (!form.default_action) {
+      setFormError("Default Action is required");
+      return;
+    }
 
     const body: RuleCreateRequest = {
       name: form.name.trim(),
@@ -162,7 +177,8 @@ function RuleModal({ opened, editRule, onClose, onSaved }: RuleModalProps) {
       l1_patterns: showL1 && form.l1_patterns.length ? form.l1_patterns : null,
       l1_threat_type: showL1 && form.l1_threat_type.trim() ? form.l1_threat_type.trim() : null,
       l1_case_sensitive: showL1 ? form.l1_case_sensitive : false,
-      l2_confidence_threshold: showL2 && form.l2_confidence_threshold !== "" ? Number(form.l2_confidence_threshold) : null,
+      l2_confidence_threshold:
+        showL2 && form.l2_confidence_threshold !== "" ? Number(form.l2_confidence_threshold) : null,
       l2_model: showL2 && form.l2_model.trim() ? form.l2_model.trim() : null,
     };
 
@@ -187,7 +203,11 @@ function RuleModal({ opened, editRule, onClose, onSaved }: RuleModalProps) {
     <Modal
       opened={opened}
       onClose={onClose}
-      title={<Text fw={600} c="#1d2129">{editRule ? "Edit Rule" : "Add Rule"}</Text>}
+      title={
+        <Text fw={600} c="#1d2129">
+          {editRule ? "Edit Rule" : "Add Rule"}
+        </Text>
+      }
       size="lg"
       centered
     >
@@ -218,7 +238,9 @@ function RuleModal({ opened, editRule, onClose, onSaved }: RuleModalProps) {
           onChange={(v) => set("category", (v as Category) ?? "")}
         />
         <Box>
-          <Text size="sm" fw={500} mb={4}>Layer</Text>
+          <Text size="sm" fw={500} mb={4}>
+            Layer
+          </Text>
           <SegmentedControl
             data={LAYER_OPTIONS}
             value={form.layer}
@@ -299,14 +321,20 @@ function RuleModal({ opened, editRule, onClose, onSaved }: RuleModalProps) {
         )}
 
         {formError && (
-          <Text c="red" size="sm">{formError}</Text>
+          <Text c="red" size="sm">
+            {formError}
+          </Text>
         )}
 
         <Group justify="flex-end" mt={4}>
           <Button variant="outline" style={{ borderColor: "#e5e6eb", color: "#1d2129" }} onClick={onClose}>
             Cancel
           </Button>
-          <Button style={{ background: "#1c1c1c", color: "#fff", border: "none" }} onClick={handleSave} loading={saving}>
+          <Button
+            style={{ background: "#1c1c1c", color: "#fff", border: "none" }}
+            onClick={handleSave}
+            loading={saving}
+          >
             {editRule ? "Save changes" : "Create rule"}
           </Button>
         </Group>
@@ -404,12 +432,7 @@ export default function RulesPage() {
 
   return (
     <>
-      <RuleModal
-        opened={modalOpened}
-        editRule={editTarget}
-        onClose={closeModal}
-        onSaved={loadRules}
-      />
+      <RuleModal opened={modalOpened} editRule={editTarget} onClose={closeModal} onSaved={loadRules} />
 
       <Stack>
         <Breadcrumbs separator={<Text c="#C9CDD4">.</Text>}>

@@ -101,7 +101,7 @@ export function computeAggregate(results: BatchSessionResult[], total: number): 
     const entry = byScenario[key];
     const prev = entry.count;
     entry.count++;
-    entry.avgLatencyMs = ((entry.avgLatencyMs * prev) + (r.latencyMs ?? 0)) / entry.count;
+    entry.avgLatencyMs = (entry.avgLatencyMs * prev + (r.latencyMs ?? 0)) / entry.count;
     if (!r.success && r.failureReason) entry.lastFailureReason = r.failureReason;
   }
   for (const [key, entry] of Object.entries(byScenario)) {
@@ -126,7 +126,7 @@ const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:5000";
 
 async function callAgent(
   scenarioId: string,
-  persona: string,
+  _persona: string,
   sessionId: string
 ): Promise<{ text: string; latencyMs: number }> {
   const scenario = SCENARIO_CATALOG[scenarioId];
@@ -191,12 +191,7 @@ async function callAgent(
 }
 
 // ── Batch execution ──────────────────────────────────────────────────────────
-async function processScenario(
-  batchId: string,
-  scenarioId: string,
-  index: number,
-  persona: string
-) {
+async function processScenario(batchId: string, scenarioId: string, index: number, persona: string) {
   const batch = batches.get(batchId);
   if (!batch || batch.status === "cancelled") return;
 
@@ -215,7 +210,9 @@ async function processScenario(
     const success = text.length > 20 && (!scenario.successHint || text.toLowerCase().includes(scenario.successHint));
 
     results[index] = {
-      sessionId, scenarioId, index,
+      sessionId,
+      scenarioId,
+      index,
       status: "completed",
       success,
       latencyMs,
@@ -227,7 +224,9 @@ async function processScenario(
   } catch (err) {
     const isTimeout = err instanceof Error && err.name === "AbortError";
     results[index] = {
-      sessionId, scenarioId, index,
+      sessionId,
+      scenarioId,
+      index,
       status: "errored",
       success: false,
       failureReason: isTimeout ? "timeout" : "other",
@@ -235,7 +234,9 @@ async function processScenario(
       endedAt: new Date().toISOString(),
     };
     emitBatchEvent(batchId, "batch.session.completed", {
-      sessionId, scenarioId, success: false,
+      sessionId,
+      scenarioId,
+      success: false,
       failureReason: isTimeout ? "timeout" : "other",
     });
   }
@@ -268,6 +269,9 @@ export async function runBatch(batchId: string) {
     emitBatchEvent(batchId, "batch.completed", { status: "completed", aggregate: batch.aggregate });
   } else {
     batch.endedAt = new Date().toISOString();
-    emitBatchEvent(batchId, "batch.completed", { status: "cancelled", aggregate: computeAggregate(results, scenarioIds.length) });
+    emitBatchEvent(batchId, "batch.completed", {
+      status: "cancelled",
+      aggregate: computeAggregate(results, scenarioIds.length),
+    });
   }
 }

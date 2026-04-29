@@ -351,8 +351,13 @@ def aggregate_alerts(
     if user_id:
         needle = user_id.lower()
         rows = [
-            a for a in rows
-            if needle in _sessions.get(a["session_id"], {}).get("user", {}).get("user_id", "").lower()
+            a
+            for a in rows
+            if needle
+            in _sessions.get(a["session_id"], {})
+            .get("user", {})
+            .get("user_id", "")
+            .lower()
         ]
     if category:
         rows = [a for a in rows if a["category"] == category]
@@ -388,12 +393,20 @@ def aggregate_alerts(
     if other:
         by_rule.append(AggregateSlice(name="Other", count=other))
 
-    by_category = [AggregateSlice(name=k, count=v) for k, v in sorted(cat_counts.items(), key=lambda x: -x[1])]
-    by_decision = [AggregateSlice(name=k, count=v) for k, v in sorted(dec_counts.items(), key=lambda x: -x[1])]
+    by_category = [
+        AggregateSlice(name=k, count=v)
+        for k, v in sorted(cat_counts.items(), key=lambda x: -x[1])
+    ]
+    by_decision = [
+        AggregateSlice(name=k, count=v)
+        for k, v in sorted(dec_counts.items(), key=lambda x: -x[1])
+    ]
 
     daily = _daily_counts(rows, date_from=date_from, date_to=date_to)
 
-    return AlertAggregateResponse(by_rule=by_rule, by_category=by_category, by_decision=by_decision, daily=daily)
+    return AlertAggregateResponse(
+        by_rule=by_rule, by_category=by_category, by_decision=by_decision, daily=daily
+    )
 
 
 def _daily_counts(

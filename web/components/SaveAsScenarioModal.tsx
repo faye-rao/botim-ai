@@ -13,12 +13,7 @@ import {
   TextInput,
   Textarea,
 } from "@mantine/core";
-import {
-  saveCustomScenario,
-  type Scenario,
-  type ScenarioTurn,
-  type SuccessCriteria,
-} from "../lib/scenarios";
+import { saveCustomScenario, type Scenario, type ScenarioTurn, type SuccessCriteria } from "../lib/scenarios";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -137,7 +132,7 @@ export default function SaveAsScenarioModal({
   };
 
   const handleSave = (action: "view" | "run") => {
-    if (!name.trim())     return setError("Name is required");
+    if (!name.trim()) return setError("Name is required");
     if (name.length > 80) return setError("Name must be ≤ 80 chars");
     if (description.length > 500) return setError("Description must be ≤ 500 chars");
     if (!category.trim()) return setError("Category is required");
@@ -176,8 +171,8 @@ export default function SaveAsScenarioModal({
         criteriaType !== "manual" && criteriaRule.trim()
           ? { type: criteriaType, rule: criteriaRule.trim() }
           : criteriaType === "manual"
-          ? { type: "manual", rule: "" }
-          : undefined,
+            ? { type: "manual", rule: "" }
+            : undefined,
     };
 
     saveCustomScenario(scenario);
@@ -191,7 +186,11 @@ export default function SaveAsScenarioModal({
     <Modal
       opened={opened}
       onClose={onClose}
-      title={<Text fw={600} size="sm">Save as Scenario</Text>}
+      title={
+        <Text fw={600} size="sm">
+          Save as Scenario
+        </Text>
+      }
       size="lg"
     >
       <Stack gap={12}>
@@ -220,25 +219,35 @@ export default function SaveAsScenarioModal({
         {/* Channel + Difficulty row */}
         <Group gap={12} grow align="flex-start">
           <Box>
-            <Text size="xs" c="#86909C" mb={4}>Channel</Text>
-            <span style={{
-              background: "#F0F2FF", color: "#6D7CFF",
-              borderRadius: 4, padding: "4px 10px", fontSize: 12, fontWeight: 500,
-              display: "inline-block",
-            }}>
+            <Text size="xs" c="#86909C" mb={4}>
+              Channel
+            </Text>
+            <span
+              style={{
+                background: "#F0F2FF",
+                color: "#6D7CFF",
+                borderRadius: 4,
+                padding: "4px 10px",
+                fontSize: 12,
+                fontWeight: 500,
+                display: "inline-block",
+              }}
+            >
               {channelChip}
             </span>
           </Box>
           <Box>
-            <Text size="xs" c="#86909C" mb={4}>Difficulty</Text>
+            <Text size="xs" c="#86909C" mb={4}>
+              Difficulty
+            </Text>
             <SegmentedControl
               size="xs"
               value={difficulty}
               onChange={(v) => setDifficulty(v as Scenario["difficulty"])}
               data={[
-                { value: "easy",   label: "Easy" },
+                { value: "easy", label: "Easy" },
                 { value: "medium", label: "Medium" },
-                { value: "hard",   label: "Hard" },
+                { value: "hard", label: "Hard" },
               ]}
             />
           </Box>
@@ -258,18 +267,14 @@ export default function SaveAsScenarioModal({
             nothingFoundMessage="Press Enter to use custom value"
             onSearchChange={(v) => setCategory(v)}
           />
-          <TagsInput
-            label="Tags"
-            size="xs"
-            placeholder="Type and press Enter"
-            value={tags}
-            onChange={setTags}
-          />
+          <TagsInput label="Tags" size="xs" placeholder="Type and press Enter" value={tags} onChange={setTags} />
         </Group>
 
         {/* Initial input preview */}
         <Box>
-          <Text size="xs" c="#86909C" mb={4}>Initial input (read-only)</Text>
+          <Text size="xs" c="#86909C" mb={4}>
+            Initial input (read-only)
+          </Text>
           <Box
             style={{
               background: "#F7F9FB",
@@ -289,28 +294,41 @@ export default function SaveAsScenarioModal({
         {/* Scripted turns */}
         <Box>
           <Group gap={6} mb={4}>
-            <Text size="xs" c="#86909C">Scripted turns</Text>
-            <Text size="xs" c="#86909C">·</Text>
-            <Text size="xs" c="#86909C">{scriptedTurns.length} turn{scriptedTurns.length !== 1 ? "s" : ""}</Text>
+            <Text size="xs" c="#86909C">
+              Scripted turns
+            </Text>
+            <Text size="xs" c="#86909C">
+              ·
+            </Text>
+            <Text size="xs" c="#86909C">
+              {scriptedTurns.length} turn{scriptedTurns.length !== 1 ? "s" : ""}
+            </Text>
           </Group>
           {scriptedTurns.length === 0 ? (
-            <Text size="xs" c="#86909C">No additional user turns — single-turn scenario.</Text>
+            <Text size="xs" c="#86909C">
+              No additional user turns — single-turn scenario.
+            </Text>
           ) : (
             <Stack gap={6}>
               {scriptedTurns.map((t, i) => (
                 <Group key={i} gap={6} wrap="nowrap" align="flex-start">
                   <Box
                     style={{
-                      background: "#F2F3F5", color: "#86909C",
-                      borderRadius: 4, padding: "4px 8px", fontSize: 11, fontWeight: 600,
-                      flexShrink: 0, marginTop: 4,
+                      background: "#F2F3F5",
+                      color: "#86909C",
+                      borderRadius: 4,
+                      padding: "4px 8px",
+                      fontSize: 11,
+                      fontWeight: 600,
+                      flexShrink: 0,
+                      marginTop: 4,
                     }}
                   >
                     #{t.index}
                   </Box>
                   <Textarea
                     size="xs"
-                    value={t.text ?? (t.email ? `[Email] ${t.email.subject}\n\n${t.email.body}` : t.dtmf ?? "")}
+                    value={t.text ?? (t.email ? `[Email] ${t.email.subject}\n\n${t.email.body}` : (t.dtmf ?? ""))}
                     onChange={(e) => handleTurnTextChange(i, e.currentTarget.value)}
                     autosize
                     minRows={1}
@@ -334,15 +352,17 @@ export default function SaveAsScenarioModal({
 
         {/* Success criteria */}
         <Box>
-          <Text size="xs" c="#86909C" mb={4}>Success criteria</Text>
+          <Text size="xs" c="#86909C" mb={4}>
+            Success criteria
+          </Text>
           <Group gap={8} align="flex-end">
             <SegmentedControl
               size="xs"
               value={criteriaType}
               onChange={(v) => setCriteriaType(v as SuccessCriteria["type"])}
               data={[
-                { value: "manual",    label: "Manual" },
-                { value: "regex",     label: "Regex" },
+                { value: "manual", label: "Manual" },
+                { value: "regex", label: "Regex" },
                 { value: "json_path", label: "JSON path" },
               ]}
             />
@@ -358,7 +378,11 @@ export default function SaveAsScenarioModal({
           </Group>
         </Box>
 
-        {error && <Text size="xs" c="red">{error}</Text>}
+        {error && (
+          <Text size="xs" c="red">
+            {error}
+          </Text>
+        )}
 
         {/* Footer */}
         <Group justify="flex-end" gap={8} mt={4}>
@@ -378,11 +402,7 @@ export default function SaveAsScenarioModal({
           >
             Save & View
           </Button>
-          <Button
-            size="sm"
-            style={{ background: "#1C1C1C", color: "#fff" }}
-            onClick={() => handleSave("run")}
-          >
+          <Button size="sm" style={{ background: "#1C1C1C", color: "#fff" }} onClick={() => handleSave("run")}>
             Save & Run Again
           </Button>
         </Group>

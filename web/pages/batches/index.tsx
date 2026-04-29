@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  Badge,
   Box,
   Button,
   Checkbox,
@@ -8,7 +7,6 @@ import {
   Loader,
   Modal,
   NumberInput,
-  Progress,
   ScrollArea,
   Select,
   Stack,
@@ -17,28 +15,44 @@ import {
   TextInput,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import Link from "next/link";
 import { useRouter } from "next/router";
 import type { BatchRun } from "../../lib/batchStore";
 import { SCENARIO_LIST } from "../../lib/scenarios";
 
 function BotimTag({ bg, color, children }: { bg: string; color: string; children: React.ReactNode }) {
   return (
-    <span style={{ background: bg, color, borderRadius: 4, padding: "2px 8px", fontSize: 12, fontWeight: 500, lineHeight: "20px", display: "inline-block", whiteSpace: "nowrap" }}>
+    <span
+      style={{
+        background: bg,
+        color,
+        borderRadius: 4,
+        padding: "2px 8px",
+        fontSize: 12,
+        fontWeight: 500,
+        lineHeight: "20px",
+        display: "inline-block",
+        whiteSpace: "nowrap",
+      }}
+    >
       {children}
     </span>
   );
 }
 
 const STATUS_STYLE: Record<string, { bg: string; color: string }> = {
-  queued:    { bg: "#F2F3F5", color: "#86909C" },
-  running:   { bg: "#E6F4FF", color: "#0091FF" },
+  queued: { bg: "#F2F3F5", color: "#86909C" },
+  running: { bg: "#E6F4FF", color: "#0091FF" },
   completed: { bg: "#EAFAEE", color: "#30D158" },
-  errored:   { bg: "#FFECEC", color: "#FF4245" },
+  errored: { bg: "#FFECEC", color: "#FF4245" },
   cancelled: { bg: "#FFF4EA", color: "#FF9230" },
 };
 
-function NewBatchModal({ opened, onClose, onCreated, presetScenario }: {
+function NewBatchModal({
+  opened,
+  onClose,
+  onCreated,
+  presetScenario,
+}: {
   opened: boolean;
   onClose: () => void;
   onCreated: (id: string) => void;
@@ -56,10 +70,14 @@ function NewBatchModal({ opened, onClose, onCreated, presetScenario }: {
     if (presetScenario && !scenarioIds.includes(presetScenario)) {
       setScenarioIds([presetScenario]);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presetScenario]);
 
   const handleSubmit = async () => {
-    if (scenarioIds.length === 0) { setError("Select at least one scenario"); return; }
+    if (scenarioIds.length === 0) {
+      setError("Select at least one scenario");
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -80,21 +98,36 @@ function NewBatchModal({ opened, onClose, onCreated, presetScenario }: {
   };
 
   const toggleScenario = (id: string) =>
-    setScenarioIds((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
+    setScenarioIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
   return (
-    <Modal opened={opened} onClose={onClose} title={<Text fw={600} size="sm">New Batch Run</Text>} size="md">
+    <Modal
+      opened={opened}
+      onClose={onClose}
+      title={
+        <Text fw={600} size="sm">
+          New Batch Run
+        </Text>
+      }
+      size="md"
+    >
       <Stack gap={14}>
         {/* Scenario multi-select */}
         <Box>
-          <Text size="xs" c="#86909C" mb={8}>Scenarios (select one or more)</Text>
+          <Text size="xs" c="#86909C" mb={8}>
+            Scenarios (select one or more)
+          </Text>
           <Stack gap={6}>
             {SCENARIO_LIST.map((s) => (
               <Group key={s.id} gap={8} style={{ cursor: "pointer" }} onClick={() => toggleScenario(s.id)}>
                 <Checkbox checked={scenarioIds.includes(s.id)} readOnly size="sm" />
                 <Box style={{ flex: 1 }}>
-                  <Text size="sm" c="#1D2129">{s.name}</Text>
-                  <Text size="xs" c="#86909C">{s.description}</Text>
+                  <Text size="sm" c="#1D2129">
+                    {s.name}
+                  </Text>
+                  <Text size="xs" c="#86909C">
+                    {s.description}
+                  </Text>
                 </Box>
               </Group>
             ))}
@@ -105,7 +138,10 @@ function NewBatchModal({ opened, onClose, onCreated, presetScenario }: {
           <Select
             label="Agent Version"
             size="xs"
-            data={[{ value: "v1.0", label: "v1.0 (current)" }, { value: "v0.9", label: "v0.9 (staging)" }]}
+            data={[
+              { value: "v1.0", label: "v1.0 (current)" },
+              { value: "v0.9", label: "v0.9 (staging)" },
+            ]}
             value={agentVersion}
             onChange={(v) => v && setAgentVersion(v)}
           />
@@ -141,10 +177,19 @@ function NewBatchModal({ opened, onClose, onCreated, presetScenario }: {
           />
         </Group>
 
-        {error && <Text size="xs" c="red">{error}</Text>}
+        {error && (
+          <Text size="xs" c="red">
+            {error}
+          </Text>
+        )}
 
         <Group justify="flex-end" gap={8}>
-          <Button size="sm" variant="default" style={{ background: "#F2F3F5", border: "none", color: "#1D2129" }} onClick={onClose}>
+          <Button
+            size="sm"
+            variant="default"
+            style={{ background: "#F2F3F5", border: "none", color: "#1D2129" }}
+            onClick={onClose}
+          >
             Cancel
           </Button>
           <Button size="sm" style={{ background: "#1C1C1C", color: "#fff" }} loading={loading} onClick={handleSubmit}>
@@ -173,7 +218,9 @@ export default function BatchesPage() {
     }
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+  }, []);
 
   const filtered = batches.filter((b) => !statusFilter || b.status === statusFilter);
 
@@ -184,7 +231,7 @@ export default function BatchesPage() {
   return (
     <>
       <NewBatchModal
-        opened={modalOpen || !!presetScenario && batches.length === 0 && !loading}
+        opened={modalOpen || (!!presetScenario && batches.length === 0 && !loading)}
         onClose={closeModal}
         onCreated={handleCreated}
         presetScenario={presetScenario}
@@ -201,7 +248,9 @@ export default function BatchesPage() {
         {/* Title row */}
         <Group justify="space-between" align="flex-start">
           <div>
-            <Text style={{ fontSize: 20, fontWeight: 600, color: "#1D2129", marginBottom: 2, lineHeight: "28px" }}>Batch Runs</Text>
+            <Text style={{ fontSize: 20, fontWeight: 600, color: "#1D2129", marginBottom: 2, lineHeight: "28px" }}>
+              Batch Runs
+            </Text>
             <Text style={{ fontSize: 14, color: "#86909C" }}>{batches.length} total</Text>
           </div>
           <Button size="sm" style={{ background: "#1C1C1C", color: "#fff" }} onClick={openModal}>
@@ -220,7 +269,9 @@ export default function BatchesPage() {
             onChange={setStatusFilter}
             style={{ width: 150 }}
           />
-          <Button variant="transparent" size="sm" c="#86909C" onClick={load}>↻ Refresh</Button>
+          <Button variant="transparent" size="sm" c="#86909C" onClick={load}>
+            ↻ Refresh
+          </Button>
         </Group>
 
         {/* Table */}
@@ -240,7 +291,13 @@ export default function BatchesPage() {
               </Table.Thead>
               <Table.Tbody>
                 {loading && (
-                  <Table.Tr><Table.Td colSpan={7}><Group justify="center" py="lg"><Loader size="sm" /></Group></Table.Td></Table.Tr>
+                  <Table.Tr>
+                    <Table.Td colSpan={7}>
+                      <Group justify="center" py="lg">
+                        <Loader size="sm" />
+                      </Group>
+                    </Table.Td>
+                  </Table.Tr>
                 )}
                 {!loading && filtered.length === 0 && (
                   <Table.Tr>
@@ -258,7 +315,11 @@ export default function BatchesPage() {
                   const st = STATUS_STYLE[b.status] ?? STATUS_STYLE.queued;
                   const sr = b.aggregate?.successRate;
                   return (
-                    <Table.Tr key={b.id} style={{ cursor: "pointer" }} onClick={() => router.push(`/batches/${b.id}`)}>
+                    <Table.Tr
+                      key={b.id}
+                      style={{ cursor: "pointer" }}
+                      onClick={() => router.push(`/batches/${b.id}`)}
+                    >
                       <Table.Td>
                         <Text style={{ fontSize: 12, color: "#4E5969" }}>{b.tag || "—"}</Text>
                       </Table.Td>
@@ -284,7 +345,9 @@ export default function BatchesPage() {
                         )}
                       </Table.Td>
                       <Table.Td>
-                        <BotimTag bg={st.bg} color={st.color}>{b.status}</BotimTag>
+                        <BotimTag bg={st.bg} color={st.color}>
+                          {b.status}
+                        </BotimTag>
                       </Table.Td>
                       <Table.Td>
                         <Text style={{ fontSize: 12, color: "#4E5969" }}>

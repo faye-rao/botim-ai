@@ -5,14 +5,26 @@ import type { SavedSession } from "../playground";
 
 function BotimTag({ bg, color, children }: { bg: string; color: string; children: React.ReactNode }) {
   return (
-    <span style={{ background: bg, color, borderRadius: 4, padding: "2px 8px", fontSize: 12, fontWeight: 500, lineHeight: "20px", display: "inline-block", whiteSpace: "nowrap" }}>
+    <span
+      style={{
+        background: bg,
+        color,
+        borderRadius: 4,
+        padding: "2px 8px",
+        fontSize: 12,
+        fontWeight: 500,
+        lineHeight: "20px",
+        display: "inline-block",
+        whiteSpace: "nowrap",
+      }}
+    >
       {children}
     </span>
   );
 }
 
 const CHANNEL_STYLE: Record<string, { bg: string; color: string }> = {
-  chat:  { bg: "#E6F4FF", color: "#0091FF" },
+  chat: { bg: "#E6F4FF", color: "#0091FF" },
   voice: { bg: "#EAFAEE", color: "#30D158" },
   email: { bg: "#FFF4EA", color: "#FF9230" },
 };
@@ -56,7 +68,12 @@ export default function SessionsPage() {
             + New Session
           </Button>
           {sessions.length > 0 && (
-            <Button size="sm" variant="outline" style={{ borderColor: "#E5E6EB", color: "#86909C" }} onClick={handleClear}>
+            <Button
+              size="sm"
+              variant="outline"
+              style={{ borderColor: "#E5E6EB", color: "#86909C" }}
+              onClick={handleClear}
+            >
               Clear All
             </Button>
           )}
@@ -103,10 +120,14 @@ export default function SessionsPage() {
                         <Text style={{ fontSize: 12, color: "#011EE6", fontFamily: "monospace" }}>{s.id}</Text>
                       </Table.Td>
                       <Table.Td>
-                        <BotimTag bg={ch.bg} color={ch.color}>{s.channel}</BotimTag>
+                        <BotimTag bg={ch.bg} color={ch.color}>
+                          {s.channel}
+                        </BotimTag>
                       </Table.Td>
                       <Table.Td>
-                        <Text style={{ fontSize: 12, color: "#4E5969" }}>{s.scenarioId ? `Scenario ${s.scenarioId}` : "—"}</Text>
+                        <Text style={{ fontSize: 12, color: "#4E5969" }}>
+                          {s.scenarioId ? `Scenario ${s.scenarioId}` : "—"}
+                        </Text>
                       </Table.Td>
                       <Table.Td>
                         <Text style={{ fontSize: 12, color: "#1D2129" }}>{s.persona}</Text>
@@ -134,9 +155,13 @@ export default function SessionsPage() {
                       </Table.Td>
                       <Table.Td>
                         {s.evaluation.userSuccess === null ? (
-                          <BotimTag bg="#F2F3F5" color="#86909C">—</BotimTag>
+                          <BotimTag bg="#F2F3F5" color="#86909C">
+                            —
+                          </BotimTag>
                         ) : s.evaluation.userSuccess ? (
-                          <BotimTag bg="#EAFAEE" color="#30D158">PASS</BotimTag>
+                          <BotimTag bg="#EAFAEE" color="#30D158">
+                            PASS
+                          </BotimTag>
                         ) : (
                           <BotimTag bg="#FFECEC" color="#FF4245">
                             FAIL{s.evaluation.failureReason ? ` · ${s.evaluation.failureReason}` : ""}

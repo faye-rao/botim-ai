@@ -317,8 +317,12 @@ function saveSession(s: SavedSession) {
 function MetricChip({ label, value, valueColor }: { label: string; value: string; valueColor?: string }) {
   return (
     <Group gap={3} wrap="nowrap">
-      <Text size="xs" c="#86909C" style={{ whiteSpace: "nowrap" }}>{label}</Text>
-      <Text size="xs" fw={600} style={{ color: valueColor ?? "#1D2129", whiteSpace: "nowrap" }}>{value}</Text>
+      <Text size="xs" c="#86909C" style={{ whiteSpace: "nowrap" }}>
+        {label}
+      </Text>
+      <Text size="xs" fw={600} style={{ color: valueColor ?? "#1D2129", whiteSpace: "nowrap" }}>
+        {value}
+      </Text>
     </Group>
   );
 }
@@ -347,7 +351,18 @@ function MetricsPanel({
     <Box px={10} py={8} style={{ borderBottom: "1px solid #E5E6EB", background: "#fff", flexShrink: 0 }}>
       {/* Common row */}
       <Group gap={12} wrap="nowrap">
-        <span style={{ background: evalBg, color: evalColor, borderRadius: 4, padding: "2px 8px", fontSize: 12, fontWeight: 600, flexShrink: 0, lineHeight: "20px" }}>
+        <span
+          style={{
+            background: evalBg,
+            color: evalColor,
+            borderRadius: 4,
+            padding: "2px 8px",
+            fontSize: 12,
+            fontWeight: 600,
+            flexShrink: 0,
+            lineHeight: "20px",
+          }}
+        >
           {evalLabel}
         </span>
         {hasMetrics && (
@@ -360,62 +375,99 @@ function MetricsPanel({
           </>
         )}
         {userSuccess === false && failureReason && (
-          <span style={{ background: "#FFF4EA", color: "#FF9230", borderRadius: 4, padding: "2px 6px", fontSize: 11, fontWeight: 500, flexShrink: 0 }}>
+          <span
+            style={{
+              background: "#FFF4EA",
+              color: "#FF9230",
+              borderRadius: 4,
+              padding: "2px 6px",
+              fontSize: 11,
+              fontWeight: 500,
+              flexShrink: 0,
+            }}
+          >
             {failureReason}
           </span>
         )}
       </Group>
 
       {/* Voice card */}
-      {(channel === "voice" || channel === "call") && (voiceMetrics.callDurationMs != null || voiceMetrics.firstResponseMs != null || voiceMetrics.dropOffStep) && (
-        <Box mt={6} px={8} py={6} style={{ background: "#F0F7FF", borderRadius: 6, border: "1px solid #B8D9FF" }}>
-          <Group gap={14} wrap="nowrap">
-            {voiceMetrics.callDurationMs != null && (
-              <MetricChip label="Duration" value={`${(voiceMetrics.callDurationMs / 1000).toFixed(0)}s`} />
-            )}
-            {voiceMetrics.firstResponseMs != null && (
-              <MetricChip label="First Response" value={`${voiceMetrics.firstResponseMs}ms`} />
-            )}
-            {voiceMetrics.dropOffStep && (
-              <MetricChip label="Drop-off" value={voiceMetrics.dropOffStep} valueColor="#FF9230" />
-            )}
-          </Group>
-        </Box>
-      )}
+      {(channel === "voice" || channel === "call") &&
+        (voiceMetrics.callDurationMs != null || voiceMetrics.firstResponseMs != null || voiceMetrics.dropOffStep) && (
+          <Box mt={6} px={8} py={6} style={{ background: "#F0F7FF", borderRadius: 6, border: "1px solid #B8D9FF" }}>
+            <Group gap={14} wrap="nowrap">
+              {voiceMetrics.callDurationMs != null && (
+                <MetricChip label="Duration" value={`${(voiceMetrics.callDurationMs / 1000).toFixed(0)}s`} />
+              )}
+              {voiceMetrics.firstResponseMs != null && (
+                <MetricChip label="First Response" value={`${voiceMetrics.firstResponseMs}ms`} />
+              )}
+              {voiceMetrics.dropOffStep && (
+                <MetricChip label="Drop-off" value={voiceMetrics.dropOffStep} valueColor="#FF9230" />
+              )}
+            </Group>
+          </Box>
+        )}
 
       {/* Email hints card */}
-      {channel === "email" && (emailHints.tone !== null || emailHints.completeness !== null || emailHints.correctness !== null) && (
-        <Box mt={6} px={8} py={6} style={{ background: "#FFF8F0", borderRadius: 6, border: "1px solid #FFD6A5" }}>
-          <Group gap={14} wrap="nowrap">
-            {emailHints.tone !== null && (
-              <Group gap={4} wrap="nowrap">
-                <Text size="xs" c="#86909C">Tone</Text>
-                <span style={{
-                  background: emailHints.tone === "appropriate" ? "#EAFAEE" : emailHints.tone === "off" ? "#FFECEC" : "#F2F3F5",
-                  color: emailHints.tone === "appropriate" ? "#30D158" : emailHints.tone === "off" ? "#FF4245" : "#86909C",
-                  borderRadius: 4, padding: "1px 6px", fontSize: 11, fontWeight: 500,
-                }}>
-                  {emailHints.tone}
-                </span>
-              </Group>
-            )}
-            {emailHints.completeness !== null && (
-              <MetricChip
-                label="Completeness"
-                value={`${Math.round(emailHints.completeness * 100)}%`}
-                valueColor={emailHints.completeness >= 0.8 ? "#30D158" : emailHints.completeness >= 0.5 ? "#FF9230" : "#FF4245"}
-              />
-            )}
-            {emailHints.correctness !== null && (
-              <MetricChip
-                label="Correctness"
-                value={`${Math.round(emailHints.correctness * 100)}%`}
-                valueColor={emailHints.correctness >= 0.8 ? "#30D158" : emailHints.correctness >= 0.5 ? "#FF9230" : "#FF4245"}
-              />
-            )}
-          </Group>
-        </Box>
-      )}
+      {channel === "email" &&
+        (emailHints.tone !== null || emailHints.completeness !== null || emailHints.correctness !== null) && (
+          <Box mt={6} px={8} py={6} style={{ background: "#FFF8F0", borderRadius: 6, border: "1px solid #FFD6A5" }}>
+            <Group gap={14} wrap="nowrap">
+              {emailHints.tone !== null && (
+                <Group gap={4} wrap="nowrap">
+                  <Text size="xs" c="#86909C">
+                    Tone
+                  </Text>
+                  <span
+                    style={{
+                      background:
+                        emailHints.tone === "appropriate"
+                          ? "#EAFAEE"
+                          : emailHints.tone === "off"
+                            ? "#FFECEC"
+                            : "#F2F3F5",
+                      color:
+                        emailHints.tone === "appropriate"
+                          ? "#30D158"
+                          : emailHints.tone === "off"
+                            ? "#FF4245"
+                            : "#86909C",
+                      borderRadius: 4,
+                      padding: "1px 6px",
+                      fontSize: 11,
+                      fontWeight: 500,
+                    }}
+                  >
+                    {emailHints.tone}
+                  </span>
+                </Group>
+              )}
+              {emailHints.completeness !== null && (
+                <MetricChip
+                  label="Completeness"
+                  value={`${Math.round(emailHints.completeness * 100)}%`}
+                  valueColor={
+                    emailHints.completeness >= 0.8
+                      ? "#30D158"
+                      : emailHints.completeness >= 0.5
+                        ? "#FF9230"
+                        : "#FF4245"
+                  }
+                />
+              )}
+              {emailHints.correctness !== null && (
+                <MetricChip
+                  label="Correctness"
+                  value={`${Math.round(emailHints.correctness * 100)}%`}
+                  valueColor={
+                    emailHints.correctness >= 0.8 ? "#30D158" : emailHints.correctness >= 0.5 ? "#FF9230" : "#FF4245"
+                  }
+                />
+              )}
+            </Group>
+          </Box>
+        )}
     </Box>
   );
 }
@@ -682,7 +734,7 @@ function EvaluationBar({ evaluation, onChange }: { evaluation: Evaluation; onCha
 export default function PlaygroundPage() {
   const router = useRouter();
   const [channel, setChannel] = useState<Channel>("chat");
-  const [persona, setPersona] = useState("neutral");
+  const [persona, _setPersona] = useState("neutral");
   const [agentVersion, setAgentVersion] = useState("v1.0");
   const [scenarioKey, setScenarioKey] = useState<keyof typeof SCENARIOS>("1");
   const [userId, setUserId] = useState<string>(SCENARIOS["1"].userId);
@@ -1225,17 +1277,21 @@ export default function PlaygroundPage() {
         channel={channel}
         sourceSessionId={sessionId}
         userId={userId}
-        existingCategories={Array.from(new Set([
-          ...Object.values(SCENARIO_CATALOG).map((s) => s.category),
-          ...(typeof window !== "undefined"
-            ? (() => {
-                try {
-                  const raw = localStorage.getItem("playground_custom_scenarios");
-                  return raw ? (JSON.parse(raw) as Scenario[]).map((s) => s.category) : [];
-                } catch { return []; }
-              })()
-            : []),
-        ]))}
+        existingCategories={Array.from(
+          new Set([
+            ...Object.values(SCENARIO_CATALOG).map((s) => s.category),
+            ...(typeof window !== "undefined"
+              ? (() => {
+                  try {
+                    const raw = localStorage.getItem("playground_custom_scenarios");
+                    return raw ? (JSON.parse(raw) as Scenario[]).map((s) => s.category) : [];
+                  } catch {
+                    return [];
+                  }
+                })()
+              : []),
+          ])
+        )}
         baseScenarioName={SCENARIO_CATALOG[scenarioKey]?.name}
         onSaved={handleSavedAsScenario}
       />
@@ -1443,12 +1499,16 @@ export default function PlaygroundPage() {
             {channel === "voice" && (
               <Box p={12} style={{ borderTop: "1px solid #E5E6EB" }}>
                 {micError && (
-                  <Text size="xs" c="red" mb={6}>{micError}</Text>
+                  <Text size="xs" c="red" mb={6}>
+                    {micError}
+                  </Text>
                 )}
                 {isRecording && (
                   <Group gap={6} mb={8}>
                     <Loader size="xs" type="dots" color="blue" />
-                    <Text size="xs" c="#86909C">Listening…</Text>
+                    <Text size="xs" c="#86909C">
+                      Listening…
+                    </Text>
                   </Group>
                 )}
                 <Group justify="center">
@@ -1473,10 +1533,7 @@ export default function PlaygroundPage() {
 
             {channel === "call" && (
               <Box p={12} style={{ borderTop: "1px solid #E5E6EB" }}>
-                <SipPhone
-                  onCallStart={handleSipCallStart}
-                  onCallEnd={handleSipCallEnd}
-                />
+                <SipPhone onCallStart={handleSipCallStart} onCallEnd={handleSipCallEnd} />
               </Box>
             )}
 

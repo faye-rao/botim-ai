@@ -32,14 +32,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     };
 
     batches.set(id, batch);
-    batchResults.set(id, new Array(scenarioIds.length).fill(null).map((_, i) => ({
-      sessionId: `${id}-s${i}`,
-      scenarioId: scenarioIds[i],
-      index: i,
-      status: "running" as const,
-      success: null,
-      startedAt: new Date().toISOString(),
-    })));
+    batchResults.set(
+      id,
+      new Array(scenarioIds.length).fill(null).map((_, i) => ({
+        sessionId: `${id}-s${i}`,
+        scenarioId: scenarioIds[i],
+        index: i,
+        status: "running" as const,
+        success: null,
+        startedAt: new Date().toISOString(),
+      }))
+    );
     batchEventLog.set(id, []);
     getBatchEmitter(id); // pre-create emitter
 

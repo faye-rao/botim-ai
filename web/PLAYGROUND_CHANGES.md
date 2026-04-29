@@ -43,6 +43,7 @@
 ## 3. Batch 详情页 (`/batches/[id]`)
 
 ### 顶部信息
+
 - [ ] 面包屑 "Batch Runs / <tag 或 id 前 8 位>" 可点击返回列表
 - [ ] 显示批次状态 Tag（颜色同列表页）
 - [ ] 显示 agentVersion · persona · concurrency · 启动时间
@@ -50,17 +51,20 @@
 - [ ] 点击 Cancel 后状态变为 cancelled，按钮消失
 
 ### 4 张统计卡片
+
 - [ ] **Success Rate**：大号百分比，颜色同列表页阈值；副标题 "X passed / Y total"
 - [ ] **Avg Latency**：显示秒数（保留 1 位小数）；副标题 P95 延迟
 - [ ] **Progress**：`完成数/总数` + 线性进度条；running 时进度条旁显示 Loader 小图标；显示百分比
 - [ ] **Failure Distribution**：有失败时显示 DonutChart + 图例（颜色区分原因）；无失败时显示 "No failures"
 
 ### SSE 实时更新
+
 - [ ] 批次 running 时页面不需要刷新，Session Results 表格随任务完成自动更新
 - [ ] 进度卡片数字实时增长
 - [ ] 批次完成后 Aggregate 数据自动填充
 
 ### Session Results 表格
+
 - [ ] 列：序号、Scenario 名称 + sessionId、状态、结果、延迟、Response 预览
 - [ ] 状态 running 时该行显示 Loader 小图标
 - [ ] 结果 PASS=绿、FAIL=红；鼠标悬停 FAIL 显示 failureReason tooltip
@@ -68,6 +72,7 @@
 - [ ] Response 预览截断超过 120 字符，末尾显示 `…`
 
 ### Scenario Breakdown 表格（有数据时显示）
+
 - [ ] 每个 Scenario 一行：名称、运行次数、成功率 tag、平均延迟、最后失败原因
 
 ---
@@ -98,21 +103,21 @@
 
 **新增文件清单**
 
-| 文件 | 说明 |
-|------|------|
-| `web/lib/scenarios.ts` | Scenario 数据类型与目录 |
-| `web/lib/batchStore.ts` | 批次状态、SSE、Agent 调用逻辑 |
-| `web/pages/scenarios/index.tsx` | Scenarios 目录页 |
-| `web/pages/batches/index.tsx` | Batch 列表页 + 创建弹窗 |
-| `web/pages/batches/[id].tsx` | Batch 详情页（本次新增） |
-| `web/pages/api/playground/batches/index.ts` | 列表/创建 API |
-| `web/pages/api/playground/batches/[id]/index.ts` | 详情 API |
-| `web/pages/api/playground/batches/[id]/stream.ts` | SSE 流 API |
-| `web/pages/api/playground/batches/[id]/cancel.ts` | 取消 API |
+| 文件                                              | 说明                          |
+| ------------------------------------------------- | ----------------------------- |
+| `web/lib/scenarios.ts`                            | Scenario 数据类型与目录       |
+| `web/lib/batchStore.ts`                           | 批次状态、SSE、Agent 调用逻辑 |
+| `web/pages/scenarios/index.tsx`                   | Scenarios 目录页              |
+| `web/pages/batches/index.tsx`                     | Batch 列表页 + 创建弹窗       |
+| `web/pages/batches/[id].tsx`                      | Batch 详情页（本次新增）      |
+| `web/pages/api/playground/batches/index.ts`       | 列表/创建 API                 |
+| `web/pages/api/playground/batches/[id]/index.ts`  | 详情 API                      |
+| `web/pages/api/playground/batches/[id]/stream.ts` | SSE 流 API                    |
+| `web/pages/api/playground/batches/[id]/cancel.ts` | 取消 API                      |
 
 **修改文件清单**
 
-| 文件 | 改动 |
-|------|------|
-| `web/components/Layout/nav-items.ts` | 新增 `scenarios`、`batches` 路由 |
-| `web/components/Layout/Navbar.tsx` | 新增 Scenarios、Batch Runs 导航条目（展开 + 折叠） |
+| 文件                                 | 改动                                               |
+| ------------------------------------ | -------------------------------------------------- |
+| `web/components/Layout/nav-items.ts` | 新增 `scenarios`、`batches` 路由                   |
+| `web/components/Layout/Navbar.tsx`   | 新增 Scenarios、Batch Runs 导航条目（展开 + 折叠） |

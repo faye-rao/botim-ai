@@ -26,20 +26,17 @@ export interface SipPhoneProps {
 // ── Constants ─────────────────────────────────────────────────────────────────
 
 const STATUS_COLOR: Record<SipStatus, string> = {
-  loading:      "#86909C",
+  loading: "#86909C",
   unconfigured: "#86909C",
-  registering:  "#0091FF",
-  registered:   "#30D158",
-  calling:      "#0091FF",
-  "in-call":    "#30D158",
-  ended:        "#86909C",
-  error:        "#FF4245",
+  registering: "#0091FF",
+  registered: "#30D158",
+  calling: "#0091FF",
+  "in-call": "#30D158",
+  ended: "#86909C",
+  error: "#FF4245",
 };
 
-const FALLBACK_ICE = [
-  { urls: "stun:stun.l.google.com:19302" },
-  { urls: "stun:stun1.l.google.com:19302" },
-];
+const FALLBACK_ICE = [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }];
 
 // ── JsSIP loader ─────────────────────────────────────────────────────────────
 
@@ -72,26 +69,26 @@ function computeLevel(buf: Uint8Array): number {
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export default function SipPhone({ onCallStart, onCallEnd }: SipPhoneProps) {
-  const [status, setStatus]             = useState<SipStatus>("loading");
-  const [errorMsg, setErrorMsg]         = useState<string | null>(null);
-  const [callMs, setCallMs]             = useState(0);
-  const [destExt, setDestExt]           = useState("9000");
-  const [micLevel, setMicLevel]         = useState(0);
-  const [remoteLevel, setRemoteLevel]   = useState(0);
-  const [callStats, setCallStats]       = useState("");
-  const [log, setLog]                   = useState<LogEntry[]>([]);
+  const [status, setStatus] = useState<SipStatus>("loading");
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [callMs, setCallMs] = useState(0);
+  const [destExt, setDestExt] = useState("9000");
+  const [micLevel, setMicLevel] = useState(0);
+  const [remoteLevel, setRemoteLevel] = useState(0);
+  const [callStats, setCallStats] = useState("");
+  const [log, setLog] = useState<LogEntry[]>([]);
 
-  const credsRef         = useRef<ConfiguredCreds | null>(null);
-  const uaRef            = useRef<any>(null);
-  const sessionRef       = useRef<any>(null);
-  const remoteAudioRef   = useRef<HTMLAudioElement | null>(null);
-  const callStartRef     = useRef<number | null>(null);
-  const timerRef         = useRef<ReturnType<typeof setInterval> | null>(null);
-  const levelTimerRef    = useRef<ReturnType<typeof setInterval> | null>(null);
-  const statsTimerRef    = useRef<ReturnType<typeof setInterval> | null>(null);
-  const micCtxRef        = useRef<AudioContext | null>(null);
-  const micAnalyserRef   = useRef<AnalyserNode | null>(null);
-  const remoteCtxRef     = useRef<AudioContext | null>(null);
+  const credsRef = useRef<ConfiguredCreds | null>(null);
+  const uaRef = useRef<any>(null);
+  const sessionRef = useRef<any>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
+  const callStartRef = useRef<number | null>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const levelTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const statsTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const micCtxRef = useRef<AudioContext | null>(null);
+  const micAnalyserRef = useRef<AnalyserNode | null>(null);
+  const remoteCtxRef = useRef<AudioContext | null>(null);
   const remoteAnalyserRef = useRef<AnalyserNode | null>(null);
 
   function addLog(text: string, cls: LogEntry["cls"] = "info") {
@@ -107,14 +104,20 @@ export default function SipPhone({ onCallStart, onCallEnd }: SipPhoneProps) {
       .then((r) => r.json() as Promise<SipCredentialsResponse>)
       .then((data) => {
         if (cancelled) return;
-        if (!data.configured) { setStatus("unconfigured"); return; }
+        if (!data.configured) {
+          setStatus("unconfigured");
+          return;
+        }
         credsRef.current = data;
         const ext = data.destination.replace(/^sip:(\S+?)@.*$/, "$1");
         setDestExt(ext);
         initUA(data);
       })
       .catch(() => {
-        if (!cancelled) { setStatus("error"); setErrorMsg("Failed to load SIP config"); }
+        if (!cancelled) {
+          setStatus("error");
+          setErrorMsg("Failed to load SIP config");
+        }
       });
 
     return () => {
@@ -130,12 +133,17 @@ export default function SipPhone({ onCallStart, onCallEnd }: SipPhoneProps) {
     if (status === "in-call") {
       timerRef.current = setInterval(
         () => setCallMs(callStartRef.current ? Date.now() - callStartRef.current : 0),
-        500,
+        500
       );
     } else {
-      if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
     }
-    return () => { if (timerRef.current) clearInterval(timerRef.current); };
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
   }, [status]);
 
   // ── JsSIP UA init ─────────────────────────────────────────────────────────
@@ -160,23 +168,32 @@ export default function SipPhone({ onCallStart, onCallEnd }: SipPhoneProps) {
 
       const socket = new JsSIP.WebSocketInterface(creds.wsServer);
       const ua = new JsSIP.UA({
-        sockets:          [socket],
-        uri:              creds.sipUri,
-        password:         creds.password,
-        register:         true,
+        sockets: [socket],
+        uri: creds.sipUri,
+        password: creds.password,
+        register: true,
         register_expires: 60,
-        session_timers:   false,
+        session_timers: false,
       });
 
-      ua.on("connecting",         () => addLog("WS 连接中…"));
-      ua.on("connected",          () => { addLog("WS 已连接", "ok"); setStatus("registering"); });
-      ua.on("disconnected",       () => {
+      ua.on("connecting", () => addLog("WS 连接中…"));
+      ua.on("connected", () => {
+        addLog("WS 已连接", "ok");
+        setStatus("registering");
+      });
+      ua.on("disconnected", () => {
         addLog("WS 断开", "err");
         setStatus("error");
         setErrorMsg("WebSocket disconnected");
       });
-      ua.on("registered",         () => { addLog("SIP 注册成功", "ok"); setStatus("registered"); });
-      ua.on("unregistered",       () => { addLog("SIP 已注销"); if (uaRef.current) setStatus("registering"); });
+      ua.on("registered", () => {
+        addLog("SIP 注册成功", "ok");
+        setStatus("registered");
+      });
+      ua.on("unregistered", () => {
+        addLog("SIP 已注销");
+        if (uaRef.current) setStatus("registering");
+      });
       ua.on("registrationFailed", (e: any) => {
         const msg = `注册失败: ${e.cause ?? "unknown"}`;
         addLog(msg, "err");
@@ -237,24 +254,39 @@ export default function SipPhone({ onCallStart, onCallEnd }: SipPhoneProps) {
     statsTimerRef.current = setInterval(async () => {
       try {
         const stats = await pc.getStats();
-        let inb: any = null, out: any = null;
+        let inb: any = null,
+          out: any = null;
         stats.forEach((r: any) => {
-          if (r.type === "inbound-rtp"  && r.kind === "audio") inb = r;
+          if (r.type === "inbound-rtp" && r.kind === "audio") inb = r;
           if (r.type === "outbound-rtp" && r.kind === "audio") out = r;
         });
         setCallStats(
           `↑${out?.packetsSent ?? 0}pkt  ↓${inb?.packetsReceived ?? 0}pkt  ` +
-          `jitter ${(inb?.jitter ?? 0).toFixed(3)}s  loss ${inb?.packetsLost ?? 0}`,
+            `jitter ${(inb?.jitter ?? 0).toFixed(3)}s  loss ${inb?.packetsLost ?? 0}`
         );
       } catch {}
     }, 2000);
   }
 
   function cleanupAudio() {
-    if (levelTimerRef.current)  { clearInterval(levelTimerRef.current);  levelTimerRef.current = null; }
-    if (statsTimerRef.current)  { clearInterval(statsTimerRef.current);  statsTimerRef.current = null; }
-    if (micCtxRef.current)      { micCtxRef.current.close();      micCtxRef.current = null;      micAnalyserRef.current = null; }
-    if (remoteCtxRef.current)   { remoteCtxRef.current.close();   remoteCtxRef.current = null;   remoteAnalyserRef.current = null; }
+    if (levelTimerRef.current) {
+      clearInterval(levelTimerRef.current);
+      levelTimerRef.current = null;
+    }
+    if (statsTimerRef.current) {
+      clearInterval(statsTimerRef.current);
+      statsTimerRef.current = null;
+    }
+    if (micCtxRef.current) {
+      micCtxRef.current.close();
+      micCtxRef.current = null;
+      micAnalyserRef.current = null;
+    }
+    if (remoteCtxRef.current) {
+      remoteCtxRef.current.close();
+      remoteCtxRef.current = null;
+      remoteAnalyserRef.current = null;
+    }
     setMicLevel(0);
     setRemoteLevel(0);
     setCallStats("");
@@ -265,20 +297,20 @@ export default function SipPhone({ onCallStart, onCallEnd }: SipPhoneProps) {
 
   function startCall() {
     const creds = credsRef.current;
-    const ua    = uaRef.current;
+    const ua = uaRef.current;
     if (!creds || !ua) return;
 
     const domain = creds.sipUri.split("@")[1] ?? "";
-    const ext    = destExt.trim() || "9000";
-    const dest   = `sip:${ext}@${domain}`;
+    const ext = destExt.trim() || "9000";
+    const dest = `sip:${ext}@${domain}`;
 
     setStatus("calling");
     setErrorMsg(null);
     addLog(`呼叫 ${ext}`);
 
     const session = ua.call(dest, {
-      mediaConstraints:    { audio: true, video: false },
-      pcConfig:            { iceServers: creds.iceServers?.length ? creds.iceServers : FALLBACK_ICE },
+      mediaConstraints: { audio: true, video: false },
+      pcConfig: { iceServers: creds.iceServers?.length ? creds.iceServers : FALLBACK_ICE },
       rtcOfferConstraints: { offerToReceiveAudio: true },
     });
     sessionRef.current = session;
@@ -296,15 +328,12 @@ export default function SipPhone({ onCallStart, onCallEnd }: SipPhoneProps) {
         startRemoteMeter(stream);
       });
       pc.addEventListener("iceconnectionstatechange", () => {
-        addLog(
-          `ICE: ${pc.iceConnectionState}`,
-          pc.iceConnectionState === "failed" ? "err" : "info",
-        );
+        addLog(`ICE: ${pc.iceConnectionState}`, pc.iceConnectionState === "failed" ? "err" : "info");
       });
     }
 
-    session.on("progress",  () => addLog("呼叫进行中 (180/183)"));
-    session.on("accepted",  () => addLog("对端接受 (200 OK)", "ok"));
+    session.on("progress", () => addLog("呼叫进行中 (180/183)"));
+    session.on("accepted", () => addLog("对端接受 (200 OK)", "ok"));
 
     session.on("confirmed", () => {
       callStartRef.current = Date.now();
@@ -316,7 +345,10 @@ export default function SipPhone({ onCallStart, onCallEnd }: SipPhoneProps) {
       const activePc: RTCPeerConnection | undefined = session.connection;
       if (activePc) {
         for (const s of activePc.getSenders()) {
-          if (s.track?.kind === "audio") { startMicMeter(new MediaStream([s.track])); break; }
+          if (s.track?.kind === "audio") {
+            startMicMeter(new MediaStream([s.track]));
+            break;
+          }
         }
         startStatsLoop(activePc);
       }
@@ -345,14 +377,20 @@ export default function SipPhone({ onCallStart, onCallEnd }: SipPhoneProps) {
 
   function hangup() {
     addLog("主动挂断");
-    try { sessionRef.current?.terminate(); } catch {}
+    try {
+      sessionRef.current?.terminate();
+    } catch {}
   }
 
   function cleanup() {
     cleanupAudio();
     if (timerRef.current) clearInterval(timerRef.current);
-    try { sessionRef.current?.terminate(); } catch {}
-    try { uaRef.current?.stop(); } catch {}
+    try {
+      sessionRef.current?.terminate();
+    } catch {}
+    try {
+      uaRef.current?.stop();
+    } catch {}
     uaRef.current = null;
     sessionRef.current = null;
   }
@@ -362,7 +400,9 @@ export default function SipPhone({ onCallStart, onCallEnd }: SipPhoneProps) {
   if (status === "unconfigured") {
     return (
       <Box p={12} style={{ background: "#F7F8FA", borderRadius: 8, border: "1px solid #E5E6EB" }}>
-        <Text size="sm" fw={500} c="#1D2129" mb={6}>SIP 未配置</Text>
+        <Text size="sm" fw={500} c="#1D2129" mb={6}>
+          SIP 未配置
+        </Text>
         <Text size="xs" c="#86909C" style={{ fontFamily: "monospace", lineHeight: "20px", whiteSpace: "pre" }}>
           {`在 .env.local 中设置：\nSIP_WS_SERVER=wss://host:7443\nSIP_DOMAIN=host\nSIP_USER=playground\nSIP_PASSWORD=secret\nSIP_DESTINATION=9000`}
         </Text>
@@ -371,17 +411,17 @@ export default function SipPhone({ onCallStart, onCallEnd }: SipPhoneProps) {
   }
 
   const statusLabel: Record<SipStatus, string> = {
-    loading:      "加载中…",
+    loading: "加载中…",
     unconfigured: "未配置",
-    registering:  "注册中…",
-    registered:   "就绪",
-    calling:      "呼叫中…",
-    "in-call":    fmtDuration(callMs),
-    ended:        `通话结束 · ${fmtDuration(callMs)}`,
-    error:        errorMsg ?? "错误",
+    registering: "注册中…",
+    registered: "就绪",
+    calling: "呼叫中…",
+    "in-call": fmtDuration(callMs),
+    ended: `通话结束 · ${fmtDuration(callMs)}`,
+    error: errorMsg ?? "错误",
   };
 
-  const isInCall  = status === "in-call";
+  const isInCall = status === "in-call";
   const isCalling = status === "calling";
 
   return (
@@ -393,25 +433,33 @@ export default function SipPhone({ onCallStart, onCallEnd }: SipPhoneProps) {
       {isInCall && (
         <Stack gap={4}>
           <Group gap={8} align="center">
-            <Text size="xs" c="#86909C" style={{ width: 52, textAlign: "right", flexShrink: 0 }}>麦克风</Text>
+            <Text size="xs" c="#86909C" style={{ width: 52, textAlign: "right", flexShrink: 0 }}>
+              麦克风
+            </Text>
             <Box style={{ flex: 1, height: 6, background: "#E5E6EB", borderRadius: 3, overflow: "hidden" }}>
-              <Box style={{
-                width: `${micLevel}%`,
-                height: "100%",
-                background: "linear-gradient(90deg,#4caf50,#ffeb3b,#f44336)",
-                transition: "width 0.1s",
-              }} />
+              <Box
+                style={{
+                  width: `${micLevel}%`,
+                  height: "100%",
+                  background: "linear-gradient(90deg,#4caf50,#ffeb3b,#f44336)",
+                  transition: "width 0.1s",
+                }}
+              />
             </Box>
           </Group>
           <Group gap={8} align="center">
-            <Text size="xs" c="#86909C" style={{ width: 52, textAlign: "right", flexShrink: 0 }}>远端</Text>
+            <Text size="xs" c="#86909C" style={{ width: 52, textAlign: "right", flexShrink: 0 }}>
+              远端
+            </Text>
             <Box style={{ flex: 1, height: 6, background: "#E5E6EB", borderRadius: 3, overflow: "hidden" }}>
-              <Box style={{
-                width: `${remoteLevel}%`,
-                height: "100%",
-                background: "linear-gradient(90deg,#4caf50,#ffeb3b,#f44336)",
-                transition: "width 0.1s",
-              }} />
+              <Box
+                style={{
+                  width: `${remoteLevel}%`,
+                  height: "100%",
+                  background: "linear-gradient(90deg,#4caf50,#ffeb3b,#f44336)",
+                  transition: "width 0.1s",
+                }}
+              />
             </Box>
           </Group>
           {callStats && (
@@ -458,15 +506,14 @@ export default function SipPhone({ onCallStart, onCallEnd }: SipPhoneProps) {
       </Group>
 
       {status === "error" && errorMsg && (
-        <Text size="xs" c="red" ta="center" maw={300} style={{ alignSelf: "center" }}>{errorMsg}</Text>
+        <Text size="xs" c="red" ta="center" maw={300} style={{ alignSelf: "center" }}>
+          {errorMsg}
+        </Text>
       )}
 
       {/* Compact log */}
       {log.length > 0 && (
-        <Box
-          p={6}
-          style={{ background: "#1e1e1e", borderRadius: 4, maxHeight: 78, overflowY: "auto" }}
-        >
+        <Box p={6} style={{ background: "#1e1e1e", borderRadius: 4, maxHeight: 78, overflowY: "auto" }}>
           {log.slice(-6).map((entry, i) => (
             <Text
               key={i}

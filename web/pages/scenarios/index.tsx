@@ -1,16 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  Box,
-  Button,
-  Card,
-  Group,
-  Modal,
-  Select,
-  Stack,
-  Text,
-  TextInput,
-  Textarea,
-} from "@mantine/core";
+import { Box, Button, Card, Group, Modal, Select, Stack, Text, TextInput, Textarea } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import {
   SCENARIO_LIST,
@@ -127,12 +116,7 @@ function ScenarioCard({ scenario, onDelete }: { scenario: Scenario; onDelete?: (
         }}
       >
         {onDelete && (
-          <Button
-            size="xs"
-            variant="subtle"
-            color="red"
-            onClick={() => onDelete(scenario)}
-          >
+          <Button size="xs" variant="subtle" color="red" onClick={() => onDelete(scenario)}>
             Delete
           </Button>
         )}
@@ -227,7 +211,11 @@ function NewScenarioModal({
     <Modal
       opened={opened}
       onClose={handleClose}
-      title={<Text fw={600} size="sm">New Scenario</Text>}
+      title={
+        <Text fw={600} size="sm">
+          New Scenario
+        </Text>
+      }
       size="md"
     >
       <Stack gap={12}>
@@ -316,7 +304,11 @@ function NewScenarioModal({
           onChange={(e) => setSuccessHint(e.currentTarget.value)}
         />
 
-        {error && <Text size="xs" c="red">{error}</Text>}
+        {error && (
+          <Text size="xs" c="red">
+            {error}
+          </Text>
+        )}
 
         <Group justify="flex-end" gap={8} mt={4}>
           <Button
@@ -344,7 +336,7 @@ export default function ScenariosPage() {
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
   const [customScenarios, setCustomScenarios] = useState<Scenario[]>([]);
   const [hiddenBuiltinIds, setHiddenBuiltinIds] = useState<string[]>([]);
-  const [modalOpen, { open: openModal, close: closeModal }] = useDisclosure(false);
+  const [modalOpen, { close: closeModal }] = useDisclosure(false);
   const [pendingDelete, setPendingDelete] = useState<Scenario | null>(null);
 
   useEffect(() => {
@@ -399,13 +391,18 @@ export default function ScenariosPage() {
       <Modal
         opened={!!pendingDelete}
         onClose={() => setPendingDelete(null)}
-        title={<Text fw={600} size="sm">Confirm Deletion</Text>}
+        title={
+          <Text fw={600} size="sm">
+            Confirm Deletion
+          </Text>
+        }
         size="sm"
         centered
       >
         <Stack gap={14}>
           <Text size="sm" c="#4E5969">
-            Delete scenario "<strong style={{ color: "#1D2129" }}>{pendingDelete?.name}</strong>"? This cannot be undone.
+            Delete scenario "<strong style={{ color: "#1D2129" }}>{pendingDelete?.name}</strong>"? This cannot be
+            undone.
           </Text>
           <Group justify="flex-end" gap={8}>
             <Button
@@ -441,11 +438,6 @@ export default function ScenariosPage() {
           </Text>
         </div>
         {/* Add button hidden for now */}
-        {false && (
-          <Button size="sm" style={{ background: "#1C1C1C", color: "#fff" }} onClick={openModal}>
-            + Add
-          </Button>
-        )}
       </Group>
 
       {/* Filter bar */}
@@ -503,11 +495,7 @@ export default function ScenariosPage() {
       ) : (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 16 }}>
           {filtered.map((s) => (
-            <ScenarioCard
-              key={s.id}
-              scenario={s}
-              onDelete={setPendingDelete}
-            />
+            <ScenarioCard key={s.id} scenario={s} onDelete={setPendingDelete} />
           ))}
         </div>
       )}

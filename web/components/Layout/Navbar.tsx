@@ -27,7 +27,9 @@ function NavItems({ onClose }: { onClose: () => void }) {
         label="Playground"
         childrenOffset={28}
         leftSection={<Image src={TerminalSquareIcon} alt="Playground" width={16} height={16} />}
-        active={pathname.startsWith("/playground") || pathname.startsWith("/scenarios") || pathname.startsWith("/batches")}
+        active={
+          pathname.startsWith("/playground") || pathname.startsWith("/scenarios") || pathname.startsWith("/batches")
+        }
         defaultOpened
       >
         <NavLink

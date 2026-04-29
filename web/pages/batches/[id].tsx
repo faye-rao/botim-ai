@@ -1,18 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  Badge,
-  Box,
-  Button,
-  Card,
-  Group,
-  Loader,
-  Progress,
-  ScrollArea,
-  Stack,
-  Table,
-  Text,
-  Tooltip,
-} from "@mantine/core";
+import { Box, Button, Card, Group, Loader, Progress, ScrollArea, Stack, Table, Text, Tooltip } from "@mantine/core";
 import { DonutChart } from "@mantine/charts";
 import Link from "next/link";
 import { useRouter } from "next/router";
@@ -21,35 +8,47 @@ import { SCENARIO_CATALOG } from "../../lib/scenarios";
 
 function BotimTag({ bg, color, children }: { bg: string; color: string; children: React.ReactNode }) {
   return (
-    <span style={{ background: bg, color, borderRadius: 4, padding: "2px 8px", fontSize: 12, fontWeight: 500, lineHeight: "20px", display: "inline-block", whiteSpace: "nowrap" }}>
+    <span
+      style={{
+        background: bg,
+        color,
+        borderRadius: 4,
+        padding: "2px 8px",
+        fontSize: 12,
+        fontWeight: 500,
+        lineHeight: "20px",
+        display: "inline-block",
+        whiteSpace: "nowrap",
+      }}
+    >
       {children}
     </span>
   );
 }
 
 const STATUS_STYLE: Record<string, { bg: string; color: string }> = {
-  running:   { bg: "#E6F4FF", color: "#0091FF" },
+  running: { bg: "#E6F4FF", color: "#0091FF" },
   completed: { bg: "#EAFAEE", color: "#30D158" },
-  errored:   { bg: "#FFECEC", color: "#FF4245" },
-  aborted:   { bg: "#FFF4EA", color: "#FF9230" },
+  errored: { bg: "#FFECEC", color: "#FF4245" },
+  aborted: { bg: "#FFF4EA", color: "#FF9230" },
 };
 
 const BATCH_STATUS_STYLE: Record<string, { bg: string; color: string }> = {
-  queued:    { bg: "#F2F3F5", color: "#86909C" },
-  running:   { bg: "#E6F4FF", color: "#0091FF" },
+  queued: { bg: "#F2F3F5", color: "#86909C" },
+  running: { bg: "#E6F4FF", color: "#0091FF" },
   completed: { bg: "#EAFAEE", color: "#30D158" },
-  errored:   { bg: "#FFECEC", color: "#FF4245" },
+  errored: { bg: "#FFECEC", color: "#FF4245" },
   cancelled: { bg: "#FFF4EA", color: "#FF9230" },
 };
 
 const FAILURE_COLORS: Record<string, string> = {
-  misroute:      "#6D7CFF",
-  missing_data:  "#FF9230",
-  tool_error:    "#FF4245",
+  misroute: "#6D7CFF",
+  missing_data: "#FF9230",
+  tool_error: "#FF4245",
   hallucination: "#A855F7",
-  timeout:       "#F59E0B",
+  timeout: "#F59E0B",
   infinite_loop: "#EF4444",
-  other:         "#86909C",
+  other: "#86909C",
 };
 
 function srColor(sr: number) {
@@ -156,14 +155,17 @@ export default function BatchDetailPage() {
 
     es.addEventListener("batch.completed", (e) => {
       const data = JSON.parse(e.data);
-      setBatch((prev) => prev ? { ...prev, status: data.status, aggregate: data.aggregate } : prev);
+      setBatch((prev) => (prev ? { ...prev, status: data.status, aggregate: data.aggregate } : prev));
       if (data.aggregate) setAgg(data.aggregate);
       es.close();
     });
 
     es.onerror = () => es.close();
 
-    return () => { es.close(); esRef.current = null; };
+    return () => {
+      es.close();
+      esRef.current = null;
+    };
   }, [id]);
 
   const handleCancel = async () => {
@@ -171,7 +173,7 @@ export default function BatchDetailPage() {
     setCancelling(true);
     try {
       await fetch(`/api/playground/batches/${id}/cancel`, { method: "POST" });
-      setBatch((prev) => prev ? { ...prev, status: "cancelled" } : prev);
+      setBatch((prev) => (prev ? { ...prev, status: "cancelled" } : prev));
     } finally {
       setCancelling(false);
     }
@@ -179,7 +181,9 @@ export default function BatchDetailPage() {
 
   if (loading) {
     return (
-      <Group justify="center" pt="xl"><Loader size="sm" /></Group>
+      <Group justify="center" pt="xl">
+        <Loader size="sm" />
+      </Group>
     );
   }
 
@@ -187,7 +191,9 @@ export default function BatchDetailPage() {
     return (
       <Stack align="center" pt="xl" gap={8}>
         <Text c="#86909C">Batch run not found.</Text>
-        <Button component={Link} href="/batches" size="sm" variant="default">← Back to Batches</Button>
+        <Button component={Link} href="/batches" size="sm" variant="default">
+          ← Back to Batches
+        </Button>
       </Stack>
     );
   }
@@ -200,19 +206,24 @@ export default function BatchDetailPage() {
   const srC = srValue != null ? srColor(srValue) : null;
 
   // Donut chart data
-  const donutData = agg && Object.keys(agg.failureDistribution).length > 0
-    ? Object.entries(agg.failureDistribution).map(([reason, count]) => ({
-        name: reason,
-        value: count,
-        color: FAILURE_COLORS[reason] ?? "#86909C",
-      }))
-    : null;
+  const donutData =
+    agg && Object.keys(agg.failureDistribution).length > 0
+      ? Object.entries(agg.failureDistribution).map(([reason, count]) => ({
+          name: reason,
+          value: count,
+          color: FAILURE_COLORS[reason] ?? "#86909C",
+        }))
+      : null;
 
   return (
     <Stack gap={20}>
       {/* Breadcrumb */}
       <Group gap={6}>
-        <Text component={Link} href="/batches" style={{ fontSize: 14, color: "#4E5969", textDecoration: "none", cursor: "pointer" }}>
+        <Text
+          component={Link}
+          href="/batches"
+          style={{ fontSize: 14, color: "#4E5969", textDecoration: "none", cursor: "pointer" }}
+        >
           Batch Runs
         </Text>
         <Text style={{ fontSize: 14, color: "#C9CDD4" }}>/</Text>
@@ -226,10 +237,13 @@ export default function BatchDetailPage() {
             <Text style={{ fontSize: 20, fontWeight: 600, color: "#1D2129", lineHeight: "28px" }}>
               {batch.tag ? `Batch: ${batch.tag}` : `Batch Run`}
             </Text>
-            <BotimTag bg={batchSt.bg} color={batchSt.color}>{batch.status}</BotimTag>
+            <BotimTag bg={batchSt.bg} color={batchSt.color}>
+              {batch.status}
+            </BotimTag>
           </Group>
           <Text style={{ fontSize: 13, color: "#86909C" }}>
-            {batch.agentVersion} · {batch.persona} persona · {batch.concurrency}x concurrency · started {new Date(batch.startedAt).toLocaleString()}
+            {batch.agentVersion} · {batch.persona} persona · {batch.concurrency}x concurrency · started{" "}
+            {new Date(batch.startedAt).toLocaleString()}
           </Text>
         </Stack>
         {(batch.status === "running" || batch.status === "queued") && (
@@ -284,18 +298,23 @@ export default function BatchDetailPage() {
           <Text style={{ fontSize: 12, color: "#86909C", marginBottom: 6 }}>Failure Distribution</Text>
           {donutData ? (
             <Group gap={8} align="flex-start">
-              <DonutChart
-                data={donutData}
-                size={80}
-                thickness={14}
-                withTooltip
-                tooltipDataSource="segment"
-              />
+              <DonutChart data={donutData} size={80} thickness={14} withTooltip tooltipDataSource="segment" />
               <Stack gap={3} style={{ flex: 1 }}>
                 {donutData.map((d) => (
                   <Group key={d.name} gap={4}>
-                    <Box style={{ width: 8, height: 8, borderRadius: 2, background: d.color, flexShrink: 0, marginTop: 2 }} />
-                    <Text style={{ fontSize: 11, color: "#4E5969" }}>{d.name} ({d.value})</Text>
+                    <Box
+                      style={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: 2,
+                        background: d.color,
+                        flexShrink: 0,
+                        marginTop: 2,
+                      }}
+                    />
+                    <Text style={{ fontSize: 11, color: "#4E5969" }}>
+                      {d.name} ({d.value})
+                    </Text>
                   </Group>
                 ))}
               </Stack>
@@ -354,7 +373,9 @@ export default function BatchDetailPage() {
                     </Table.Td>
                     <Table.Td>
                       <Group gap={4}>
-                        <BotimTag bg={st.bg} color={st.color}>{r.status}</BotimTag>
+                        <BotimTag bg={st.bg} color={st.color}>
+                          {r.status}
+                        </BotimTag>
                         {r.status === "running" && <Loader size={10} />}
                       </Group>
                     </Table.Td>
@@ -362,11 +383,15 @@ export default function BatchDetailPage() {
                       {r.success === null ? (
                         <Text style={{ fontSize: 12, color: "#86909C" }}>—</Text>
                       ) : r.success ? (
-                        <BotimTag bg="#EAFAEE" color="#30D158">PASS</BotimTag>
+                        <BotimTag bg="#EAFAEE" color="#30D158">
+                          PASS
+                        </BotimTag>
                       ) : (
                         <Tooltip label={r.failureReason ?? "unknown"} withArrow>
                           <span>
-                            <BotimTag bg="#FFECEC" color="#FF4245">FAIL</BotimTag>
+                            <BotimTag bg="#FFECEC" color="#FF4245">
+                              FAIL
+                            </BotimTag>
                           </span>
                         </Tooltip>
                       )}
@@ -377,8 +402,18 @@ export default function BatchDetailPage() {
                       </Text>
                     </Table.Td>
                     <Table.Td style={{ maxWidth: 360 }}>
-                      <Text style={{ fontSize: 12, color: "#4E5969", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        {r.agentResponse ? `"${r.agentResponse.slice(0, 120)}${r.agentResponse.length > 120 ? "…" : ""}"` : "—"}
+                      <Text
+                        style={{
+                          fontSize: 12,
+                          color: "#4E5969",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {r.agentResponse
+                          ? `"${r.agentResponse.slice(0, 120)}${r.agentResponse.length > 120 ? "…" : ""}"`
+                          : "—"}
                       </Text>
                     </Table.Td>
                   </Table.Tr>
@@ -431,9 +466,7 @@ export default function BatchDetailPage() {
                         </Text>
                       </Table.Td>
                       <Table.Td>
-                        <Text style={{ fontSize: 12, color: "#86909C" }}>
-                          {entry.lastFailureReason ?? "—"}
-                        </Text>
+                        <Text style={{ fontSize: 12, color: "#86909C" }}>{entry.lastFailureReason ?? "—"}</Text>
                       </Table.Td>
                     </Table.Tr>
                   );

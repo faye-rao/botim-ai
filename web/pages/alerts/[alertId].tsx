@@ -336,10 +336,7 @@ function TurnBubble({
 
 function GuardrailAnalysis({ alert }: { alert: AlertDetail }) {
   return (
-    <Card
-      withBorder
-      style={{ borderLeft: "3px solid #011ee6" }}
-    >
+    <Card withBorder style={{ borderLeft: "3px solid #011ee6" }}>
       <Card.Section p="16px 20px 0">
         <Text fw={600} c="#1D2129">
           Guardrail Analysis

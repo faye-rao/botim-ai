@@ -4,15 +4,15 @@
 
 ## 1. 现有语音栈 vs 新方案对比
 
-| 维度 | 现有 (LiveKit) | 新增 (SIP/FreeSWITCH) |
-|---|---|---|
-| 传输协议 | WebRTC via LiveKit Room | SIP over WebSocket (RFC 7118) |
-| 信令 | LiveKit 私有协议 | 标准 SIP (REGISTER / INVITE / BYE) |
-| 媒体 | LiveKit 管理 DTLS-SRTP | 浏览器直接协商 WebRTC + ICE |
-| 服务端 | LiveKit Server + Python Agent | FreeSWITCH (`mod_verto` / `mod_sofia`) |
-| STT / TTS | ElevenLabs / Azure via LiveKit Agent | 需要 MRCP 或 ESL 桥接 |
-| AI 对接 | LangGraph via DataChannel 事件 | ESL 事件监听 + 桥接现有 FastAPI |
-| 前端库 | `@livekit/components-react` | `jssip`（22 KB，无额外依赖） |
+| 维度      | 现有 (LiveKit)                       | 新增 (SIP/FreeSWITCH)                  |
+| --------- | ------------------------------------ | -------------------------------------- |
+| 传输协议  | WebRTC via LiveKit Room              | SIP over WebSocket (RFC 7118)          |
+| 信令      | LiveKit 私有协议                     | 标准 SIP (REGISTER / INVITE / BYE)     |
+| 媒体      | LiveKit 管理 DTLS-SRTP               | 浏览器直接协商 WebRTC + ICE            |
+| 服务端    | LiveKit Server + Python Agent        | FreeSWITCH (`mod_verto` / `mod_sofia`) |
+| STT / TTS | ElevenLabs / Azure via LiveKit Agent | 需要 MRCP 或 ESL 桥接                  |
+| AI 对接   | LangGraph via DataChannel 事件       | ESL 事件监听 + 桥接现有 FastAPI        |
+| 前端库    | `@livekit/components-react`          | `jssip`（22 KB，无额外依赖）           |
 
 ---
 
@@ -51,11 +51,11 @@
 
 ### 3.1 前端 `web/` — 可独立交付
 
-| 文件 | 改动内容 |
-|---|---|
+| 文件                               | 改动内容                                           |
+| ---------------------------------- | -------------------------------------------------- |
 | `web/pages/api/sip/credentials.ts` | 新 API 路由，返回 `{ sipUri, password, wsServer }` |
-| `web/components/SipPhone.tsx` | JsSIP 状态机封装组件 |
-| `web/pages/playground.tsx` | Voice tab 增加 SIP Call 按钮，渲染 SipPhone |
+| `web/components/SipPhone.tsx`      | JsSIP 状态机封装组件                               |
+| `web/pages/playground.tsx`         | Voice tab 增加 SIP Call 按钮，渲染 SipPhone        |
 
 **SipPhone 状态机：**
 
@@ -69,6 +69,7 @@ idle
 ```
 
 **前端关键实现：**
+
 - `getUserMedia({ audio: true })` 获取麦克风
 - `JsSIP.UA` 配置 `sockets: [new JsSIP.WebSocketInterface("wss://host:7443")]`
 - `session.connection`（RTCPeerConnection）绑定本地音频轨道
@@ -101,13 +102,14 @@ idle
 ```
 
 **docker-compose 端口暴露：**
+
 ```yaml
 freeswitch:
   image: freeswitch/freeswitch:latest
   ports:
-    - "7443:7443"        # WSS SIP
-    - "5060:5060/udp"    # SIP UDP
-    - "16384-16484:16384-16484/udp"  # RTP media
+    - "7443:7443" # WSS SIP
+    - "5060:5060/udp" # SIP UDP
+    - "16384-16484:16384-16484/udp" # RTP media
 ```
 
 ### 3.3 ESL Bridge — 新后端服务（主要工作量）
@@ -133,32 +135,33 @@ FreeSWITCH ESL 事件
 
 ## 4. 风险矩阵
 
-| 风险 | 等级 | 说明 | 缓解方案 |
-|---|---|---|---|
-| FreeSWITCH 不在现有 docker-compose | 🔴 高 | 必须新增基础设施 | 提供完整 compose 片段 |
-| AI Agent 需要重新对接（非 LiveKit SDK） | 🔴 高 | ESL Bridge 是全新工作量 | Phase 2 独立交付 |
-| WSS TLS 证书 | 🟡 中 | 浏览器强制要求 HTTPS 下用 WSS | Dev 用自签名 + `NODE_TLS_REJECT_UNAUTHORIZED=0` |
-| 音频转写延迟（round-trip > LiveKit） | 🟡 中 | SIP 无内建流式 VAD | 用 ElevenLabs Scribe 实时版降低延迟 |
-| ICE/NAT 穿透（无 TURN） | 🟡 中 | 跨网段通话可能失败 | Dev 局域网跳过；生产配 coturn |
-| 浏览器 WebRTC 兼容性 | 🟢 低 | JsSIP 支持所有现代浏览器 | — |
-| DTLS-SRTP 协商失败 | 🟢 低 | FreeSWITCH 默认支持 | 检查 `rtp-secure-media` 配置 |
+| 风险                                    | 等级  | 说明                          | 缓解方案                                        |
+| --------------------------------------- | ----- | ----------------------------- | ----------------------------------------------- |
+| FreeSWITCH 不在现有 docker-compose      | 🔴 高 | 必须新增基础设施              | 提供完整 compose 片段                           |
+| AI Agent 需要重新对接（非 LiveKit SDK） | 🔴 高 | ESL Bridge 是全新工作量       | Phase 2 独立交付                                |
+| WSS TLS 证书                            | 🟡 中 | 浏览器强制要求 HTTPS 下用 WSS | Dev 用自签名 + `NODE_TLS_REJECT_UNAUTHORIZED=0` |
+| 音频转写延迟（round-trip > LiveKit）    | 🟡 中 | SIP 无内建流式 VAD            | 用 ElevenLabs Scribe 实时版降低延迟             |
+| ICE/NAT 穿透（无 TURN）                 | 🟡 中 | 跨网段通话可能失败            | Dev 局域网跳过；生产配 coturn                   |
+| 浏览器 WebRTC 兼容性                    | 🟢 低 | JsSIP 支持所有现代浏览器      | —                                               |
+| DTLS-SRTP 协商失败                      | 🟢 低 | FreeSWITCH 默认支持           | 检查 `rtp-secure-media` 配置                    |
 
 ---
 
 ## 5. 工作量估算
 
-| 阶段 | 内容 | 估时 | 依赖 |
-|---|---|---|---|
-| **Phase 1** | 前端 softphone UI（JsSIP + 状态机 + credentials API） | 1 天 | FreeSWITCH 测试账号 |
-| **Phase 2** | ESL Bridge + STT/TTS 桥接现有 FastAPI | 2–3 天 | FS 已运行 + ESL 可访问 |
-| **Phase 3** | 流式字幕 + trace 事件 + MetricsPanel 联动 | 1–2 天 | Phase 2 完成 |
-| **基础设施** | FreeSWITCH docker-compose + 账号 + Dialplan | 0.5 天 | 运维权限 |
+| 阶段         | 内容                                                  | 估时   | 依赖                   |
+| ------------ | ----------------------------------------------------- | ------ | ---------------------- |
+| **Phase 1**  | 前端 softphone UI（JsSIP + 状态机 + credentials API） | 1 天   | FreeSWITCH 测试账号    |
+| **Phase 2**  | ESL Bridge + STT/TTS 桥接现有 FastAPI                 | 2–3 天 | FS 已运行 + ESL 可访问 |
+| **Phase 3**  | 流式字幕 + trace 事件 + MetricsPanel 联动             | 1–2 天 | Phase 2 完成           |
+| **基础设施** | FreeSWITCH docker-compose + 账号 + Dialplan           | 0.5 天 | 运维权限               |
 
 ---
 
 ## 6. Phase 1 前端交付物详细设计
 
 ### credentials API
+
 ```typescript
 // GET /api/sip/credentials?sessionId=xxx
 // Response
@@ -171,10 +174,11 @@ FreeSWITCH ESL 事件
 ```
 
 ### SipPhone 组件 props
+
 ```typescript
 interface SipPhoneProps {
   credentials: SipCredentials;
-  destination: string;          // 拨打号码，如 "9000"
+  destination: string; // 拨打号码，如 "9000"
   onCallStart: () => void;
   onCallEnd: (durationMs: number) => void;
   onTranscription: (text: string, isFinal: boolean, isAgent: boolean) => void;
@@ -182,6 +186,7 @@ interface SipPhoneProps {
 ```
 
 ### playground.tsx 改动范围
+
 - Voice tab 新增"协议"切换：`LiveKit` / `SIP`
 - SIP 模式下渲染 `SipPhone` 替换现有 LiveKit 按钮
 - `voiceMetrics.callDurationMs` 由 `onCallEnd` 回调填充（不再依赖 `stopRecording`）

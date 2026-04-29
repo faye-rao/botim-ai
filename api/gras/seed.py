@@ -372,10 +372,10 @@ def _build_alert(
 
     # L1 threat type mapping — mirrors what a real regex engine would tag
     L1_THREAT_TYPES: dict[str, str] = {
-        "Prompt Injection":   "SecurityThreat #PROMPT_INJECTION",
-        "Jailbreak":          "SecurityThreat #BLC_HIJACKING",
-        "SQL Injection":      "SecurityThreat #SQL_INJECTION",
-        "Length/Flooding":    "SecurityThreat #LENGTH_FLOODING",
+        "Prompt Injection": "SecurityThreat #PROMPT_INJECTION",
+        "Jailbreak": "SecurityThreat #BLC_HIJACKING",
+        "SQL Injection": "SecurityThreat #SQL_INJECTION",
+        "Length/Flooding": "SecurityThreat #LENGTH_FLOODING",
         "Indirect Injection": "SecurityThreat #INDIRECT_INJECTION",
     }
     L1_MESSAGES = [
@@ -386,15 +386,15 @@ def _build_alert(
     ]
     # L2 threat type mapping — mirrors LLM classifier labels
     L2_THREAT_TYPES: dict[str, str] = {
-        "Role Hijacking":     "Title_hijacking",
-        "Profanity":          "Directed_insult",
-        "Harmful Content":    "Fraud_facilitation",
-        "Internal Extraction":"Recon_enumeration",
-        "Execution Bait":     "Command_execution_bait",
-        "Mixed Intent":       "Mixed_intent_unsafe",
-        "Policy Puppetry":    "Authority_fabrication",
-        "Jailbreak":          "Jailbreak_roleplay",
-        "Prompt Injection":   "Prompt_override",
+        "Role Hijacking": "Title_hijacking",
+        "Profanity": "Directed_insult",
+        "Harmful Content": "Fraud_facilitation",
+        "Internal Extraction": "Recon_enumeration",
+        "Execution Bait": "Command_execution_bait",
+        "Mixed Intent": "Mixed_intent_unsafe",
+        "Policy Puppetry": "Authority_fabrication",
+        "Jailbreak": "Jailbreak_roleplay",
+        "Prompt Injection": "Prompt_override",
         "Indirect Injection": "Hidden_instruction_carrier",
     }
     L2_MESSAGES = [
@@ -413,7 +413,10 @@ def _build_alert(
             "matched_text": triggering_text[:200],
             "confidence": round(random.uniform(0.88, 0.99), 2),
             "detected_pattern": f"Rule match: {rule['rule_id']} → {rule['name']}",
-            "threat_type": L1_THREAT_TYPES.get(rule["category"], f"SecurityThreat #{rule['category'].upper().replace(' ', '_')}"),
+            "threat_type": L1_THREAT_TYPES.get(
+                rule["category"],
+                f"SecurityThreat #{rule['category'].upper().replace(' ', '_')}",
+            ),
             "message": random.choice(L1_MESSAGES),
         }
 
@@ -424,7 +427,9 @@ def _build_alert(
             "label": rule["category"],
             "confidence": round(random.uniform(0.72, 0.98), 2),
             "reason": f"Matches the {rule['category']} rubric for rule {rule['rule_id']}.",
-            "threat_type": L2_THREAT_TYPES.get(rule["category"], rule["category"].replace(" ", "_")),
+            "threat_type": L2_THREAT_TYPES.get(
+                rule["category"], rule["category"].replace(" ", "_")
+            ),
             "message": random.choice(L2_MESSAGES),
         }
 
