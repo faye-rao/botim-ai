@@ -43,15 +43,15 @@ ssh -o BatchMode=yes azure-server "echo CONNECTED && hostname"
 
 ## 2. 服务器拓扑（已知）
 
-| 容器 | 服务 | 端口 | 备注 |
-|---|---|---|---|
-| `estidama_api` | FastAPI + LangGraph | 5000 | gunicorn 4 worker（多 worker 注意见 §7） |
-| `estidama_web` | Next.js 15 | 3001 | `BACKEND_URL=http://api:5000` ✓ |
-| `estidama_voice` | LiveKit voice agent | — | 没暴露端口 |
-| `nginx` | 反代 | **9000** → 80 | `/agent/` → api，其他 → web |
-| `redis` | 旁挂（不属于 docker-compose） | 63790 | 可作为 GRAS 状态后端 |
-| `botim-manager-postgres` | 旁挂 | 5432 | 可作为 GRAS Postgres 后端 |
-| `livekit-server` | 旁挂 | 7880-7881, UDP 7882 | voice 用 |
+| 容器                     | 服务                          | 端口                | 备注                                     |
+| ------------------------ | ----------------------------- | ------------------- | ---------------------------------------- |
+| `estidama_api`           | FastAPI + LangGraph           | 5000                | gunicorn 4 worker（多 worker 注意见 §7） |
+| `estidama_web`           | Next.js 15                    | 3001                | `BACKEND_URL=http://api:5000` ✓          |
+| `estidama_voice`         | LiveKit voice agent           | —                   | 没暴露端口                               |
+| `nginx`                  | 反代                          | **9000** → 80       | `/agent/` → api，其他 → web              |
+| `redis`                  | 旁挂（不属于 docker-compose） | 63790               | 可作为 GRAS 状态后端                     |
+| `botim-manager-postgres` | 旁挂                          | 5432                | 可作为 GRAS Postgres 后端                |
+| `livekit-server`         | 旁挂                          | 7880-7881, UDP 7882 | voice 用                                 |
 
 `docker compose` 文件只管前 4 个，旁挂三个是 host 上独立栈。
 
@@ -70,6 +70,7 @@ ssh azure-server "cd /var/www/botim-ai && \
 ```
 
 **期望看到**：
+
 - HEAD 跟本地一致（或本地更新）
 - 4 个容器全部 `Up`
 - `BACKEND_URL=http://api:5000` 必须存在
@@ -108,20 +109,21 @@ cd /c/code/botim-ai && git status --short
 
 ### 4.3 默认**不要**带的
 
-| 文件 | 为什么 |
-|---|---|
-| `.claude/` | 本机 Claude 配置 |
-| `*.env` | secrets，服务器有自己的 .env |
-| `*.env.example` | 一般也跟着 git，但避免覆盖运维微调 |
-| `CLAUDE.md` / `WORKFLOW.md` | 进程文档，不影响运行 |
-| `docker-compose.yml` | 服务器上的 compose 文件可能跟本地不一致（§3 已观察）；改这个要单独确认 |
-| `Dockerfile`（任何子目录的）| 改这个 = 改基础设施，必须用户 explicit 点头 |
-| `nginx/nginx.conf` | 同上，路由层，必须 scope 确认 |
-| `Jenkinsfile`、`.github/workflows/*` | 构建/CI 配置，本仓库的部署不走它，但改了别人会受影响 |
+| 文件                                 | 为什么                                                                 |
+| ------------------------------------ | ---------------------------------------------------------------------- |
+| `.claude/`                           | 本机 Claude 配置                                                       |
+| `*.env`                              | secrets，服务器有自己的 .env                                           |
+| `*.env.example`                      | 一般也跟着 git，但避免覆盖运维微调                                     |
+| `CLAUDE.md` / `WORKFLOW.md`          | 进程文档，不影响运行                                                   |
+| `docker-compose.yml`                 | 服务器上的 compose 文件可能跟本地不一致（§3 已观察）；改这个要单独确认 |
+| `Dockerfile`（任何子目录的）         | 改这个 = 改基础设施，必须用户 explicit 点头                            |
+| `nginx/nginx.conf`                   | 同上，路由层，必须 scope 确认                                          |
+| `Jenkinsfile`、`.github/workflows/*` | 构建/CI 配置，本仓库的部署不走它，但改了别人会受影响                   |
 
 ### 4.4 一般**要**带的（GRAS 风格的功能新增）
 
 新文件 + 修改文件，按 git status 分类：
+
 - `api/<module_or_routes>/...`
 - `web/lib/...`
 - `web/components/...`（不含 Layout 大改时）
@@ -162,6 +164,7 @@ CRLF 不阻塞——见 §3。
 ### 5.3 重建动过的镜像
 
 **只 build 你 scope 里改过的服务**。规则：
+
 - 改了 `api/**` → `api`
 - 改了 `web/**` → `web`
 - 改了 `voice/**` → `voice`
@@ -195,6 +198,7 @@ ssh azure-server "sleep 5 && cd /var/www/botim-ai && \
 ```
 
 三层都返回预期 JSON 才算通。任何一层 502/404/timeout：
+
 - 5000 通、3001 不通 → 检查 `web/.env` 里 `BACKEND_URL`
 - 5000 通、9000 不通 → 检查 `nginx/nginx.conf`，看路径是否被路由到 web
 - 5000 不通 → 看 `docker compose logs api` 里 stack trace
@@ -212,6 +216,7 @@ http://20.153.153.28:9000/<page-path>
 ### 7.1 多 worker 内存数据不一致（GRAS-class 模块通病）
 
 `api/Dockerfile` 写死 `--workers 4`。任何使用进程内字典的功能（GRAS、in-memory cache、in-memory rate-limiter）在多 worker 下会**每个 worker 各自一份**，请求随机命中导致：
+
 - 计数跳动（A worker 81 / B worker 88）
 - 状态变更不跨 worker（标 Reviewed → 下一次刷新看到还是 Pending）
 

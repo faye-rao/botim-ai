@@ -22,6 +22,7 @@ cd web && npm run dev
 ```
 
 启动期望：
+
 - [ ] 后端日志出现 `GRAS auto-seed: {'rules': 12, 'sessions': 40, 'alerts': 150, ...}`
 - [ ] 后端日志出现 `Agent graph compiled — ready`
 - [ ] Web 启动后访问 http://localhost:3001 可见 botim-ai 控制台
@@ -30,18 +31,18 @@ cd web && npm run dev
 
 ## 1. 后端 API 烟雾测试（curl 或浏览器）
 
-| 步骤 | 命令 | 期望 |
-|---|---|---|
-| 1.1 | `curl http://localhost:5000/gras/stats` | 返回 `{"pending": ..., "reviewed_today": ...}` |
-| 1.2 | `curl http://localhost:5000/gras/rules` | 12 条规则，含字段 `trigger_count`、`fp_rate_30d` |
-| 1.3 | `curl 'http://localhost:5000/gras/rules?search=PI'` | 返回包含 `RULE_L1_PI_001` 的子集 |
-| 1.4 | `curl 'http://localhost:5000/gras/alerts?review_status=Pending&page_size=5'` | 返回 ≤ 5 条 Pending 告警 |
-| 1.5 | `curl http://localhost:5000/gras/rules/RULE_L1_PI_001` | 200 + `recent_alerts` 数组（≤ 50） |
-| 1.6 | `curl http://localhost:5000/gras/rules/NOPE` | 404 + `{"detail":"Rule not found"}` |
-| 1.7 | 拿 1.4 的某个 alert_id：`curl http://localhost:5000/gras/alerts/<id>` | 200，含完整 `session.turns` 与 `triggering_turn_index` |
-| 1.8 | 同上 alert_id：`curl -X POST http://localhost:5000/gras/alerts/<id>/review -H 'content-type: application/json' -d '{"decision":"Confirmed Risk","comment":"demo"}'` | 200，`review_status="Reviewed"` |
-| 1.9 | 重复 1.8 | **409** + `Alert already reviewed` |
-| 1.10 | `curl -X POST http://localhost:5000/gras/alerts/<id>/review -H 'content-type: application/json' -d '{"decision":"Maybe"}'` | **422**（Pydantic Literal 校验） |
+| 步骤 | 命令                                                                                                                                                                | 期望                                                   |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| 1.1  | `curl http://localhost:5000/gras/stats`                                                                                                                             | 返回 `{"pending": ..., "reviewed_today": ...}`         |
+| 1.2  | `curl http://localhost:5000/gras/rules`                                                                                                                             | 12 条规则，含字段 `trigger_count`、`fp_rate_30d`       |
+| 1.3  | `curl 'http://localhost:5000/gras/rules?search=PI'`                                                                                                                 | 返回包含 `RULE_L1_PI_001` 的子集                       |
+| 1.4  | `curl 'http://localhost:5000/gras/alerts?review_status=Pending&page_size=5'`                                                                                        | 返回 ≤ 5 条 Pending 告警                               |
+| 1.5  | `curl http://localhost:5000/gras/rules/RULE_L1_PI_001`                                                                                                              | 200 + `recent_alerts` 数组（≤ 50）                     |
+| 1.6  | `curl http://localhost:5000/gras/rules/NOPE`                                                                                                                        | 404 + `{"detail":"Rule not found"}`                    |
+| 1.7  | 拿 1.4 的某个 alert_id：`curl http://localhost:5000/gras/alerts/<id>`                                                                                               | 200，含完整 `session.turns` 与 `triggering_turn_index` |
+| 1.8  | 同上 alert_id：`curl -X POST http://localhost:5000/gras/alerts/<id>/review -H 'content-type: application/json' -d '{"decision":"Confirmed Risk","comment":"demo"}'` | 200，`review_status="Reviewed"`                        |
+| 1.9  | 重复 1.8                                                                                                                                                            | **409** + `Alert already reviewed`                     |
+| 1.10 | `curl -X POST http://localhost:5000/gras/alerts/<id>/review -H 'content-type: application/json' -d '{"decision":"Maybe"}'`                                          | **422**（Pydantic Literal 校验）                       |
 
 ---
 
@@ -102,11 +103,13 @@ cd web && npm run dev
 挑一条 Pending 告警进入。
 
 ### 6.1 头部
+
 - [ ] 大标题 = 触发的规则名 + Category + Layer 徽章
 - [ ] 副标题包含 Session ID（mono）+ 相对时间 + Review Status 徽章
 - [ ] Breadcrumbs 含 `Guardrail Review > Alerts > <truncated alert_id>`
 
 ### 6.2 左栏：Session Replay
+
 - [ ] 顶部 header：`<Channel> · Started <relative time>`
 - [ ] User 气泡右对齐、浅蓝底；Assistant 左对齐、白底；System 居中、灰字斜体
 - [ ] 每条气泡显示 turn index（小号灰）+ 角色 + 时间戳（Tooltip 显示绝对时间）
@@ -115,6 +118,7 @@ cd web && npm run dev
 - [ ] 长消息（> 500 字符）显示 `Show more`，点击展开 / 折叠
 
 ### 6.3 右栏 Panel 1 — Guardrail Analysis
+
 - [ ] Triggered Rule：规则名是链接，点击跳到 `/rules/{rule_id}`
 - [ ] Layer 1 Result：若有 → 显示 status / matched_pattern（mono）/ matched_text（高亮）；若无 → 灰字 `L1 did not run.`
 - [ ] Layer 2 Result：若有 → 显示 status / label / confidence（百分号）/ reason；若无 → 灰字 `L2 did not run.`
@@ -122,11 +126,13 @@ cd web && npm run dev
 - [ ] Fallback Message：若非 null，显示蓝色 Blockquote
 
 ### 6.4 右栏 Panel 2 — User Metadata
+
 - [ ] 显示 User ID / Name / Email / Mobile / IP / Channel / Session Started
 - [ ] 右上角小字 `v0: no masking`（PRD §5.6.3 要求显式标注）
 - [ ] Email、Mobile、IP 全部 mono 字体，原值显示
 
 ### 6.5 右栏 Panel 3 — Review & Label（核心评审表单）
+
 - [ ] 两个 Radio.Card：`Confirmed Risk`（红 accent）/ `False Positive`（灰 accent）
 - [ ] **无默认选中**——避免误标
 - [ ] Submit 按钮：未选 decision 时 disabled
@@ -187,18 +193,18 @@ cd web && npm run dev
 
 ## 12. 与 PRD §9 验收清单的映射
 
-| PRD §9 条目 | 本清单 |
-|---|---|
-| seed.py 跑通 | §0、§11 |
-| 两服务起来 + 顶栏 / 侧栏切换 | §0、§2 |
-| 12 条规则 + 默认 trigger_count DESC | §3 |
-| 规则详情显示 rule_logic + 过滤的 alert 列表 | §4 |
-| 过滤条件写入 URL | §3、§5、§7 |
-| Session Detail 触发轮高亮 + 自动滚动 | §6.2 |
-| L1/L2/runtime/fallback 完整 | §6.3 |
-| 提交评审 → flips Reviewed → 跳下一条 | §6.5 |
-| 已评审显示只读摘要 | §6.5 |
-| 10 类别 demo 数据齐全 | §1.4、§3、§5 |
+| PRD §9 条目                                 | 本清单       |
+| ------------------------------------------- | ------------ |
+| seed.py 跑通                                | §0、§11      |
+| 两服务起来 + 顶栏 / 侧栏切换                | §0、§2       |
+| 12 条规则 + 默认 trigger_count DESC         | §3           |
+| 规则详情显示 rule_logic + 过滤的 alert 列表 | §4           |
+| 过滤条件写入 URL                            | §3、§5、§7   |
+| Session Detail 触发轮高亮 + 自动滚动        | §6.2         |
+| L1/L2/runtime/fallback 完整                 | §6.3         |
+| 提交评审 → flips Reviewed → 跳下一条        | §6.5         |
+| 已评审显示只读摘要                          | §6.5         |
+| 10 类别 demo 数据齐全                       | §1.4、§3、§5 |
 
 ---
 

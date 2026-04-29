@@ -28,6 +28,7 @@ __pycache__/
 venv/
 env/
 .venv/
+.conda/
 *.egg-info/
 
 # Node / npm

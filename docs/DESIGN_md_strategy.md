@@ -7,14 +7,14 @@
 
 ## 1. What this is — and isn't
 
-### What `DESIGN.md` *can* do
+### What `DESIGN.md` _can_ do
 
 - Make AI-generated pages **visually consistent**: colors, spacing, typography, radii, shadows all match.
 - Force AI to **use existing component primitives** (`<Card withBorder>`, Mantine `Stack`/`Group`, our `<SelectableCard>`) rather than hand-rolling `<div>` + inline styles.
 - Make **common page archetypes** (list, detail, two-column, form) reproducible from a template.
 - Eliminate ~80 % of the repetitive UI decisions that currently need a human in the loop.
 
-### What `DESIGN.md` *cannot* do
+### What `DESIGN.md` _cannot_ do
 
 - Decide when a **net-new pattern** is needed. If the next feature requires a complex visualization or a novel form interaction, `DESIGN.md` only tells the AI to use what already exists — it can't invent new primitives. A designer still has to draw those.
 - Prevent **homogeneity drift**. Every AI-generated page will share a "feels right but feels samey" texture. Acceptable for an internal tool; risky for an external product surface.
@@ -26,16 +26,16 @@ We accept these limits because they're the cost of getting designer-free pages o
 
 ## 2. Source material we already have
 
-| Source | What it gives | Status |
-|---|---|---|
-| `web/theme.ts` | Mantine theme overrides, NavLink styles | thin (1 component override + font) |
-| `web/pages/playground.tsx` | Two-column layout, message bubbles, trace timeline rows | richest single page |
-| `web/pages/evaluation.tsx` | `<SelectableCard>`, slider + pill input pattern | strong form patterns |
-| `web/pages/analytics/sessions.tsx` | List page template, summary cards, drawer | canonical list-page shape |
-| `web/pages/rules/*`, `web/pages/alerts/*` (GRAS) | Filter-in-URL, table → detail, badge taxonomy | most recent house style |
-| `web/components/gras/Badges.tsx` | Codified badge colour rules | already extracted; reusable |
-| `CLAUDE.md` §"Red lines (code)" + `WORKFLOW.md` §"The never list" | Don't-do rules | already in source |
-| Figma high-fidelity files (a few pages) | Designer intent for selected screens | partial coverage; you supply URLs |
+| Source                                                            | What it gives                                           | Status                             |
+| ----------------------------------------------------------------- | ------------------------------------------------------- | ---------------------------------- |
+| `web/theme.ts`                                                    | Mantine theme overrides, NavLink styles                 | thin (1 component override + font) |
+| `web/pages/playground.tsx`                                        | Two-column layout, message bubbles, trace timeline rows | richest single page                |
+| `web/pages/evaluation.tsx`                                        | `<SelectableCard>`, slider + pill input pattern         | strong form patterns               |
+| `web/pages/analytics/sessions.tsx`                                | List page template, summary cards, drawer               | canonical list-page shape          |
+| `web/pages/rules/*`, `web/pages/alerts/*` (GRAS)                  | Filter-in-URL, table → detail, badge taxonomy           | most recent house style            |
+| `web/components/gras/Badges.tsx`                                  | Codified badge colour rules                             | already extracted; reusable        |
+| `CLAUDE.md` §"Red lines (code)" + `WORKFLOW.md` §"The never list" | Don't-do rules                                          | already in source                  |
+| Figma high-fidelity files (a few pages)                           | Designer intent for selected screens                    | partial coverage; you supply URLs  |
 
 `DESIGN.md` is the document that **fuses these sources** and resolves their contradictions.
 
@@ -94,7 +94,7 @@ You hand over Figma URLs (or screenshots) for the high-fidelity screens that alr
 
 - **Figma-only** items: tokens / components Figma shows that the codebase doesn't have yet → flagged as "needs to be added to `theme.ts` / new primitive."
 - **Code-only** items: patterns the codebase uses that Figma never reflects → flagged as "legacy, decide whether to keep or deprecate."
-- **Provenance per token** — every colour, spacing value, and component recipe carries a tag like *"from `evaluation.tsx`"* / *"from Figma 'Dashboard v2'"* / *"team convention"* so future readers know whether to trust it.
+- **Provenance per token** — every colour, spacing value, and component recipe carries a tag like _"from `evaluation.tsx`"_ / _"from Figma 'Dashboard v2'"_ / _"team convention"_ so future readers know whether to trust it.
 
 ### Phase 3 — Pilot: AI generates a new page from PRD only (~2–3 h)
 
@@ -146,13 +146,13 @@ This belongs in `CLAUDE.md` (or `WORKFLOW.md` §"Frontend") as a hard rule, alon
 
 ## 6. Known failure modes
 
-| Failure | Mitigation |
-|---|---|
-| AI generates pages that pass all rules but feel sterile | Reserve designer review for **net-new visual concepts**; let AI handle CRUD-y pages alone. Don't try to make `DESIGN.md` produce art. |
-| `DESIGN.md` over time becomes long enough that AI can't hold it in context | Cap at ~600 lines. If it grows beyond, split into `DESIGN.md` (canonical patterns) + `DESIGN_examples/` (extended snippets). |
-| Mantine major version upgrade breaks half the recipes | Treat `DESIGN.md` updates as part of the upgrade PR. Pin the Mantine version in the doc's header. |
-| Two team members modify `DESIGN.md` in parallel and contradict each other | Doc has a single owner per quarter. Conflict-of-interpretation goes to that owner. |
-| Figma changes; `DESIGN.md` doesn't | Phase 2 reconciliation is repeated quarterly, not one-off. |
+| Failure                                                                    | Mitigation                                                                                                                            |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| AI generates pages that pass all rules but feel sterile                    | Reserve designer review for **net-new visual concepts**; let AI handle CRUD-y pages alone. Don't try to make `DESIGN.md` produce art. |
+| `DESIGN.md` over time becomes long enough that AI can't hold it in context | Cap at ~600 lines. If it grows beyond, split into `DESIGN.md` (canonical patterns) + `DESIGN_examples/` (extended snippets).          |
+| Mantine major version upgrade breaks half the recipes                      | Treat `DESIGN.md` updates as part of the upgrade PR. Pin the Mantine version in the doc's header.                                     |
+| Two team members modify `DESIGN.md` in parallel and contradict each other  | Doc has a single owner per quarter. Conflict-of-interpretation goes to that owner.                                                    |
+| Figma changes; `DESIGN.md` doesn't                                         | Phase 2 reconciliation is repeated quarterly, not one-off.                                                                            |
 
 ---
 
@@ -165,6 +165,7 @@ This belongs in `CLAUDE.md` (or `WORKFLOW.md` §"Frontend") as a hard rule, alon
 ## 8. Tell-me-when-ready
 
 Reply with:
+
 - Pilot page choice
 - List of pages currently on Figma
 

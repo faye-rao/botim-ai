@@ -628,9 +628,7 @@
       "issue_severity": "MEDIUM",
       "issue_text": "Possible binding to all interfaces.",
       "line_number": 43,
-      "line_range": [
-        43
-      ],
+      "line_range": [43],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b104_hardcoded_bind_all_interfaces.html",
       "test_id": "B104",
       "test_name": "hardcoded_bind_all_interfaces"
@@ -648,13 +646,7 @@
       "issue_severity": "HIGH",
       "issue_text": "Call to httpx with verify=False disabling SSL certificate checks, security issue.",
       "line_number": 70,
-      "line_range": [
-        67,
-        68,
-        69,
-        70,
-        71
-      ],
+      "line_range": [67, 68, 69, 70, 71],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b501_request_with_no_cert_validation.html",
       "test_id": "B501",
       "test_name": "request_with_no_cert_validation"

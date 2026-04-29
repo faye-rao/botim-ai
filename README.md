@@ -6,10 +6,10 @@ Skill-based agentic customer support platform. Routes user messages through a sa
 
 ### Agent
 
-| Method | Path | Description |
-|--------|------|-------------|
-| `GET` | `/` | Health check |
-| `POST` | `/agent/chat` | Synchronous chat — returns final response |
+| Method | Path                 | Description                                                      |
+| ------ | -------------------- | ---------------------------------------------------------------- |
+| `GET`  | `/`                  | Health check                                                     |
+| `POST` | `/agent/chat`        | Synchronous chat — returns final response                        |
 | `POST` | `/agent/chat/stream` | Streaming chat via SSE — token-by-token output with trace events |
 
 **Request body** (`/agent/chat` and `/agent/chat/stream`):
@@ -26,19 +26,20 @@ Skill-based agentic customer support platform. Routes user messages through a sa
 
 ### Session History
 
-| Method | Path | Description |
-|--------|------|-------------|
-| `GET` | `/sessions` | List all sessions for a user — returns latest checkpoint per session |
-| `GET` | `/sessions/detail` | Get full message history for a specific session |
-| `GET` | `/status` | Returns active/passive status for the last 20 global sessions |
+| Method | Path               | Description                                                          |
+| ------ | ------------------ | -------------------------------------------------------------------- |
+| `GET`  | `/sessions`        | List all sessions for a user — returns latest checkpoint per session |
+| `GET`  | `/sessions/detail` | Get full message history for a specific session                      |
+| `GET`  | `/status`          | Returns active/passive status for the last 20 global sessions        |
 
 **`GET /sessions`** — Query params:
 
-| Param | Type | Description |
-|-------|------|-------------|
+| Param     | Type     | Description                                                         |
+| --------- | -------- | ------------------------------------------------------------------- |
 | `user_id` | `string` | Required. Returns sessions whose thread ID starts with this user ID |
 
 **Response:**
+
 ```json
 {
   "sessions": [
@@ -55,12 +56,13 @@ Skill-based agentic customer support platform. Routes user messages through a sa
 
 **`GET /sessions/detail`** — Query params:
 
-| Param | Type | Description |
-|-------|------|-------------|
+| Param        | Type     | Description                                                                                       |
+| ------------ | -------- | ------------------------------------------------------------------------------------------------- |
 | `session_id` | `string` | Required. Full thread ID (2-part `user_id::ticket_id` or 3-part `user_id::ticket_id::session_id`) |
-| `user_id` | `string` | Required. Used to verify the session belongs to the requesting user |
+| `user_id`    | `string` | Required. Used to verify the session belongs to the requesting user                               |
 
 **Response:**
+
 ```json
 {
   "session_id": "string",
@@ -81,6 +83,7 @@ Skill-based agentic customer support platform. Routes user messages through a sa
 **`GET /status`** — Returns the activity status of recent sessions tracked in Langfuse. A session is marked "active" if its last trace was within the last 30 minutes.
 
 **Response:**
+
 ```json
 {
   "checked_at": "ISO-8601 string",
@@ -98,6 +101,7 @@ Skill-based agentic customer support platform. Routes user messages through a sa
 ```
 
 > **Thread ID format:** Sessions use the thread ID as their identifier. Supported formats:
+>
 > - 2-part: `user_id::ticket_id` (from `/agent/chat`)
 > - 3-part: `user_id::ticket_id::session_id` (from `/agent/chat/stream`)
 
@@ -138,12 +142,12 @@ pre-commit install
 
 Once installed, these hooks run automatically on every `git commit`:
 
-| Hook | Scope | What it checks |
-|---|---|---|
-| Ruff | `api/`, `voice/` | Python lint + format (auto-fixes on failure) |
-| Prettier | `web/` | TypeScript / CSS / JSON format (auto-fixes on failure) |
-| Oxlint | `web/` | TypeScript lint including `no-eval`, `no-new-func`, `no-script-url` |
-| Gitleaks | entire repo | Secrets detection — blocks commit if credentials are found |
+| Hook     | Scope            | What it checks                                                      |
+| -------- | ---------------- | ------------------------------------------------------------------- |
+| Ruff     | `api/`, `voice/` | Python lint + format (auto-fixes on failure)                        |
+| Prettier | `web/`           | TypeScript / CSS / JSON format (auto-fixes on failure)              |
+| Oxlint   | `web/`           | TypeScript lint including `no-eval`, `no-new-func`, `no-script-url` |
+| Gitleaks | entire repo      | Secrets detection — blocks commit if credentials are found          |
 
 If Ruff or Prettier auto-fixes your files, stage the changes and commit again.
 
@@ -151,21 +155,21 @@ If Ruff or Prettier auto-fixes your files, stage the changes and commit again.
 
 **Lint stage** — runs first, fails fast on formatting issues:
 
-| Job | Tool | Scope |
-|---|---|---|
-| `ruff` | `ruff check` + `ruff format --check` | `api/`, `voice/` |
-| `prettier` | `prettier --check` | `web/` |
-| `oxlint` | `oxlint` | `web/` |
+| Job        | Tool                                 | Scope            |
+| ---------- | ------------------------------------ | ---------------- |
+| `ruff`     | `ruff check` + `ruff format --check` | `api/`, `voice/` |
+| `prettier` | `prettier --check`                   | `web/`           |
+| `oxlint`   | `oxlint`                             | `web/`           |
 
 **Security stage** — runs after lint passes:
 
-| Job | Tool | Fails on |
-|---|---|---|
-| `pip-audit` | pip-audit | Any CVE with an available fix |
-| `npm-audit` | npm audit | High or critical severity CVEs |
-| `bandit` | Bandit | Medium+ severity findings not in baseline |
-| `semgrep` | Semgrep (p/python, p/typescript, p/nextjs, p/owasp-top-ten) | Error-level findings; diff-aware on PRs |
-| `gitleaks` | Gitleaks | Any secret found in the commit range |
+| Job         | Tool                                                        | Fails on                                  |
+| ----------- | ----------------------------------------------------------- | ----------------------------------------- |
+| `pip-audit` | pip-audit                                                   | Any CVE with an available fix             |
+| `npm-audit` | npm audit                                                   | High or critical severity CVEs            |
+| `bandit`    | Bandit                                                      | Medium+ severity findings not in baseline |
+| `semgrep`   | Semgrep (p/python, p/typescript, p/nextjs, p/owasp-top-ten) | Error-level findings; diff-aware on PRs   |
+| `gitleaks`  | Gitleaks                                                    | Any secret found in the commit range      |
 
 ### Handling CI failures
 
