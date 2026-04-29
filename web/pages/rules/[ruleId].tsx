@@ -5,6 +5,7 @@ import {
   Anchor,
   Badge,
   Breadcrumbs,
+  Button,
   Card,
   Code,
   CopyButton,
@@ -15,7 +16,6 @@ import {
   Stack,
   Table,
   Text,
-  Tooltip,
 } from "@mantine/core";
 import {
   CategoryBadge,
@@ -26,7 +26,7 @@ import {
   RuntimeActionBadge,
   SeverityBadge,
 } from "../../components/gras/Badges";
-import { absoluteTime, relativeTime, truncate } from "../../components/gras/utils";
+import { absoluteTime, truncate } from "../../components/gras/utils";
 import { type RuleDetail, getRule } from "../../lib/gras";
 
 export default function RuleDetailPage() {
@@ -77,7 +77,7 @@ export default function RuleDetailPage() {
         <Anchor component={Link} href="/rules" fz={14} c="#4E5969">
           Rules
         </Anchor>
-        <Text fw={500} fz={14} c="#1D2129" style={{ fontFamily: "monospace" }}>
+        <Text fw={500} fz={14} c="#1D2129">
           {rule.rule_id}
         </Text>
       </Breadcrumbs>
@@ -92,6 +92,9 @@ export default function RuleDetailPage() {
             {rule.description}
           </Text>
         </Stack>
+        <Button variant="default" size="sm" onClick={() => router.push("/rules")}>
+          Back
+        </Button>
       </Group>
 
       <Card withBorder>
@@ -107,7 +110,7 @@ export default function RuleDetailPage() {
                 <Text size="xs" c="#86909C">
                   Rule ID
                 </Text>
-                <Text size="sm" c="#1D2129" style={{ fontFamily: "monospace" }}>
+                <Text size="sm" c="#1D2129">
                   {rule.rule_id}
                 </Text>
               </Stack>
@@ -161,7 +164,7 @@ export default function RuleDetailPage() {
                   )}
                 </CopyButton>
               </Group>
-              <Code block style={{ fontFamily: "JetBrains Mono, Consolas, monospace" }}>
+              <Code block>
                 {rule.rule_logic}
               </Code>
             </Stack>
@@ -192,8 +195,8 @@ export default function RuleDetailPage() {
                 <Table.Thead>
                   <Table.Tr>
                     <Table.Th>Timestamp</Table.Th>
-                    <Table.Th>Session</Table.Th>
-                    <Table.Th>User</Table.Th>
+                    <Table.Th style={{ minWidth: 160 }}>Session</Table.Th>
+                    <Table.Th style={{ minWidth: 120 }}>User</Table.Th>
                     <Table.Th>Layer</Table.Th>
                     <Table.Th>Runtime Action</Table.Th>
                     <Table.Th>Review</Table.Th>
@@ -208,20 +211,18 @@ export default function RuleDetailPage() {
                       style={{ cursor: "pointer" }}
                     >
                       <Table.Td>
-                        <Tooltip label={absoluteTime(a.created_at)}>
-                          <Text size="xs" c="#86909C">
-                            {relativeTime(a.created_at)}
-                          </Text>
-                        </Tooltip>
-                      </Table.Td>
-                      <Table.Td>
-                        <Text size="xs" c="#1D2129" style={{ fontFamily: "monospace" }}>
-                          {truncate(a.session_id, 12)}
+                        <Text size="xs" c="#86909C">
+                          {absoluteTime(a.created_at)}
                         </Text>
                       </Table.Td>
                       <Table.Td>
-                        <Text size="xs" c="#1D2129" style={{ fontFamily: "monospace" }}>
-                          {truncate(a.user_id, 12)}
+                        <Text size="xs" c="#1D2129">
+                          {truncate(a.session_id, 20)}
+                        </Text>
+                      </Table.Td>
+                      <Table.Td>
+                        <Text size="xs" c="#1D2129">
+                          {truncate(a.user_id, 16)}
                         </Text>
                       </Table.Td>
                       <Table.Td>

@@ -32,7 +32,6 @@ import {
   type ReviewDecision,
   type SessionTurn,
   getAlert,
-  listAlerts,
   reviewAlert,
 } from "../../lib/gras";
 
@@ -100,23 +99,17 @@ export default function AlertDetailPage() {
     setFeedback(null);
     try {
       await reviewAlert(data.alert_id, { decision, comment: comment.trim() || null });
-      setFeedback({ kind: "success", text: "Label saved." });
-      // Find the next pending alert and navigate there.
-      const next = await listAlerts({
-        review_status: "Pending",
-        page_size: 1,
-        sort: "created_at_asc",
+      setData({
+        ...data,
+        review_status: "Reviewed",
+        review_decision: decision,
+        review_comment: comment.trim() || null,
+        reviewed_at: new Date().toISOString(),
       });
-      if (next.items.length > 0 && next.items[0].alert_id !== data.alert_id) {
-        router.push(`/alerts/${encodeURIComponent(next.items[0].alert_id)}`);
-      } else {
-        setFeedback({ kind: "info", text: "No more pending alerts." });
-        setTimeout(() => router.push("/alerts"), 800);
-      }
+      setFeedback({ kind: "success", text: "Label saved." });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Failed to save label";
       setFeedback({ kind: "error", text: msg });
-      // Refresh in case it was a 409 (someone else reviewed it).
       if (msg.toLowerCase().includes("already")) load(alertId);
     } finally {
       setSubmitting(false);
@@ -149,7 +142,7 @@ export default function AlertDetailPage() {
         <Anchor component={Link} href="/alerts" fz={14} c="#4E5969">
           Alerts
         </Anchor>
-        <Text fw={500} fz={14} c="#1D2129" style={{ fontFamily: "monospace" }}>
+        <Text fw={500} fz={14} c="#1D2129">
           {data.alert_id.slice(0, 12)}…
         </Text>
       </Breadcrumbs>
@@ -167,7 +160,7 @@ export default function AlertDetailPage() {
           <Group gap={12}>
             <Text fz={14} c="#86909C">
               Session{" "}
-              <Text component="span" style={{ fontFamily: "monospace" }}>
+              <Text component="span">
                 {data.session.session_id}
               </Text>
             </Text>
@@ -179,6 +172,9 @@ export default function AlertDetailPage() {
             <ReviewStatusBadge value={data.review_status} />
           </Group>
         </Stack>
+        <Button variant="default" size="sm" onClick={() => router.push("/alerts")}>
+          Back
+        </Button>
       </Group>
 
       <Group align="flex-start" gap="md" wrap="wrap">
@@ -199,8 +195,16 @@ export default function AlertDetailPage() {
                 onCommentChange={setComment}
                 onSubmit={handleSubmit}
                 submitting={submitting}
-                feedback={feedback}
               />
+            )}
+            {feedback && (
+              <Text
+                size="sm"
+                ta="right"
+                c={feedback.kind === "error" ? "red" : feedback.kind === "success" ? "teal" : "#86909C"}
+              >
+                {feedback.text}
+              </Text>
             )}
           </Stack>
         </Box>
@@ -380,11 +384,11 @@ function GuardrailAnalysis({ alert }: { alert: AlertDetail }) {
                 <Text size="sm" c="#1D2129">
                   Status: <b>{alert.l1_result.status}</b>
                 </Text>
-                <Code block style={{ fontFamily: "JetBrains Mono, Consolas, monospace" }}>
+                <Code block>
                   {alert.l1_result.matched_pattern}
                 </Code>
                 <Box style={{ background: "#FFF7E6", padding: "6px 10px", borderRadius: 6 }}>
-                  <Text size="xs" c="#1D2129" style={{ fontFamily: "monospace" }}>
+                  <Text size="xs" c="#1D2129">
                     {alert.l1_result.matched_text}
                   </Text>
                 </Box>
@@ -481,7 +485,7 @@ function UserMetadata({ alert }: { alert: AlertDetail }) {
               <Text size="xs" c="#86909C" style={{ width: 130, flexShrink: 0 }}>
                 {f.label}
               </Text>
-              <Text size="sm" c="#1D2129" style={{ fontFamily: "monospace", wordBreak: "break-all" }}>
+              <Text size="sm" c="#1D2129" style={{ wordBreak: "break-all" }}>
                 {f.value}
               </Text>
             </Group>
@@ -501,7 +505,6 @@ function ReviewForm({
   onCommentChange,
   onSubmit,
   submitting,
-  feedback,
 }: {
   decision: ReviewDecision | null;
   onDecisionChange: (v: ReviewDecision | null) => void;
@@ -509,7 +512,6 @@ function ReviewForm({
   onCommentChange: (v: string) => void;
   onSubmit: () => void;
   submitting: boolean;
-  feedback: { kind: "info" | "success" | "error"; text: string } | null;
 }) {
   return (
     <Card withBorder style={{ position: "sticky", bottom: 16 }}>
@@ -592,14 +594,6 @@ function ReviewForm({
             </Button>
           </Group>
 
-          {feedback && (
-            <Text
-              size="sm"
-              c={feedback.kind === "error" ? "red" : feedback.kind === "success" ? "teal" : "#86909C"}
-            >
-              {feedback.text}
-            </Text>
-          )}
         </Stack>
       </Card.Section>
     </Card>
@@ -623,7 +617,7 @@ function ReviewSummary({ alert }: { alert: AlertDetail }) {
             <Text size="xs" c="#86909C" style={{ width: 130, flexShrink: 0 }}>
               Reviewer
             </Text>
-            <Text size="sm" c="#1D2129" style={{ fontFamily: "monospace" }}>
+            <Text size="sm" c="#1D2129">
               {alert.reviewer_email ?? "—"}
             </Text>
           </Group>

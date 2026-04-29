@@ -1,6 +1,7 @@
 import { Box, Group, NavLink, Stack, Text, Tooltip, UnstyledButton } from "@mantine/core";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/router";
 import { ROUTES } from "./nav-items";
 import TerminalSquareIcon from "/public/terminal-square.svg";
 import SettingsIcon from "/public/settings-02.svg";
@@ -17,6 +18,9 @@ interface NavbarProps {
 }
 
 function NavItems({ onClose }: { onClose: () => void }) {
+  const { pathname } = useRouter();
+  const active = (href: string) => pathname === href || pathname.startsWith(href + "/");
+
   return (
     <>
       <NavLink
@@ -25,7 +29,7 @@ function NavItems({ onClose }: { onClose: () => void }) {
         label="Playground"
         onClick={onClose}
         leftSection={<Image src={TerminalSquareIcon} alt="Playground" width={16} height={16} />}
-        bg="transparent"
+        active={active(ROUTES.playground)}
       />
       <NavLink
         component={Link}
@@ -33,29 +37,36 @@ function NavItems({ onClose }: { onClose: () => void }) {
         label="Tools"
         onClick={onClose}
         leftSection={<Image src={SettingsIcon} alt="Tools" width={16} height={16} />}
-        bg="transparent"
+        active={active(ROUTES.tools)}
       />
       <NavLink
         label="Analytics"
         childrenOffset={28}
         leftSection={<Image src={BarChartIcon} alt="Analytics" width={16} height={16} />}
-        bg="transparent"
+        active={pathname.startsWith("/analytics")}
+        defaultOpened
       >
         <NavLink
           component={Link}
           href={ROUTES.analytics.dashboard}
           label="Dashboard"
           onClick={onClose}
-          bg="transparent"
+          active={active(ROUTES.analytics.dashboard)}
         />
         <NavLink
           component={Link}
           href={ROUTES.analytics.sessions}
           label="Sessions"
           onClick={onClose}
-          bg="transparent"
+          active={active(ROUTES.analytics.sessions)}
         />
-        <NavLink component={Link} href={ROUTES.analytics.traces} label="Traces" onClick={onClose} bg="transparent" />
+        <NavLink
+          component={Link}
+          href={ROUTES.analytics.traces}
+          label="Traces"
+          onClick={onClose}
+          active={active(ROUTES.analytics.traces)}
+        />
       </NavLink>
       <NavLink
         component={Link}
@@ -63,7 +74,7 @@ function NavItems({ onClose }: { onClose: () => void }) {
         label="Evaluation"
         onClick={onClose}
         leftSection={<Image src={PresentationChartIcon} alt="Evaluation" width={16} height={16} />}
-        bg="transparent"
+        active={active(ROUTES.evaluation)}
       />
       <NavLink
         component={Link}
@@ -71,13 +82,13 @@ function NavItems({ onClose }: { onClose: () => void }) {
         label="Traces"
         onClick={onClose}
         leftSection={<Image src={FileSearchIcon} alt="Traces" width={16} height={16} />}
-        bg="transparent"
+        active={active(ROUTES.traces)}
       />
       <NavLink
         label="Guardrail Review"
         childrenOffset={28}
         leftSection={<Image src={FileSearchIcon} alt="Guardrail Review" width={16} height={16} />}
-        bg="transparent"
+        active={pathname.startsWith("/rules") || pathname.startsWith("/alerts")}
         defaultOpened
       >
         <NavLink
@@ -85,14 +96,14 @@ function NavItems({ onClose }: { onClose: () => void }) {
           href={ROUTES.guardrail.rules}
           label="Rules"
           onClick={onClose}
-          bg="transparent"
+          active={active(ROUTES.guardrail.rules)}
         />
         <NavLink
           component={Link}
           href={ROUTES.guardrail.alerts}
           label="Alerts"
           onClick={onClose}
-          bg="transparent"
+          active={active(ROUTES.guardrail.alerts)}
         />
       </NavLink>
     </>

@@ -146,6 +146,8 @@ def get_rule(rule_id: str) -> RuleBase | None:
 def list_alerts_filtered(
     *,
     rule_id: str | None = None,
+    session_id: str | None = None,
+    user_id: str | None = None,
     category: str | None = None,
     layer: str | None = None,
     review_status: str | None = None,
@@ -160,6 +162,15 @@ def list_alerts_filtered(
 
     if rule_id:
         rows = [a for a in rows if a["rule_id"] == rule_id]
+    if session_id:
+        needle = session_id.lower()
+        rows = [a for a in rows if needle in a["session_id"].lower()]
+    if user_id:
+        needle = user_id.lower()
+        rows = [
+            a for a in rows
+            if needle in _sessions.get(a["session_id"], {}).get("user", {}).get("user_id", "").lower()
+        ]
     if category:
         rows = [a for a in rows if a["category"] == category]
     if layer:

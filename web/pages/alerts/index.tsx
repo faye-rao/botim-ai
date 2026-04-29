@@ -16,6 +16,8 @@ import {
   TextInput,
   Tooltip,
 } from "@mantine/core";
+import { DatePickerInput } from "@mantine/dates";
+import dayjs from "dayjs";
 import {
   CategoryBadge,
   LayerBadge,
@@ -23,7 +25,7 @@ import {
   ReviewStatusBadge,
   RuntimeActionBadge,
 } from "../../components/gras/Badges";
-import { absoluteTime, relativeTime, truncate } from "../../components/gras/utils";
+import { absoluteTime, truncate } from "../../components/gras/utils";
 import {
   type AlertListResponse,
   type Category,
@@ -54,7 +56,11 @@ const LAYER_OPTIONS: Layer[] = ["L1", "L2", "L1+L2"];
 const REVIEW_STATUS_OPTIONS: ReviewStatus[] = ["Pending", "Reviewed"];
 const REVIEW_DECISION_OPTIONS: ReviewDecision[] = ["Confirmed Risk", "False Positive"];
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE_OPTIONS = [
+  { value: "10", label: "10 / page" },
+  { value: "20", label: "20 / page" },
+  { value: "50", label: "50 / page" },
+];
 
 export default function AlertsPage() {
   const router = useRouter();
@@ -63,6 +69,8 @@ export default function AlertsPage() {
   const [error, setError] = useState<string | null>(null);
 
   const ruleIdFilter = (router.query.rule_id as string | undefined) ?? "";
+  const sessionIdFilter = (router.query.session_id as string | undefined) ?? "";
+  const userIdFilter = (router.query.user_id as string | undefined) ?? "";
   const category = (router.query.category as Category | undefined) ?? undefined;
   const layer = (router.query.layer as Layer | undefined) ?? undefined;
   const reviewStatus = (router.query.review_status as ReviewStatus | undefined) ?? undefined;
@@ -70,6 +78,7 @@ export default function AlertsPage() {
   const dateFrom = (router.query.from as string | undefined) ?? "";
   const dateTo = (router.query.to as string | undefined) ?? "";
   const page = parseInt((router.query.page as string | undefined) ?? "1", 10) || 1;
+  const pageSize = parseInt((router.query.page_size as string | undefined) ?? "20", 10) || 20;
 
   useEffect(() => {
     if (!router.isReady) return;
@@ -77,6 +86,8 @@ export default function AlertsPage() {
     setError(null);
     listAlerts({
       rule_id: ruleIdFilter || undefined,
+      session_id: sessionIdFilter || undefined,
+      user_id: userIdFilter || undefined,
       category,
       layer,
       review_status: reviewStatus,
@@ -84,13 +95,26 @@ export default function AlertsPage() {
       from: dateFrom || undefined,
       to: dateTo || undefined,
       page,
-      page_size: PAGE_SIZE,
+      page_size: pageSize,
       sort: "created_at_desc",
     })
       .then(setData)
       .catch((e) => setError(e instanceof Error ? e.message : "Failed to load alerts"))
       .finally(() => setLoading(false));
-  }, [router.isReady, ruleIdFilter, category, layer, reviewStatus, reviewDecision, dateFrom, dateTo, page]);
+  }, [
+    router.isReady,
+    ruleIdFilter,
+    sessionIdFilter,
+    userIdFilter,
+    category,
+    layer,
+    reviewStatus,
+    reviewDecision,
+    dateFrom,
+    dateTo,
+    page,
+    pageSize,
+  ]);
 
   const setQuery = (key: string, value: string | null) => {
     const next = { ...router.query };
@@ -101,7 +125,7 @@ export default function AlertsPage() {
     router.replace({ pathname: router.pathname, query: next }, undefined, { shallow: true });
   };
 
-  const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
+  const totalPages = data ? Math.max(1, Math.ceil(data.total / pageSize)) : 1;
   const items = data?.items ?? [];
 
   return (
@@ -139,8 +163,19 @@ export default function AlertsPage() {
               placeholder="Rule ID (exact)"
               value={ruleIdFilter}
               onChange={(e) => setQuery("rule_id", e.currentTarget.value || null)}
-              w={220}
-              styles={{ input: { fontFamily: "monospace" } }}
+              w={180}
+            />
+            <TextInput
+              placeholder="Session ID"
+              value={sessionIdFilter}
+              onChange={(e) => setQuery("session_id", e.currentTarget.value || null)}
+              w={160}
+            />
+            <TextInput
+              placeholder="User ID"
+              value={userIdFilter}
+              onChange={(e) => setQuery("user_id", e.currentTarget.value || null)}
+              w={160}
             />
             <Select
               placeholder="Category"
@@ -174,25 +209,30 @@ export default function AlertsPage() {
               clearable
               w={180}
             />
-            <TextInput
-              placeholder="From (YYYY-MM-DD)"
-              value={dateFrom}
-              onChange={(e) => setQuery("from", e.currentTarget.value || null)}
-              w={170}
+            <DatePickerInput
+              placeholder="From"
+              value={dateFrom ? dayjs(dateFrom).toDate() : null}
+              onChange={(date) => setQuery("from", date ? dayjs(date).format("YYYY-MM-DD") : null)}
+              maxDate={dateTo ? dayjs(dateTo).toDate() : undefined}
+              clearable
+              valueFormat="YYYY-MM-DD"
+              w={150}
             />
-            <TextInput
-              placeholder="To (YYYY-MM-DD)"
-              value={dateTo}
-              onChange={(e) => setQuery("to", e.currentTarget.value || null)}
-              w={170}
+            -
+            <DatePickerInput
+              placeholder="To"
+              value={dateTo ? dayjs(dateTo).toDate() : null}
+              onChange={(date) => setQuery("to", date ? dayjs(date).format("YYYY-MM-DD") : null)}
+              minDate={dateFrom ? dayjs(dateFrom).toDate() : undefined}
+              clearable
+              valueFormat="YYYY-MM-DD"
+              w={150}
             />
             <Button
               variant="subtle"
               size="xs"
               color="gray"
-              onClick={() =>
-                router.replace({ pathname: router.pathname, query: {} }, undefined, { shallow: true })
-              }
+              onClick={() => router.replace({ pathname: router.pathname, query: {} }, undefined, { shallow: true })}
             >
               Clear filters
             </Button>
@@ -217,8 +257,8 @@ export default function AlertsPage() {
                 <Table.Thead>
                   <Table.Tr>
                     <Table.Th>Timestamp</Table.Th>
-                    <Table.Th>Session</Table.Th>
-                    <Table.Th>User</Table.Th>
+                    <Table.Th style={{ minWidth: 160 }}>Session</Table.Th>
+                    <Table.Th style={{ minWidth: 120 }}>User</Table.Th>
                     <Table.Th>Rule</Table.Th>
                     <Table.Th>Category</Table.Th>
                     <Table.Th>Layer</Table.Th>
@@ -235,21 +275,23 @@ export default function AlertsPage() {
                       style={{ cursor: "pointer" }}
                     >
                       <Table.Td>
-                        <Tooltip label={absoluteTime(a.created_at)}>
-                          <Text size="xs" c="#86909C">
-                            {relativeTime(a.created_at)}
+                        <Text size="xs" c="#86909C">
+                          {absoluteTime(a.created_at)}
+                        </Text>
+                      </Table.Td>
+                      <Table.Td>
+                        <Tooltip label={a.session_id} disabled={!a.session_id}>
+                          <Text size="xs" c="#1D2129">
+                            {truncate(a.session_id, 20)}
                           </Text>
                         </Tooltip>
                       </Table.Td>
                       <Table.Td>
-                        <Text size="xs" c="#1D2129" style={{ fontFamily: "monospace" }}>
-                          {truncate(a.session_id, 12)}
-                        </Text>
-                      </Table.Td>
-                      <Table.Td>
-                        <Text size="xs" c="#1D2129" style={{ fontFamily: "monospace" }}>
-                          {truncate(a.user_id, 12)}
-                        </Text>
+                        <Tooltip label={a.user_id} disabled={!a.user_id}>
+                          <Text size="xs" c="#1D2129">
+                            {truncate(a.user_id, 16)}
+                          </Text>
+                        </Tooltip>
                       </Table.Td>
                       <Table.Td onClick={(e) => e.stopPropagation()} style={{ cursor: "default" }}>
                         <Text
@@ -282,13 +324,19 @@ export default function AlertsPage() {
               </Table>
             </ScrollArea>
           )}
-          {data && totalPages > 1 && (
-            <Group justify="flex-end" mt="md">
-              <Pagination
-                value={page}
-                total={totalPages}
-                onChange={(p) => setQuery("page", String(p))}
+          {data && (
+            <Group justify="flex-end" align="center" gap="sm" mt="md">
+              <Select
+                data={PAGE_SIZE_OPTIONS}
+                value={String(pageSize)}
+                onChange={(v) => setQuery("page_size", v)}
+                w={120}
+                size="xs"
+                allowDeselect={false}
               />
+              {totalPages > 1 && (
+                <Pagination value={page} total={totalPages} onChange={(p) => setQuery("page", String(p))} />
+              )}
             </Group>
           )}
         </Card.Section>

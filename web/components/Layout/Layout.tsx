@@ -28,7 +28,7 @@ export function Layout({ children }: LayoutProps) {
         backgroundAttachment: "fixed",
       }}
     >
-      <AppShell.Navbar bg="transparent">
+      <AppShell.Navbar bg="transparent" style={{ borderInlineEnd: "none" }}>
         <Navbar desktopOpened={desktopOpened} onDesktopToggle={toggleDesktop} onMobileClose={closeMobile} />
       </AppShell.Navbar>
 

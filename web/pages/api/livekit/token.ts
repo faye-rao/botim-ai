@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 
-const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:5000";
+const BACKEND_URL = process.env.BACKEND_URL || "http://localhost:5000";
 const LIVEKIT_URL = process.env.LIVEKIT_URL ?? "ws://localhost:7880";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {

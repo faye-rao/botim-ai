@@ -1,4 +1,6 @@
 import "@mantine/core/styles.css";
+import "@mantine/dates/styles.css";
+import "../styles/globals.css";
 import Head from "next/head";
 import { MantineProvider } from "@mantine/core";
 import { Inter } from "next/font/google";

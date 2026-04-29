@@ -61,6 +61,8 @@ async def get_rule(rule_id: str) -> RuleDetailResponse:
 @router.get("/alerts", response_model=AlertListResponse)
 async def list_alerts(
     rule_id: str | None = Query(default=None),
+    session_id: str | None = Query(default=None),
+    user_id: str | None = Query(default=None),
     category: Category | None = Query(default=None),
     layer: Layer | None = Query(default=None),
     review_status: ReviewStatus | None = Query(default=None),
@@ -73,6 +75,8 @@ async def list_alerts(
 ) -> AlertListResponse:
     return store.list_alerts_filtered(
         rule_id=rule_id,
+        session_id=session_id,
+        user_id=user_id,
         category=category,
         layer=layer,
         review_status=review_status,

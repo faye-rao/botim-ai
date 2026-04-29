@@ -153,6 +153,8 @@ export interface Stats {
 
 export interface ListAlertsParams {
   rule_id?: string;
+  session_id?: string;
+  user_id?: string;
   category?: Category;
   layer?: Layer;
   review_status?: ReviewStatus;

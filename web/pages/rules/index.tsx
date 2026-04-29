@@ -7,6 +7,7 @@ import {
   Divider,
   Group,
   Loader,
+  Pagination,
   ScrollArea,
   Select,
   Stack,
@@ -50,11 +51,19 @@ const CATEGORY_OPTIONS: Category[] = [
 const LAYER_OPTIONS: Layer[] = ["L1", "L2", "L1+L2"];
 const STATUS_OPTIONS: RuleStatus[] = ["Active", "Disabled", "Shadow"];
 
+const PAGE_SIZE_OPTIONS = [
+  { value: "10", label: "10 / page" },
+  { value: "20", label: "20 / page" },
+  { value: "50", label: "50 / page" },
+];
+
 export default function RulesPage() {
   const router = useRouter();
   const [rules, setRules] = useState<RuleListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
 
   // Filters live in the URL query string so back/forward + reload stays put.
   const search = (router.query.search as string | undefined) ?? "";
@@ -84,6 +93,7 @@ export default function RulesPage() {
     if (!router.isReady) return;
     setLoading(true);
     setError(null);
+    setPage(1);
     listRules({ search: search || undefined, category, layer, status })
       .then((items) => setRules(items))
       .catch((e) => setError(e instanceof Error ? e.message : "Failed to load rules"))
@@ -128,7 +138,6 @@ export default function RulesPage() {
               value={searchInput}
               onChange={(e) => setSearchInput(e.currentTarget.value)}
               w={260}
-              styles={{ input: { fontFamily: "monospace" } }}
             />
             <Select
               placeholder="Category"
@@ -189,14 +198,14 @@ export default function RulesPage() {
                   </Table.Tr>
                 </Table.Thead>
                 <Table.Tbody>
-                  {rules.map((r) => (
+                  {rules.slice((page - 1) * pageSize, page * pageSize).map((r) => (
                     <Table.Tr
                       key={r.rule_id}
                       onClick={() => router.push(`/rules/${encodeURIComponent(r.rule_id)}`)}
                       style={{ cursor: "pointer" }}
                     >
                       <Table.Td>
-                        <Text size="xs" c="#1D2129" style={{ fontFamily: "monospace" }}>
+                        <Text size="xs" c="#1D2129">
                           {r.rule_id}
                         </Text>
                       </Table.Td>
@@ -217,9 +226,9 @@ export default function RulesPage() {
                         </Text>
                       </Table.Td>
                       <Table.Td>
-                        <Tooltip label={absoluteTime(r.last_trigger_at)} disabled={!r.last_trigger_at}>
+                        <Tooltip label={relativeTime(r.last_trigger_at)} disabled={!r.last_trigger_at}>
                           <Text size="xs" c="#86909C">
-                            {relativeTime(r.last_trigger_at)}
+                            {absoluteTime(r.last_trigger_at)}
                           </Text>
                         </Tooltip>
                       </Table.Td>
@@ -247,6 +256,25 @@ export default function RulesPage() {
                 </Table.Tbody>
               </Table>
             </ScrollArea>
+          )}
+          {rules.length > 0 && (
+            <Group justify="flex-end" align="center" gap="sm" mt="md">
+              <Select
+                data={PAGE_SIZE_OPTIONS}
+                value={String(pageSize)}
+                onChange={(v) => { setPageSize(parseInt(v ?? "20", 10) || 20); setPage(1); }}
+                w={120}
+                size="xs"
+                allowDeselect={false}
+              />
+              {Math.ceil(rules.length / pageSize) > 1 && (
+                <Pagination
+                  value={page}
+                  total={Math.ceil(rules.length / pageSize)}
+                  onChange={setPage}
+                />
+              )}
+            </Group>
           )}
         </Card.Section>
       </Card>

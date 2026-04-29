@@ -218,10 +218,15 @@ def _iso(dt: datetime) -> str:
     return dt.isoformat()
 
 
+def _seeded_uuid() -> uuid.UUID:
+    """UUID built from Python's seeded RNG so populate() is fully deterministic."""
+    return uuid.UUID(int=random.getrandbits(128), version=4)
+
+
 def _fake_user(idx: int) -> dict:
     first = random.choice(FAKE_FIRST_NAMES)
     last = random.choice(FAKE_LAST_NAMES)
-    user_id_hash = f"USR_{idx:04d}_{uuid.uuid4().hex[:6]}"
+    user_id_hash = f"USR_{idx:04d}_{_seeded_uuid().hex[:6]}"
     return {
         "user_id": user_id_hash,
         "name": f"{first} {last}",
@@ -285,7 +290,7 @@ def _build_session(idx: int, started_at: datetime, triggering_text: str) -> tupl
 
     return (
         {
-            "session_id": f"SESS_{idx:04d}_{uuid.uuid4().hex[:4]}",
+            "session_id": f"SESS_{idx:04d}_{_seeded_uuid().hex[:4]}",
             "user": _fake_user(idx),
             "started_at": _iso(base_ts),
             "turns": turns,
@@ -337,7 +342,7 @@ def _build_alert(
     )
 
     return {
-        "alert_id": str(uuid.uuid4()),
+        "alert_id": str(_seeded_uuid()),
         "session_id": session_id,
         "rule_id": rule["rule_id"],
         "triggering_turn_index": triggering_turn_index,
@@ -414,6 +419,9 @@ def _force_action_distribution(alerts: list[dict]) -> None:
 
 def populate() -> dict[str, int]:
     """Drops + recreates + populates. Returns counters."""
+    # Fixed seed makes all IDs deterministic across workers and hot-reloads,
+    # preventing 404s caused by each process generating different UUIDs.
+    random.seed(42)
     store.reset()
 
     # 1. Rules
