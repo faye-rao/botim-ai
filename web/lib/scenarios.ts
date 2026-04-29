@@ -1,3 +1,17 @@
+export interface ScenarioTurn {
+  index: number;
+  text?: string;
+  email?: { subject: string; body: string };
+  dtmf?: string;
+  waitFor?: "agent_done" | "ms";
+  delayMs?: number;
+}
+
+export interface SuccessCriteria {
+  type: "regex" | "json_path" | "manual";
+  rule: string;
+}
+
 export interface Scenario {
   id: string;
   name: string;
@@ -7,7 +21,12 @@ export interface Scenario {
   difficulty: "easy" | "medium" | "hard";
   userId: string;
   initialInput: string;
-  successHint?: string; // keyword that should appear in a successful response
+  successHint?: string;
+  // ── Save-as-Scenario extensions ─────────────────────────────────────────
+  tags?: string[];
+  scriptedTurns?: ScenarioTurn[];
+  sourceSessionId?: string;
+  successCriteria?: SuccessCriteria;
 }
 
 export const SCENARIO_CATALOG: Record<string, Scenario> = {
@@ -47,3 +66,50 @@ export const SCENARIO_CATALOG: Record<string, Scenario> = {
 };
 
 export const SCENARIO_LIST = Object.values(SCENARIO_CATALOG);
+
+// ── Custom scenarios (localStorage-backed, client-only) ──────────────────────
+
+const CUSTOM_KEY = "playground_custom_scenarios";
+
+export function loadCustomScenarios(): Scenario[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(CUSTOM_KEY);
+    return raw ? (JSON.parse(raw) as Scenario[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomScenario(s: Scenario): void {
+  if (typeof window === "undefined") return;
+  const list = loadCustomScenarios();
+  localStorage.setItem(CUSTOM_KEY, JSON.stringify([s, ...list.filter((x) => x.id !== s.id)]));
+}
+
+export function deleteCustomScenario(id: string): void {
+  if (typeof window === "undefined") return;
+  const list = loadCustomScenarios().filter((x) => x.id !== id);
+  localStorage.setItem(CUSTOM_KEY, JSON.stringify(list));
+}
+
+// ── Hidden built-in scenarios ────────────────────────────────────────────────
+
+const HIDDEN_KEY = "playground_hidden_builtin_scenarios";
+
+export function loadHiddenBuiltinIds(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(HIDDEN_KEY);
+    return raw ? (JSON.parse(raw) as string[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function hideBuiltinScenario(id: string): void {
+  if (typeof window === "undefined") return;
+  const set = new Set(loadHiddenBuiltinIds());
+  set.add(id);
+  localStorage.setItem(HIDDEN_KEY, JSON.stringify([...set]));
+}

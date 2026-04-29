@@ -44,13 +44,6 @@ function NavItems({ onClose }: { onClose: () => void }) {
           onClick={onClose}
           active={active(ROUTES.scenarios)}
         />
-        <NavLink
-          component={Link}
-          href={ROUTES.batches}
-          label="Batch Runs"
-          onClick={onClose}
-          active={active(ROUTES.batches)}
-        />
       </NavLink>
       <NavLink
         component={Link}

@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { useRouter } from "next/router";
+import SaveAsScenarioModal from "../components/SaveAsScenarioModal";
+import VoiceSetupModal from "../components/VoiceSetupModal";
+import type { Scenario, ScenarioTurn } from "../lib/scenarios";
 
 const SipPhone = dynamic(() => import("../components/SipPhone"), { ssr: false });
 import {
@@ -59,14 +63,6 @@ const SCENARIOS = {
   },
 } as const;
 
-const PERSONAS = [
-  { value: "neutral", label: "Neutral" },
-  { value: "frustrated", label: "Frustrated" },
-  { value: "confused", label: "Confused" },
-  { value: "senior", label: "Senior User" },
-  { value: "non-native", label: "Non-native Speaker" },
-];
-
 const VERSIONS = [
   { value: "v1.0", label: "v1.0 (current)" },
   { value: "v0.9", label: "v0.9 (staging)" },
@@ -82,7 +78,7 @@ const FAILURE_REASONS = [
 ];
 
 // ── Types ───────────────────────────────────────────────────────────────────
-type Channel = "chat" | "voice" | "email";
+type Channel = "chat" | "voice" | "call" | "email";
 type StepStatus = "success" | "retry" | "fallback" | "error";
 type StepType = "router" | "agent" | "tool" | "llm" | "system";
 type FailureReason = "misroute" | "missing_data" | "tool_error" | "hallucination" | "timeout" | "other";
@@ -94,6 +90,7 @@ interface Message {
   time: string;
   text: string;
   streaming?: boolean;
+  scripted?: boolean;
 }
 
 interface TraceItem {
@@ -371,7 +368,7 @@ function MetricsPanel({
       </Group>
 
       {/* Voice card */}
-      {channel === "voice" && (voiceMetrics.callDurationMs != null || voiceMetrics.firstResponseMs != null || voiceMetrics.dropOffStep) && (
+      {(channel === "voice" || channel === "call") && (voiceMetrics.callDurationMs != null || voiceMetrics.firstResponseMs != null || voiceMetrics.dropOffStep) && (
         <Box mt={6} px={8} py={6} style={{ background: "#F0F7FF", borderRadius: 6, border: "1px solid #B8D9FF" }}>
           <Group gap={14} wrap="nowrap">
             {voiceMetrics.callDurationMs != null && (
@@ -684,6 +681,7 @@ function EvaluationBar({ evaluation, onChange }: { evaluation: Evaluation; onCha
 
 // ── Page ────────────────────────────────────────────────────────────────────
 export default function PlaygroundPage() {
+  const router = useRouter();
   const [channel, setChannel] = useState<Channel>("chat");
   const [persona, setPersona] = useState("neutral");
   const [agentVersion, setAgentVersion] = useState("v1.0");
@@ -706,8 +704,9 @@ export default function PlaygroundPage() {
   const [selectedStep, setSelectedStep] = useState<TraceItem | null>(null);
   const [drawerOpen, { open: openDrawer, close: closeDrawer }] = useDisclosure(false);
   const [evaluation, setEvaluation] = useState<Evaluation>({ userSuccess: null, failureReason: null, notes: "" });
+  const [saveAsScenarioOpen, { open: openSaveAsScenario, close: closeSaveAsScenario }] = useDisclosure(false);
+  const [voiceSetupOpen, { open: openVoiceSetup, close: closeVoiceSetup }] = useDisclosure(false);
 
-  const [voiceProto, setVoiceProto] = useState<"livekit" | "sip">("livekit");
   const [isRecording, setIsRecording] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
   const [livekitToken, setLivekitToken] = useState<string | null>(null);
@@ -722,6 +721,10 @@ export default function PlaygroundPage() {
   const callStartMsRef = useRef<number | null>(null);
   const userSpeechEndMsRef = useRef<number | null>(null);
   const firstResponseRecordedRef = useRef(false);
+  const scriptedQueueRef = useRef<ScenarioTurn[]>([]);
+  const scriptedIndexRef = useRef(0);
+  const lastStreamErroredRef = useRef(false);
+  const wasStreamingRef = useRef(false);
 
   const [voiceMetrics, setVoiceMetrics] = useState<VoiceMetrics>({
     callDurationMs: null,
@@ -950,6 +953,7 @@ export default function PlaygroundPage() {
     setEvaluation({ userSuccess: null, failureReason: null, notes: "" });
     setVoiceMetrics({ callDurationMs: null, firstResponseMs: null, dropOffStep: null });
     setSelectedStep(null);
+    abortScriptedReplay();
     if (key && SCENARIOS[key]) {
       setScenarioKey(key);
       setUserId(SCENARIOS[key].userId);
@@ -959,9 +963,9 @@ export default function PlaygroundPage() {
     }
   };
 
-  const doSend = (text: string, uid: string, ch: Channel = "chat") => {
+  const doSend = (text: string, uid: string, ch: Channel = "chat", scripted = false) => {
     if (!text || isStreaming) return;
-    const userMsg: Message = { id: Date.now(), role: "user", channel: ch, time: formatTime(), text };
+    const userMsg: Message = { id: Date.now(), role: "user", channel: ch, time: formatTime(), text, scripted };
     const botId = Date.now() + 1;
     const botMsg: Message = { id: botId, role: "bot", channel: ch, time: formatTime(), text: "", streaming: true };
     setMessages((prev) => [...prev, userMsg, botMsg]);
@@ -1069,8 +1073,53 @@ export default function PlaygroundPage() {
     source.addEventListener("readystatechange", (e: any) => {
       if (e.readyState === 2) finishStreaming();
     });
-    source.addEventListener("error", finishStreaming);
+    source.addEventListener("error", () => {
+      lastStreamErroredRef.current = true;
+      finishStreaming();
+    });
     source.stream();
+  };
+
+  // ── Scripted-turn auto-replay (PRD §7) ────────────────────────────────────
+  useEffect(() => {
+    if (isStreaming) {
+      wasStreamingRef.current = true;
+      return;
+    }
+    if (!wasStreamingRef.current) return;
+    wasStreamingRef.current = false;
+
+    // Agent errored — abort scripted replay
+    if (lastStreamErroredRef.current) {
+      scriptedQueueRef.current = [];
+      scriptedIndexRef.current = 0;
+      lastStreamErroredRef.current = false;
+      return;
+    }
+
+    if (scriptedIndexRef.current >= scriptedQueueRef.current.length) return;
+
+    const turn = scriptedQueueRef.current[scriptedIndexRef.current];
+    scriptedIndexRef.current += 1;
+    const delay = turn.waitFor === "ms" && turn.delayMs ? turn.delayMs : 250;
+
+    const timer = setTimeout(() => {
+      const effectiveCh: Channel = channel === "call" ? "chat" : channel;
+      if (turn.text && (effectiveCh === "chat" || effectiveCh === "voice")) {
+        doSend(turn.text, userId, effectiveCh, true);
+      } else if (turn.email && effectiveCh === "email") {
+        const formatted = `[Email] Subject: ${turn.email.subject}\n\n${turn.email.body}`;
+        doSend(formatted, userId, "email", true);
+      }
+      // dtmf is voice-only and not implemented in v1; skipped silently
+    }, delay);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isStreaming]);
+
+  const abortScriptedReplay = () => {
+    scriptedQueueRef.current = [];
+    scriptedIndexRef.current = 0;
   };
 
   const handleSipCallStart = () => {
@@ -1081,11 +1130,50 @@ export default function PlaygroundPage() {
     setVoiceMetrics((prev) => ({ ...prev, callDurationMs: durationMs }));
   };
 
+  const handleSavedAsScenario = (scenario: Scenario, action: "view" | "run") => {
+    if (action === "view") {
+      router.push(`/scenarios?highlight=${encodeURIComponent(scenario.id)}`);
+      return;
+    }
+    // "run" — reset session, load scripted queue, and replay the new scenario
+    if (messages.length > 0) persistSession(messages, traceEntries, evaluation);
+    sourceRef.current?.close();
+    sourceRef.current = null;
+    stopRecording();
+    setIsStreaming(false);
+    const newId = generateSessionId();
+    setSessionId(newId);
+    sessionStartRef.current = new Date().toISOString();
+    setMessages([]);
+    setTraceEntries([]);
+    setExpandedEntry(null);
+    setInput("");
+    setEmailSubject("");
+    setEmailBody("");
+    setEvaluation({ userSuccess: null, failureReason: null, notes: "" });
+    setVoiceMetrics({ callDurationMs: null, firstResponseMs: null, dropOffStep: null });
+    setSelectedStep(null);
+
+    // Load scripted turns into queue (replays after each agent_done)
+    scriptedQueueRef.current = scenario.scriptedTurns ?? [];
+    scriptedIndexRef.current = 0;
+    lastStreamErroredRef.current = false;
+    wasStreamingRef.current = false;
+
+    // Send the scenario's initialInput automatically (chat-only for v1)
+    if (scenario.channel === "chat" || scenario.channel === "any") {
+      setTimeout(() => doSend(scenario.initialInput, scenario.userId, "chat"), 50);
+    } else {
+      setScenarioQuestion(scenario.initialInput);
+    }
+  };
+
   const handleSend = () => {
     const text = input.trim();
     if (!text || isStreaming) return;
     setInput("");
     setScenarioQuestion(null);
+    abortScriptedReplay();
     doSend(text, userId, "chat");
   };
 
@@ -1094,6 +1182,7 @@ export default function PlaygroundPage() {
     const formatted = `[Email] Subject: ${emailSubject.trim() || "(no subject)"}\n\n${emailBody.trim()}`;
     setEmailSubject("");
     setEmailBody("");
+    abortScriptedReplay();
     doSend(formatted, userId, "email");
   };
 
@@ -1131,6 +1220,34 @@ export default function PlaygroundPage() {
 
       <InsightDrawer item={selectedStep} opened={drawerOpen} onClose={closeDrawer} />
 
+      <SaveAsScenarioModal
+        opened={saveAsScenarioOpen}
+        onClose={closeSaveAsScenario}
+        messages={messages.map((m) => ({ role: m.role, channel: m.channel, text: m.text }))}
+        channel={channel}
+        sourceSessionId={sessionId}
+        userId={userId}
+        existingCategories={Array.from(new Set([
+          ...Object.values(SCENARIO_CATALOG).map((s) => s.category),
+          ...(typeof window !== "undefined"
+            ? (() => {
+                try {
+                  const raw = localStorage.getItem("playground_custom_scenarios");
+                  return raw ? (JSON.parse(raw) as Scenario[]).map((s) => s.category) : [];
+                } catch { return []; }
+              })()
+            : []),
+        ]))}
+        baseScenarioName={SCENARIO_CATALOG[scenarioKey]?.name}
+        onSaved={handleSavedAsScenario}
+      />
+
+      <VoiceSetupModal
+        opened={voiceSetupOpen}
+        onClose={closeVoiceSetup}
+        onStart={handleMicToggle}
+      />
+
       <Stack gap={8} style={{ height: "calc(100dvh - 70px)", overflow: "hidden" }}>
         {/* ── Toolbar ── */}
         <Group justify="space-between" gap={8} wrap="nowrap">
@@ -1147,6 +1264,9 @@ export default function PlaygroundPage() {
                 <Tabs.Tab value="voice" style={{ fontSize: 12, padding: "5px 10px" }}>
                   Voice
                 </Tabs.Tab>
+                <Tabs.Tab value="call" style={{ fontSize: 12, padding: "5px 10px" }}>
+                  Call
+                </Tabs.Tab>
                 <Tabs.Tab value="email" style={{ fontSize: 12, padding: "5px 10px" }}>
                   Email
                 </Tabs.Tab>
@@ -1161,13 +1281,6 @@ export default function PlaygroundPage() {
               onChange={(v) => v && handleScenarioChange(v)}
               style={{ width: 250 }}
               comboboxProps={{ width: "auto" }}
-            />
-            <Select
-              size="xs"
-              data={PERSONAS}
-              value={persona}
-              onChange={(v) => v && setPersona(v)}
-              style={{ width: 150 }}
             />
             <Select
               size="xs"
@@ -1195,6 +1308,15 @@ export default function PlaygroundPage() {
                 ))}
               </Menu.Dropdown>
             </Menu>
+            <Button
+              size="xs"
+              variant="light"
+              color="dark"
+              onClick={openSaveAsScenario}
+              disabled={messages.filter((m) => m.role === "user").length === 0 || isStreaming}
+            >
+              Save as Scenario
+            </Button>
             <Button size="xs" variant={traceOpen ? "filled" : "light"} color="dark" onClick={toggleTrace}>
               • Trace
             </Button>
@@ -1244,6 +1366,11 @@ export default function PlaygroundPage() {
                       {msg.channel !== "chat" && (
                         <Badge size="xs" variant="light" color={msg.channel === "voice" ? "green" : "orange"}>
                           {msg.channel}
+                        </Badge>
+                      )}
+                      {msg.scripted && (
+                        <Badge size="xs" variant="light" color="violet">
+                          Scripted
                         </Badge>
                       )}
                       {msg.role === "user" && (
@@ -1322,73 +1449,45 @@ export default function PlaygroundPage() {
             )}
 
             {channel === "voice" && (
-              <Box style={{ borderTop: "1px solid #E5E6EB" }}>
-                {/* Protocol toggle */}
-                <Group gap={0} style={{ borderBottom: "1px solid #F2F3F5" }}>
-                  {(["livekit", "sip"] as const).map((proto) => (
-                    <Box
-                      key={proto}
-                      px={14}
-                      py={6}
-                      style={{
-                        cursor: "pointer",
-                        fontSize: 12,
-                        fontWeight: voiceProto === proto ? 600 : 400,
-                        color: voiceProto === proto ? "#1D2129" : "#86909C",
-                        borderBottom: voiceProto === proto ? "2px solid #1C1C1C" : "2px solid transparent",
-                        userSelect: "none",
-                      }}
-                      onClick={() => {
-                        if (isRecording) return;
-                        setVoiceProto(proto);
-                      }}
-                    >
-                      {proto === "livekit" ? "LiveKit" : "SIP / FreeSWITCH"}
-                    </Box>
-                  ))}
+              <Box p={12} style={{ borderTop: "1px solid #E5E6EB" }}>
+                {micError && (
+                  <Text size="xs" c="red" mb={6}>{micError}</Text>
+                )}
+                {isRecording && (
+                  <Group gap={6} mb={8}>
+                    <Loader size="xs" type="dots" color="blue" />
+                    <Text size="xs" c="#86909C">Listening…</Text>
+                  </Group>
+                )}
+                <Group justify="center">
+                  <Button
+                    radius="xl"
+                    color={isRecording ? "red" : "blue"}
+                    variant={isRecording ? "filled" : "light"}
+                    leftSection={
+                      <Image
+                        src={VoiceIcon}
+                        alt="mic"
+                        style={{ filter: isRecording ? "brightness(0) invert(1)" : undefined }}
+                      />
+                    }
+                    onClick={() => {
+                      if (isRecording) handleMicToggle();
+                      else openVoiceSetup();
+                    }}
+                  >
+                    {isRecording ? "Stop Voice Session" : "Start Voice Session"}
+                  </Button>
                 </Group>
+              </Box>
+            )}
 
-                {/* LiveKit pane */}
-                {voiceProto === "livekit" && (
-                  <Box p={12}>
-                    {micError && (
-                      <Text size="xs" c="red" mb={6}>{micError}</Text>
-                    )}
-                    {isRecording && (
-                      <Group gap={6} mb={8}>
-                        <Loader size="xs" type="dots" color="blue" />
-                        <Text size="xs" c="#86909C">Listening…</Text>
-                      </Group>
-                    )}
-                    <Group justify="center">
-                      <Button
-                        radius="xl"
-                        color={isRecording ? "red" : "blue"}
-                        variant={isRecording ? "filled" : "light"}
-                        leftSection={
-                          <Image
-                            src={VoiceIcon}
-                            alt="mic"
-                            style={{ filter: isRecording ? "brightness(0) invert(1)" : undefined }}
-                          />
-                        }
-                        onClick={handleMicToggle}
-                      >
-                        {isRecording ? "Stop Voice Session" : "Start Voice Session"}
-                      </Button>
-                    </Group>
-                  </Box>
-                )}
-
-                {/* SIP pane */}
-                {voiceProto === "sip" && (
-                  <Box p={12}>
-                    <SipPhone
-                      onCallStart={handleSipCallStart}
-                      onCallEnd={handleSipCallEnd}
-                    />
-                  </Box>
-                )}
+            {channel === "call" && (
+              <Box p={12} style={{ borderTop: "1px solid #E5E6EB" }}>
+                <SipPhone
+                  onCallStart={handleSipCallStart}
+                  onCallEnd={handleSipCallEnd}
+                />
               </Box>
             )}
 
