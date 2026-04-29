@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from langchain_core.messages import SystemMessage
 from langchain_openai import ChatOpenAI
 

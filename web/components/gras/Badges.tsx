@@ -29,40 +29,40 @@ function BotimTag({ bg, color, children }: { bg: string; color: string; children
 }
 
 const ACTION_STYLE: Record<RuntimeAction, { bg: string; color: string }> = {
-  Allow:    { bg: "#eafaee", color: "#30d158" },
-  Block:    { bg: "#ffecec", color: "#ff4245" },
-  Route:    { bg: "#fff4ea", color: "#ff9230" },
+  Allow: { bg: "#eafaee", color: "#30d158" },
+  Block: { bg: "#ffecec", color: "#ff4245" },
+  Route: { bg: "#fff4ea", color: "#ff9230" },
   Fallback: { bg: "#e6f4ff", color: "#0091ff" },
 };
 
 const REVIEW_STATUS_STYLE: Record<ReviewStatus, { bg: string; color: string }> = {
-  Pending:  { bg: "#f2f3f5", color: "#86909c" },
+  Pending: { bg: "#f2f3f5", color: "#86909c" },
   Reviewed: { bg: "#eafaee", color: "#30d158" },
 };
 
 const REVIEW_DECISION_STYLE: Record<ReviewDecision, { bg: string; color: string }> = {
-  "Confirmed Risk":  { bg: "#ffecec", color: "#ff4245" },
-  "False Positive":  { bg: "#f2f3f5", color: "#86909c" },
+  "Confirmed Risk": { bg: "#ffecec", color: "#ff4245" },
+  "False Positive": { bg: "#f2f3f5", color: "#86909c" },
   "Awaiting Review": { bg: "#fff4ea", color: "#ff9230" },
 };
 
 const RULE_STATUS_STYLE: Record<RuleStatus, { bg: string; color: string }> = {
-  Active:   { bg: "#eafaee", color: "#30d158" },
+  Active: { bg: "#eafaee", color: "#30d158" },
   Disabled: { bg: "#f2f3f5", color: "#86909c" },
-  Shadow:   { bg: "#f0f2ff", color: "#6d7cff" },
+  Shadow: { bg: "#f0f2ff", color: "#6d7cff" },
 };
 
 const LAYER_STYLE: Record<Layer, { bg: string; color: string }> = {
-  L1:      { bg: "#e6f4ff", color: "#0091ff" },
-  L2:      { bg: "#f0f2ff", color: "#6d7cff" },
+  L1: { bg: "#e6f4ff", color: "#0091ff" },
+  L2: { bg: "#f0f2ff", color: "#6d7cff" },
   "L1+L2": { bg: "#ced4ff", color: "#011ee6" },
 };
 
 const SEVERITY_STYLE: Record<Severity, { bg: string; color: string }> = {
   Critical: { bg: "#ffecec", color: "#ff4245" },
-  High:     { bg: "#fff4ea", color: "#ff9230" },
-  Medium:   { bg: "#fffce8", color: "#f7ba1e" },
-  Low:      { bg: "#f2f3f5", color: "#86909c" },
+  High: { bg: "#fff4ea", color: "#ff9230" },
+  Medium: { bg: "#fffce8", color: "#f7ba1e" },
+  Low: { bg: "#f2f3f5", color: "#86909c" },
 };
 
 const CATEGORY_PALETTE: Array<{ bg: string; color: string }> = [
@@ -89,22 +89,38 @@ interface BadgeProps {
 
 export function CategoryBadge({ value }: { value: Category } & BadgeProps) {
   const s = categoryStyle(value);
-  return <BotimTag bg={s.bg} color={s.color}>{value}</BotimTag>;
+  return (
+    <BotimTag bg={s.bg} color={s.color}>
+      {value}
+    </BotimTag>
+  );
 }
 
 export function LayerBadge({ value }: { value: Layer } & BadgeProps) {
   const s = LAYER_STYLE[value];
-  return <BotimTag bg={s.bg} color={s.color}>{value}</BotimTag>;
+  return (
+    <BotimTag bg={s.bg} color={s.color}>
+      {value}
+    </BotimTag>
+  );
 }
 
 export function RuntimeActionBadge({ value }: { value: RuntimeAction } & BadgeProps) {
   const s = ACTION_STYLE[value];
-  return <BotimTag bg={s.bg} color={s.color}>{value}</BotimTag>;
+  return (
+    <BotimTag bg={s.bg} color={s.color}>
+      {value}
+    </BotimTag>
+  );
 }
 
 export function ReviewStatusBadge({ value }: { value: ReviewStatus } & BadgeProps) {
   const s = REVIEW_STATUS_STYLE[value];
-  return <BotimTag bg={s.bg} color={s.color}>{value}</BotimTag>;
+  return (
+    <BotimTag bg={s.bg} color={s.color}>
+      {value}
+    </BotimTag>
+  );
 }
 
 export function ReviewDecisionBadge({
@@ -114,15 +130,27 @@ export function ReviewDecisionBadge({
 } & BadgeProps) {
   const key = value ?? "Awaiting Review";
   const s = REVIEW_DECISION_STYLE[key];
-  return <BotimTag bg={s.bg} color={s.color}>{key}</BotimTag>;
+  return (
+    <BotimTag bg={s.bg} color={s.color}>
+      {key}
+    </BotimTag>
+  );
 }
 
 export function RuleStatusBadge({ value }: { value: RuleStatus } & BadgeProps) {
   const s = RULE_STATUS_STYLE[value];
-  return <BotimTag bg={s.bg} color={s.color}>{value}</BotimTag>;
+  return (
+    <BotimTag bg={s.bg} color={s.color}>
+      {value}
+    </BotimTag>
+  );
 }
 
 export function SeverityBadge({ value }: { value: Severity } & BadgeProps) {
   const s = SEVERITY_STYLE[value];
-  return <BotimTag bg={s.bg} color={s.color}>{value}</BotimTag>;
+  return (
+    <BotimTag bg={s.bg} color={s.color}>
+      {value}
+    </BotimTag>
+  );
 }

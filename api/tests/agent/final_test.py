@@ -141,7 +141,9 @@ async def stream_chat(
                         if assembled:
                             done_data["response"] = assembled
                     elif current_event == "interrupt":
-                        done_data["response"] = obj.get("message", obj.get("question", ""))
+                        done_data["response"] = obj.get(
+                            "message", obj.get("question", "")
+                        )
                     elif current_event == "error":
                         done_data["error"] = obj.get("error", "unknown error")
                         done_data["response"] = f"[ERROR] {done_data['error']}"
@@ -541,7 +543,11 @@ async def run_agent(
     agent_name: str,
     scenario_indices: list[int] | None = None,
 ) -> list[ScenarioResult]:
-    scenarios = SCENARIOS if scenario_indices is None else [SCENARIOS[i] for i in scenario_indices]
+    scenarios = (
+        SCENARIOS
+        if scenario_indices is None
+        else [SCENARIOS[i] for i in scenario_indices]
+    )
     results = []
     for sc in scenarios:
         sep(f"{agent_name} â€” {sc['name']}", "â”€")
@@ -558,12 +564,18 @@ async def run_agent(
             print(f"\n  {GRN}User:{R} {msg}")
             turn = await session.send(client, msg, scenario)
             status = f"{RED}[ERROR]{R}" if turn.error else f"{MAG}[{turn.domain}]{R}"
-            preview = (turn.response[:120] + "â€¦") if len(turn.response) > 120 else turn.response
+            preview = (
+                (turn.response[:120] + "â€¦")
+                if len(turn.response) > 120
+                else turn.response
+            )
             print(f"  {status} {preview}")
             print(f"  {D}{turn.latency_ms}ms{R}")
 
         results.append(scenario)
-        errors = f" {RED}({scenario.error_count} errors){R}" if scenario.error_count else ""
+        errors = (
+            f" {RED}({scenario.error_count} errors){R}" if scenario.error_count else ""
+        )
         print(f"\n  {GRN}âœ“ done â€” total {scenario.total_latency_ms}ms{R}{errors}")
 
     return results
@@ -642,7 +654,13 @@ def build_report(
 
     ws.merge_cells("A1:D1")
     _set(
-        ws["A1"], "Agent Comparison Report â€” 20 Scenarios", bold=True, size=16, color="FFFFFF", bg=DARK, h="center"
+        ws["A1"],
+        "Agent Comparison Report â€” 20 Scenarios",
+        bold=True,
+        size=16,
+        color="FFFFFF",
+        bg=DARK,
+        h="center",
     )
     ws.row_dimensions[1].height = 34
 
@@ -666,17 +684,24 @@ def build_report(
         ("", "Cancellation: S05 S06 S10 S16"),
         ("", "Failure Check: S11 S12 S17"),
         ("", "FAQ/Chitchat: S01(prefix) S18  |  Escalation: S02 S07 S11 S19"),
-        ("", "Language Switch: S14 S20  |  Domain Switch: S15 S16  |  Edge Cases: S08 S13 S19"),
+        (
+            "",
+            "Language Switch: S14 S20  |  Domain Switch: S15 S16  |  Edge Cases: S08 S13 S19",
+        ),
     ]
     for i, (label, note) in enumerate(coverage_notes):
         row = 3 + i
-        _set(ws.cell(row, 1), label, bold=(i == 0), size=9, color="444444", border=False)
+        _set(
+            ws.cell(row, 1), label, bold=(i == 0), size=9, color="444444", border=False
+        )
         ws.merge_cells(f"B{row}:D{row}")
         _set(ws.cell(row, 2), note, size=9, color="444444", italic=True, border=False)
 
     # Column headers
     r = 10
-    for col, (txt, bg) in enumerate(zip(["Scenario", AGENT_A_NAME, AGENT_B_NAME, "Winner"], [DARK, GA, GB, DARK]), 1):
+    for col, (txt, bg) in enumerate(
+        zip(["Scenario", AGENT_A_NAME, AGENT_B_NAME, "Winner"], [DARK, GA, GB, DARK]), 1
+    ):
         _set(ws.cell(r, col), txt, bold=True, color="FFFFFF", bg=bg, h="center")
     ws.row_dimensions[r].height = 22
 
@@ -701,7 +726,11 @@ def build_report(
             val_b = fn(sc_b)
 
             winner = ""
-            if isinstance(val_a, (int, float)) and isinstance(val_b, (int, float)) and direction == "lower":
+            if (
+                isinstance(val_a, (int, float))
+                and isinstance(val_b, (int, float))
+                and direction == "lower"
+            ):
                 if val_a < val_b:
                     winner = f"âœ“ {AGENT_A_NAME}"
                 elif val_b < val_a:
@@ -718,7 +747,9 @@ def build_report(
                 size=10,
                 bg=bg,
                 h="center",
-                color=GA if AGENT_A_NAME in winner else (GB if AGENT_B_NAME in winner else "000000"),
+                color=GA
+                if AGENT_A_NAME in winner
+                else (GB if AGENT_B_NAME in winner else "000000"),
             )
             ws.row_dimensions[r].height = 18
 
@@ -743,7 +774,15 @@ def build_report(
         ws2.column_dimensions["F"].width = 16
 
         ws2.merge_cells("A1:F1")
-        _set(ws2["A1"], sc_a.name, bold=True, size=13, color="FFFFFF", bg=DARK, h="center")
+        _set(
+            ws2["A1"],
+            sc_a.name,
+            bold=True,
+            size=13,
+            color="FFFFFF",
+            bg=DARK,
+            h="center",
+        )
         ws2.row_dimensions[1].height = 26
 
         ws2.merge_cells("C2:D2")
@@ -752,7 +791,10 @@ def build_report(
         _set(ws2["E2"], AGENT_B_NAME, bold=True, color="FFFFFF", bg=GB, h="center")
         ws2.row_dimensions[2].height = 20
 
-        for col, txt in enumerate(["#", "User Message", "Response", "Domain / ms", "Response", "Domain / ms"], 1):
+        for col, txt in enumerate(
+            ["#", "User Message", "Response", "Domain / ms", "Response", "Domain / ms"],
+            1,
+        ):
             _set(ws2.cell(3, col), txt, bold=True, color="FFFFFF", bg=BLUE, h="center")
         ws2.row_dimensions[3].height = 18
 
@@ -770,7 +812,15 @@ def build_report(
             for col, turn in [(3, ta), (5, tb)]:
                 resp = (turn.error or turn.response) if turn else ""
                 err = bool(turn and turn.error)
-                _set(ws2.cell(row, col), resp, size=10, bg=bg, wrap=True, v="top", color=ERR if err else "000000")
+                _set(
+                    ws2.cell(row, col),
+                    resp,
+                    size=10,
+                    bg=bg,
+                    wrap=True,
+                    v="top",
+                    color=ERR if err else "000000",
+                )
 
             for col, turn in [(4, ta), (6, tb)]:
                 meta = f"{turn.domain}\n{turn.latency_ms}ms" if turn else ""
@@ -791,8 +841,20 @@ def build_report(
         tr = max_turns + 4
         _set(ws2.cell(tr, 1), "Î£", bold=True, bg=LBLUE, h="center")
         _set(ws2.cell(tr, 2), "Total Latency", bold=True, bg=LGRAY)
-        _set(ws2.cell(tr, 3), f"{sc_a.total_latency_ms}ms", bold=True, bg=LBLUE, h="center")
-        _set(ws2.cell(tr, 5), f"{sc_b.total_latency_ms}ms", bold=True, bg=LBLUE, h="center")
+        _set(
+            ws2.cell(tr, 3),
+            f"{sc_a.total_latency_ms}ms",
+            bold=True,
+            bg=LBLUE,
+            h="center",
+        )
+        _set(
+            ws2.cell(tr, 5),
+            f"{sc_b.total_latency_ms}ms",
+            bold=True,
+            bg=LBLUE,
+            h="center",
+        )
         for col in (4, 6):
             _set(ws2.cell(tr, col), "", bg=LBLUE)
         ws2.row_dimensions[tr].height = 20

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from contextlib import asynccontextmanager
 import logging
 import os
@@ -7,17 +9,21 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).parent / ".env")
 
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import FastAPI  # noqa: E402
+from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 
-from .gras.seed import populate as gras_populate
-from .routes.agent import lifespan as agent_lifespan
-from .routes.agent import router as agent_router
-from .routes.gras import router as gras_router
-from .routes.history import router as history_router
-from .routes.livekit import router as livekit_router
+from .gras.seed import populate as gras_populate  # noqa: E402
+from .routes.agent import lifespan as agent_lifespan  # noqa: E402
+from .routes.agent import router as agent_router  # noqa: E402
+from .routes.gras import router as gras_router  # noqa: E402
+from .routes.history import router as history_router  # noqa: E402
+from .routes.livekit import router as livekit_router  # noqa: E402
+from .routes.langfuse_traces import router as langfuse_traces_router  # noqa: E402
 
 logger = logging.getLogger(__name__)
+
+# Suppress benign but noisy OpenTelemetry ContextVar errors when streaming with Langfuse
+logging.getLogger("opentelemetry.context").setLevel(logging.CRITICAL)
 
 
 @asynccontextmanager
@@ -29,7 +35,7 @@ async def lifespan(app: FastAPI):
         try:
             counters = gras_populate()
             logger.info("GRAS auto-seed: %s", counters)
-        except Exception as e:  # noqa: BLE001 — seed is best-effort, not critical
+        except Exception as e:
             logger.error("GRAS auto-seed failed: %s", e, exc_info=True)
 
     async with agent_lifespan(app):
@@ -55,6 +61,7 @@ app.include_router(history_router)
 app.include_router(agent_router)
 app.include_router(livekit_router)
 app.include_router(gras_router)
+app.include_router(langfuse_traces_router)
 
 
 @app.get("/")

@@ -4,6 +4,7 @@ Pydantic request / response models for the GRAS API.
 These shape the JSON contract with web/lib/gras.ts. Keep field names in sync.
 """
 
+from __future__ import annotations
 from typing import Literal
 
 from pydantic import BaseModel, Field

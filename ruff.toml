@@ -88,6 +88,12 @@ dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+_*))$"
 # These functions are intentionally large state-machine style handlers
 "api/routes/agent.py" = ["PLR0912", "PLR0915"]
 "api/agents/skill_agent.py" = ["PLR0912", "PLR0915"]
+# Security guardrail files: long regex patterns and LLM prompt strings legitimately exceed
+# line length; numeric thresholds are algorithmic constants, not magic values.
+"api/agents/guardrails/layer1_security.py" = ["E501", "PLR2004", "E741", "SIM103", "SIM102", "PLR0912"]
+"api/agents/guardrails/layer2_llm_classifier.py" = ["E501"]
+# Seed file uses random intentionally (non-cryptographic data generation)
+"api/gras/seed.py" = ["S311", "PLR2004", "PERF401"]
 "scripts/**/*.py" = [
     "S603",
     "S607",

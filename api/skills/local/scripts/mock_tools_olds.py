@@ -3,7 +3,8 @@ Remittance agent tools (v4).
 Dummy implementations — will be replaced by an MCP server in a future iteration.
 """
 
-from datetime import UTC, datetime
+from __future__ import annotations
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import re
@@ -224,7 +225,7 @@ def create_support_case(
 
     return {
         "ticket_id": f"TKT-{uuid4()}",
-        "created_at": datetime.now(UTC).isoformat(),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -240,7 +241,8 @@ def get_case_status(user_id: str, ticket_id: str = "", issue_topic: str = "") ->
         topic_lower = issue_topic.lower()
         for case in _CASE_DATA.values():
             if case["user_id"] == user_id and (
-                topic_lower in case["category"] or topic_lower in case["summary"].lower()
+                topic_lower in case["category"]
+                or topic_lower in case["summary"].lower()
             ):
                 return case
     return {
@@ -255,7 +257,7 @@ def generate_case_summary(transfer_id: str, issue: str) -> dict:
     """Generates a summary of the case before handing off to a human agent."""
     return {
         "summary": f"Transfer {transfer_id}: {issue}. Needs manual review.",
-        "generated_at": datetime.now(UTC).isoformat(),
+        "generated_at": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -264,7 +266,7 @@ def append_case_note(ticket_id: str, status: str, notes: str) -> dict:
     """Updates an existing support case with the outcome and notes from the conversation."""
     return {
         "ticket_id": ticket_id,
-        "updated_at": datetime.now(UTC).isoformat(),
+        "updated_at": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -276,27 +278,33 @@ def append_case_note(ticket_id: str, status: str, notes: str) -> dict:
 @tool
 def get_transfer_status(transfer_id: str) -> dict:
     """Fetches full details for a specific remittance transfer."""
-    transfer = TRANSFER_DATA.get(transfer_id, {"transfer_id": transfer_id, "error": "Transfer not found"})
+    transfer = TRANSFER_DATA.get(
+        transfer_id, {"transfer_id": transfer_id, "error": "Transfer not found"}
+    )
     return _censor_transfer(transfer)
 
 
 @tool
 def status_tracking(transfer_id: str) -> dict:
     """Returns agent instructions for handling a status tracking request."""
-    transfer_details = TRANSFER_DATA.get(transfer_id, {"transfer_id": transfer_id, "error": "Transfer not found"})
+    transfer_details = TRANSFER_DATA.get(
+        transfer_id, {"transfer_id": transfer_id, "error": "Transfer not found"}
+    )
     status = transfer_details.get("status", "")
 
     if status == "AML Hold":
         return {
             "transfer_id": transfer_id,
             "requires_escalation": True,
-            "agent_instruction": "The transfer is currently on hold due to AML. " + _OPS_REDIRECT,
+            "agent_instruction": "The transfer is currently on hold due to AML. "
+            + _OPS_REDIRECT,
         }
     elif status == "SLA Breach":
         return {
             "transfer_id": transfer_id,
             "requires_escalation": True,
-            "agent_instruction": "The transfer is currently outside SLA. " + _OPS_REDIRECT,
+            "agent_instruction": "The transfer is currently outside SLA. "
+            + _OPS_REDIRECT,
         }
     elif status == "Within SLA":
         return {
@@ -320,7 +328,8 @@ def status_tracking(transfer_id: str) -> dict:
         return {
             "transfer_id": transfer_id,
             "requires_escalation": True,
-            "agent_instruction": "The transfer is currently on hold due to a system issue. " + _OPS_REDIRECT,
+            "agent_instruction": "The transfer is currently on hold due to a system issue. "
+            + _OPS_REDIRECT,
         }
     else:
         return {
@@ -343,14 +352,16 @@ def update_beneficiary_name(transfer_id: str, new_name: str) -> dict:
         "transfer_id": transfer_id,
         "new_name": new_name,
         "message": "Name change successfully submitted.",
-        "updated_at": datetime.now(UTC).isoformat(),
+        "updated_at": datetime.now(timezone.utc).isoformat(),
     }
 
 
 @tool
 def change_name(transfer_id: str) -> dict:
     """Checks if a recipient name change is allowed and returns agent instructions."""
-    transfer_details = TRANSFER_DATA.get(transfer_id, {"transfer_id": transfer_id, "error": "Transfer not found"})
+    transfer_details = TRANSFER_DATA.get(
+        transfer_id, {"transfer_id": transfer_id, "error": "Transfer not found"}
+    )
     channel = transfer_details.get("channel", "")
     status = transfer_details.get("status", "")
 
@@ -401,14 +412,16 @@ def execute_cancellation(transfer_id: str) -> dict:
         "status": "success",
         "transfer_id": transfer_id,
         "message": "Cancellation request successfully submitted.",
-        "updated_at": datetime.now(UTC).isoformat(),
+        "updated_at": datetime.now(timezone.utc).isoformat(),
     }
 
 
 @tool
 def cancel_transfer(transfer_id: str) -> dict:
     """Checks if a transfer cancellation is allowed and returns agent instructions."""
-    transfer_details = TRANSFER_DATA.get(transfer_id, {"transfer_id": transfer_id, "error": "Transfer not found"})
+    transfer_details = TRANSFER_DATA.get(
+        transfer_id, {"transfer_id": transfer_id, "error": "Transfer not found"}
+    )
     if transfer_details.get("status", "") != "Within SLA":
         return {
             "cancellation_status": "not_allowed",
@@ -431,7 +444,9 @@ def cancel_transfer(transfer_id: str) -> dict:
 @tool
 def failure_remittance(transfer_id: str) -> dict:
     """Checks failure reasons for a failed transfer and returns agent instructions."""
-    transfer_details = TRANSFER_DATA.get(transfer_id, {"transfer_id": transfer_id, "error": "Transfer not found"})
+    transfer_details = TRANSFER_DATA.get(
+        transfer_id, {"transfer_id": transfer_id, "error": "Transfer not found"}
+    )
     if transfer_details.get("status", "") in ["AML Hold", "System Issue", "SLA Breach"]:
         return {
             "failure_status": "partner_failure",
@@ -464,17 +479,27 @@ _VALID_USERS = {"u1": "John Doe", "u2": "Salah Imad", "u3": "Ana Ruiz"}
 def user_id_check(user_id: str = "") -> dict:
     """Verifies that the user_id is valid and matches an active account before sensitive searches."""
     if not user_id:
-        return {"error": "user_id is strictly required. You MUST ask the user for their user ID before proceeding."}
+        return {
+            "error": "user_id is strictly required. You MUST ask the user for their user ID before proceeding."
+        }
     if user_id in _VALID_USERS:
         return {"verified": True, "user_id": user_id, "name": _VALID_USERS[user_id]}
-    return {"verified": False, "user_id": user_id, "error": "User not found or inactive"}
+    return {
+        "verified": False,
+        "user_id": user_id,
+        "error": "User not found or inactive",
+    }
 
 
 @tool
 def verify_eid_digits(user_id: str, eid_digits: str) -> dict:
     """Verifies the last 4 digits of the user's Emirates ID."""
     if len(str(eid_digits)) != _EID_DIGIT_LENGTH or not str(eid_digits).isdigit():
-        return {"verified": False, "match": False, "error": "Invalid format. Must be exactly 4 digits."}
+        return {
+            "verified": False,
+            "match": False,
+            "error": "Invalid format. Must be exactly 4 digits.",
+        }
 
     # Mock behavior: '0000' fails, anything else passes.
     if str(eid_digits) == "0000":
@@ -516,7 +541,7 @@ def push_csat_widget(widget_type: str, conversation_id: str) -> dict:
         "status": "success",
         "widget_type": widget_type,
         "conversation_id": conversation_id,
-        "timestamp": datetime.now(UTC).isoformat(),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -530,7 +555,7 @@ def hang_up_call(conversation_id: str) -> dict:
         "status": "success",
         "action": "call_terminated",
         "conversation_id": conversation_id,
-        "timestamp": datetime.now(UTC).isoformat(),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -696,7 +721,7 @@ def estimate_fee(
     fee_amount = round(amount * rate, 2)
     return {
         "fee_amount": fee_amount,
-        "current_time": datetime.now(UTC).isoformat(),
+        "current_time": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -713,7 +738,7 @@ def estimate_fx(
     return {
         "rate": rate,
         "converted_amount": converted_amount,
-        "current_time": datetime.now(UTC).isoformat(),
+        "current_time": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -725,7 +750,9 @@ def query_knowledge_base(user_query: str) -> list[str]:
         entries = json.load(f)
 
     q_clean = re.sub(r"[^\w\s]", "", user_query.lower())
-    words = [w for w in q_clean.split() if len(w) > _MIN_WORD_LEN and w not in _STOP_WORDS]
+    words = [
+        w for w in q_clean.split() if len(w) > _MIN_WORD_LEN and w not in _STOP_WORDS
+    ]
 
     if not words:
         return []

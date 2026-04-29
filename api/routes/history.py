@@ -1,6 +1,8 @@
+from __future__ import annotations
+
 import asyncio
 import base64
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import logging
 import os
 import uuid
@@ -83,14 +85,14 @@ def _msg_type(msg) -> str:
 
 def _format_ts(ts) -> str:
     if ts is None:
-        return datetime.now(UTC).isoformat()
+        return datetime.now(timezone.utc).isoformat()
     if isinstance(ts, datetime):
         return ts.isoformat()
     try:
         u = uuid.UUID(str(ts))
         if u.version == 1:
             unix_ts = (u.time - 0x01B21DD213814000) / 1e7
-            return datetime.fromtimestamp(unix_ts, tz=UTC).isoformat()
+            return datetime.fromtimestamp(unix_ts, tz=timezone.utc).isoformat()
     except (ValueError, AttributeError):
         pass
     return str(ts)
@@ -101,7 +103,9 @@ def _derive_title(messages: list) -> str:
     for msg in messages:
         if getattr(msg, "type", "") == "human" and msg.content:
             title = msg.content.strip().replace("\n", " ")
-            return title[:_TITLE_MAX_LEN] + "..." if len(title) > _TITLE_MAX_LEN else title
+            return (
+                title[:_TITLE_MAX_LEN] + "..." if len(title) > _TITLE_MAX_LEN else title
+            )
     return "Chat session"
 
 
@@ -112,7 +116,11 @@ def _derive_title_from_json(messages: list[dict]) -> str:
             content = msg.get("content", "")
             if isinstance(content, str) and content.strip():
                 title = content.strip().replace("\n", " ")
-                return title[:_TITLE_MAX_LEN] + "..." if len(title) > _TITLE_MAX_LEN else title
+                return (
+                    title[:_TITLE_MAX_LEN] + "..."
+                    if len(title) > _TITLE_MAX_LEN
+                    else title
+                )
     return "Chat session"
 
 
@@ -205,7 +213,9 @@ async def _list_sessions_memory(user_id: str, checkpointer) -> "SessionListRespo
         if thread_id in seen_threads:
             continue
         seen_threads.add(thread_id)
-        messages = checkpoint_tuple.checkpoint.get("channel_values", {}).get("messages", [])
+        messages = checkpoint_tuple.checkpoint.get("channel_values", {}).get(
+            "messages", []
+        )
         sessions.append(
             SessionSummary(
                 session_id=thread_id,
@@ -290,9 +300,15 @@ async def list_sessions(user_id: str):
                 try:
                     result = _serde.loads_typed(("msgpack", messages_blob))
                     deserialized = result[-1] if isinstance(result, tuple) else result
-                    messages = deserialized if isinstance(deserialized, list) else [deserialized]
+                    messages = (
+                        deserialized
+                        if isinstance(deserialized, list)
+                        else [deserialized]
+                    )
                 except Exception as e:
-                    logger.warning(f"Failed to deserialize messages for {thread_id}: {e}")
+                    logger.warning(
+                        f"Failed to deserialize messages for {thread_id}: {e}"
+                    )
 
             sessions.append(
                 SessionSummary(
@@ -328,7 +344,9 @@ async def get_session_detail(session_id: str, user_id: str = Query(...)):
         checkpoint_tuple = await checkpointer.aget_tuple(config)
     except Exception as e:
         logger.error(f"Error fetching session {session_id}: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to fetch session detail") from e
+        raise HTTPException(
+            status_code=500, detail="Failed to fetch session detail"
+        ) from e
 
     if not checkpoint_tuple:
         raise HTTPException(status_code=404, detail="Session not found")
@@ -349,13 +367,20 @@ async def get_session_detail(session_id: str, user_id: str = Query(...)):
             msg_type = _msg_type(msg)
             content = msg.content
             if isinstance(content, list):
-                content = " ".join([c.get("text", "") if isinstance(c, dict) else str(c) for c in content])
+                content = " ".join(
+                    [
+                        c.get("text", "") if isinstance(c, dict) else str(c)
+                        for c in content
+                    ]
+                )
             messages.append(
                 MessageDetail(
                     type=msg_type,
                     content=content,
                     timestamp=_format_ts(
-                        getattr(msg, "created_at", None) or getattr(msg, "timestamp", None) or checkpoint_ts
+                        getattr(msg, "created_at", None)
+                        or getattr(msg, "timestamp", None)
+                        or checkpoint_ts
                     ),
                     domain=last_domain,
                     intent=current_intent,
@@ -371,7 +396,9 @@ async def get_session_detail(session_id: str, user_id: str = Query(...)):
 
     except Exception as e:
         logger.error(f"Error fetching session {session_id}: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to fetch session detail") from e
+        raise HTTPException(
+            status_code=500, detail="Failed to fetch session detail"
+        ) from e
 
 
 @router.get("/status", response_model=SessionStatusResponse)
@@ -381,7 +408,7 @@ async def get_session_status():
     A session is active if its last trace was within 30 minutes.
     """
     session_ids = await _fetch_last_sessions(limit=20)
-    now = datetime.now(UTC)
+    now = datetime.now(timezone.utc)
     threshold = timedelta(minutes=SESSION_TIMEOUT_MINUTES)
 
     tasks = {sid: asyncio.create_task(_get_last_activity(sid)) for sid in session_ids}

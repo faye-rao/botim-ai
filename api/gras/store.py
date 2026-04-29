@@ -11,7 +11,7 @@ When that happens, the public functions in this module are the contract.
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import logging
 from typing import Any
 
@@ -75,7 +75,7 @@ def list_rules(
     search: str | None = None,
 ) -> list[RuleListItem]:
     """List rules with live aggregates. One pass over alerts; no N+1."""
-    now = datetime.now(UTC)
+    now = datetime.now(timezone.utc)
     cutoff_30d = now - timedelta(days=30)
 
     # Aggregate per rule_id in a single pass over alerts.
@@ -97,7 +97,9 @@ def list_rules(
             pending[rid] += 1
         elif alert["review_status"] == "Reviewed" and alert.get("reviewed_at"):
             try:
-                rev_at = datetime.fromisoformat(alert["reviewed_at"].replace("Z", "+00:00"))
+                rev_at = datetime.fromisoformat(
+                    alert["reviewed_at"].replace("Z", "+00:00")
+                )
             except ValueError:
                 continue
             if rev_at >= cutoff_30d:
@@ -114,7 +116,11 @@ def list_rules(
             continue
         if status and rule["status"] != status:
             continue
-        if needle and needle not in rule["rule_id"].lower() and needle not in rule["name"].lower():
+        if (
+            needle
+            and needle not in rule["rule_id"].lower()
+            and needle not in rule["name"].lower()
+        ):
             continue
 
         rid = rule["rule_id"]
@@ -168,8 +174,13 @@ def list_alerts_filtered(
     if user_id:
         needle = user_id.lower()
         rows = [
-            a for a in rows
-            if needle in _sessions.get(a["session_id"], {}).get("user", {}).get("user_id", "").lower()
+            a
+            for a in rows
+            if needle
+            in _sessions.get(a["session_id"], {})
+            .get("user", {})
+            .get("user_id", "")
+            .lower()
         ]
     if category:
         rows = [a for a in rows if a["category"] == category]
@@ -273,13 +284,13 @@ def submit_review(
     raw["review_decision"] = decision
     raw["review_comment"] = comment
     raw["reviewer_email"] = reviewer_email
-    raw["reviewed_at"] = datetime.now(UTC).isoformat()
+    raw["reviewed_at"] = datetime.now(timezone.utc).isoformat()
     return _to_alert_summary(raw)
 
 
 def get_stats() -> tuple[int, int]:
     """Return (pending_total, reviewed_today_utc)."""
-    today_utc = datetime.now(UTC).date().isoformat()
+    today_utc = datetime.now(timezone.utc).date().isoformat()
     pending = 0
     reviewed_today = 0
     for alert in _alerts.values():

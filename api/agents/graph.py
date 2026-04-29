@@ -9,6 +9,7 @@ with the checkpointer. On hot-reload (MCP or skills), call create_graph() again
 and recompile.
 """
 
+from __future__ import annotations
 from langchain_core.messages import AIMessage
 from langchain_core.tools import BaseTool
 from langgraph.graph import END, StateGraph

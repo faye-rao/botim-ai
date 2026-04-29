@@ -14,11 +14,11 @@ logical scope per commit, push only on the literal word "push".
 
 ## 1. The three services
 
-| Service | Path | Stack | "Done" looks like |
-|---|---|---|---|
-| Agent API | `api/` | Python 3.11 · FastAPI · LangGraph · optional PostgreSQL · optional Langfuse | `uvicorn api.app:app --reload` runs, `/agent/chat/stream` returns the right SSE trace for representative cases (golden + adversarial) |
-| Voice agent | `voice/` | Python 3.11 · LiveKit · Azure / ElevenLabs TTS | a real LiveKit room reaches the expected utterance with no regression in TTS latency (`voice/tts_latency_results_v2.md`) |
-| Web console | `web/` | Next.js 15 · React 19 · Mantine 9 · TypeScript | `npm run dev` (port 3001), changed page works in **both** Mantine color schemes, and any new API call goes through `web/lib/` |
+| Service     | Path     | Stack                                                                       | "Done" looks like                                                                                                                     |
+| ----------- | -------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Agent API   | `api/`   | Python 3.11 · FastAPI · LangGraph · optional PostgreSQL · optional Langfuse | `uvicorn api.app:app --reload` runs, `/agent/chat/stream` returns the right SSE trace for representative cases (golden + adversarial) |
+| Voice agent | `voice/` | Python 3.11 · LiveKit · Azure / ElevenLabs TTS                              | a real LiveKit room reaches the expected utterance with no regression in TTS latency (`voice/tts_latency_results_v2.md`)              |
+| Web console | `web/`   | Next.js 15 · React 19 · Mantine 9 · TypeScript                              | `npm run dev` (port 3001), changed page works in **both** Mantine color schemes, and any new API call goes through `web/lib/`         |
 
 Local dev does **not** require PostgreSQL or Langfuse. Both degrade gracefully
 when their env vars are unset (in-memory state, no-op tracing). Don't write code
@@ -30,15 +30,15 @@ that assumes they're set.
 
 Read these in order. Skip what isn't relevant to your change.
 
-| Source | When |
-|---|---|
-| `README.md` | First time in the repo, or when stack/endpoints/CI changed since you last looked. The endpoint tables here are the public contract. |
-| `api/agents/graph.py` · `routing.py` · `guardrails.py` · `nodes/` · `skill_agent.py` | Before touching agent behavior. The flow is small enough to read in one sitting: `router → skill_agent → (router again \| END)`. |
-| `api/skills/local/<skill>/` (`SKILL.md`, `soul.md`, prompts, tools, scripts) | Before changing that skill. The prompt **is** the spec — read it before changing it. |
-| `api/routes/agent.py`, `api/routes/history.py`, `api/routes/livekit.py` | Before changing what the API exposes. Note guardrails run at the API boundary too, not only inside the graph. |
-| `web/theme.ts` and the page you're editing | Before any frontend work. |
-| `voice/voice_agent_*.py`, `voice/tts_latency_results_v2.md` | Before touching voice — multiple agent variants exist (Azure, ElevenLabs, smart-turn, env-driven). Confirm which one you're changing. |
-| Recent `git log -- <file_or_dir>` | Always cheaper than guessing why something is the way it is. |
+| Source                                                                               | When                                                                                                                                  |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `README.md`                                                                          | First time in the repo, or when stack/endpoints/CI changed since you last looked. The endpoint tables here are the public contract.   |
+| `api/agents/graph.py` · `routing.py` · `guardrails.py` · `nodes/` · `skill_agent.py` | Before touching agent behavior. The flow is small enough to read in one sitting: `router → skill_agent → (router again \| END)`.      |
+| `api/skills/local/<skill>/` (`SKILL.md`, `soul.md`, prompts, tools, scripts)         | Before changing that skill. The prompt **is** the spec — read it before changing it.                                                  |
+| `api/routes/agent.py`, `api/routes/history.py`, `api/routes/livekit.py`              | Before changing what the API exposes. Note guardrails run at the API boundary too, not only inside the graph.                         |
+| `web/theme.ts` and the page you're editing                                           | Before any frontend work.                                                                                                             |
+| `voice/voice_agent_*.py`, `voice/tts_latency_results_v2.md`                          | Before touching voice — multiple agent variants exist (Azure, ElevenLabs, smart-turn, env-driven). Confirm which one you're changing. |
+| Recent `git log -- <file_or_dir>`                                                    | Always cheaper than guessing why something is the way it is.                                                                          |
 
 If you find yourself wishing for a `CLAUDE.md`, `docs/ROADMAP.md`,
 `docs/AI_POSTMORTEM.md`, `docs/CHANGELOG.md`, or `web/DESIGN.md` and you'd put
@@ -58,8 +58,8 @@ non-deterministic spec.
 
 1. Open the skill directory. Read `SKILL.md`/`soul.md`, the prompt assembly, and
    the tool list.
-2. State the user-visible delta in one sentence — *"the FAQ skill should hand
-   off to a human after two unhelpful answers"*. That sentence is your
+2. State the user-visible delta in one sentence — _"the FAQ skill should hand
+   off to a human after two unhelpful answers"_. That sentence is your
    acceptance criterion.
 3. Make the smallest prompt or tool change that satisfies it.
 4. Run the API locally (`uvicorn api.app:app --host 0.0.0.0 --port 5000 --reload`).
@@ -208,16 +208,16 @@ whatever `origin` resolves to; if the operator wants the other, they'll say so.
 Full job list lives in `README.md`. Source of truth is GitHub Actions; GitLab
 CI mirrors it.
 
-| Stage | Local hook | CI job | Scope |
-|---|---|---|---|
-| Lint | ruff (pre-commit) | `ruff` | `api/`, `voice/` |
-| Lint | prettier (pre-commit) | `prettier` | `web/` |
-| Lint | oxlint (pre-commit) | `oxlint` | `web/` |
-| Security | bandit (pre-commit) | `bandit` (with baseline) | `api/`, `voice/` |
-| Security | — | `pip-audit` | `api/`, `voice/` |
-| Security | — | `npm-audit` (high+ only) | `web/` |
-| Security | — | `semgrep` (p/python · p/typescript · p/nextjs · p/owasp-top-ten) | repo |
-| Security | gitleaks (pre-commit) | — | repo |
+| Stage    | Local hook            | CI job                                                           | Scope            |
+| -------- | --------------------- | ---------------------------------------------------------------- | ---------------- |
+| Lint     | ruff (pre-commit)     | `ruff`                                                           | `api/`, `voice/` |
+| Lint     | prettier (pre-commit) | `prettier`                                                       | `web/`           |
+| Lint     | oxlint (pre-commit)   | `oxlint`                                                         | `web/`           |
+| Security | bandit (pre-commit)   | `bandit` (with baseline)                                         | `api/`, `voice/` |
+| Security | —                     | `pip-audit`                                                      | `api/`, `voice/` |
+| Security | —                     | `npm-audit` (high+ only)                                         | `web/`           |
+| Security | —                     | `semgrep` (p/python · p/typescript · p/nextjs · p/owasp-top-ten) | repo             |
+| Security | gitleaks (pre-commit) | —                                                                | repo             |
 
 If a CI job is wrong, fix it in `.github/workflows/` first, then sync the
 GitLab job in the same commit.

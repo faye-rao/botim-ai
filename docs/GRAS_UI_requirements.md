@@ -1,14 +1,14 @@
 # GRAS UI 需求清单
 
-> 基准版本：`5df7b37`（feat(web): GRAS alerts/rules UI polish）  
-> 来源：产品 prototype review 意见 + 2026-04-29 截图  
+> 基准版本：`5df7b37`（feat(web): GRAS alerts/rules UI polish）
+> 来源：产品 prototype review 意见 + 2026-04-29 截图
 > 日期：2026-04-29
 
 ---
 
 ## 1. Rules 页面 — 新增 / 编辑规则功能
 
-**背景**  
+**背景**
 当前 Rules 列表（`web/pages/rules/index.tsx`）为只读视图，无法在 UI 创建或修改规则。
 
 ### 1.1 入口
@@ -47,7 +47,7 @@
 
 ## 2. Rules 页面 — 重命名 "Pending" 列
 
-**背景**  
+**背景**
 `web/pages/rules/index.tsx:195` 的列头 `"Pending"` 含义不明，指的是"待审核 alert 数量"。
 
 - [ ] 将列头 **"Pending"** 改为 **"Awaiting Review"**
@@ -106,7 +106,7 @@
 
 ## 4. Alerts 列表页面 — 可视化统计
 
-**背景**  
+**背景**
 当前页面仅有纯表格，无法快速感知 alert 分布。
 
 - [ ] 在过滤器上方添加 **统计摘要行**，包含三组 Donut Chart（Mantine `@mantine/charts`）：

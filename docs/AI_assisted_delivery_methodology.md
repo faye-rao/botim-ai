@@ -47,12 +47,12 @@ External specs (vendor docs, copies from another project, AI-generated drafts) a
 
 **Example divergences from the GRAS spec**:
 
-| Spec said | We wrote | Reason |
-|---|---|---|
-| Vite + React Router + Tailwind | Next.js 15 pages router + Mantine 9 | Match `web/` |
-| TanStack Query | Plain fetch via `web/lib/gras.ts` | Match `web/lib/langfuse.ts` style |
-| SQLite, single `app.py` | Optional Postgres + in-memory fallback, modular `api/gras/` | Match LangGraph checkpointer pattern; honor "Postgres optional" CLAUDE.md rule |
-| Ports 8000 / 5173 | 5000 / 3001 | Match existing botim-ai dev convention |
+| Spec said                      | We wrote                                                    | Reason                                                                         |
+| ------------------------------ | ----------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Vite + React Router + Tailwind | Next.js 15 pages router + Mantine 9                         | Match `web/`                                                                   |
+| TanStack Query                 | Plain fetch via `web/lib/gras.ts`                           | Match `web/lib/langfuse.ts` style                                              |
+| SQLite, single `app.py`        | Optional Postgres + in-memory fallback, modular `api/gras/` | Match LangGraph checkpointer pattern; honor "Postgres optional" CLAUDE.md rule |
+| Ports 8000 / 5173              | 5000 / 3001                                                 | Match existing botim-ai dev convention                                         |
 
 The PRD ends up traceable both ways — section headers map back to the spec, and a "Project Gotchas" appendix maps to `CLAUDE.md` red lines.
 
@@ -65,6 +65,7 @@ The PRD ends up traceable both ways — section headers map back to the spec, an
 Before touching files, enumerate work packages. We use Claude Code's `TaskCreate` tool, but a `docs/TODO.md` would also work.
 
 For GRAS we created 8 tasks:
+
 1. Backend module (`api/gras/`)
 2. Backend routes (`api/routes/gras.py`)
 3. Web client + Next.js proxy (`web/lib/gras.ts`, `web/pages/api/gras/[...path].ts`)
@@ -85,10 +86,12 @@ Tasks were ticked off in order; each completion gate forced a verification befor
 Each task ends with **a concrete check that it works**, not "compiles cleanly".
 
 **Backend gate**: FastAPI `TestClient` round-trip.
+
 ```python
 from fastapi.testclient import TestClient
 # hit every endpoint, assert status codes for happy/404/409/422 paths
 ```
+
 For GRAS this caught one Pydantic Literal validation issue (422 instead of expected 400) — better to find it before the UI exists than during demo.
 
 **Frontend gate**: `npx tsc --noEmit` then `npx next build`. The build step is non-negotiable — `tsc` alone doesn't catch all the things Mantine 9's typed components surface (e.g., `Grid gutter` prop, `RefObject<HTMLDivElement | null>` vs `<HTMLDivElement>` after React 19).
@@ -104,6 +107,7 @@ For GRAS this caught one Pydantic Literal validation issue (422 instead of expec
 Before handing the feature off, write a step-by-step manual test plan.
 
 For GRAS this is `docs/GRAS_测试清单.md` — 12 sections with checkboxes, organized by:
+
 - Boot smoke
 - API curl (10 cases including 200/404/409/422)
 - Each page in turn
@@ -134,14 +138,14 @@ Memories are short, indexed via a `MEMORY.md` table-of-contents file, and tagged
 
 ## Cross-cutting principles
 
-| Principle | What it means in practice |
-|---|---|
-| **Push gate** | Never `git push` until the user types the literal word "push". "Ship it" / "go" do **not** authorize push. |
-| **Commit gate** | Never commit uninvited. When asked mid-scope, ask whether to bundle WIP or wait. |
-| **Scope discipline** | One commit = one logical scope. Don't stage `git add -A` (leaks `.env`, `__pycache__`, `.claude/`). |
-| **Read first** | Read `CLAUDE.md`, `WORKFLOW.md`, the PRD, and the surrounding code **before** writing. Two failed attempts means the framing is wrong, not that you need a third try. |
-| **Surface caveats loudly** | If a feature ships with a known limitation, flag it on the hand-off — not in a footnote. |
-| **Verify with real checks** | Build success ≠ feature success. End-to-end calls, real screens, real data — every task's exit gate is a check that *uses* the code, not just compiles it. |
+| Principle                   | What it means in practice                                                                                                                                             |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Push gate**               | Never `git push` until the user types the literal word "push". "Ship it" / "go" do **not** authorize push.                                                            |
+| **Commit gate**             | Never commit uninvited. When asked mid-scope, ask whether to bundle WIP or wait.                                                                                      |
+| **Scope discipline**        | One commit = one logical scope. Don't stage `git add -A` (leaks `.env`, `__pycache__`, `.claude/`).                                                                   |
+| **Read first**              | Read `CLAUDE.md`, `WORKFLOW.md`, the PRD, and the surrounding code **before** writing. Two failed attempts means the framing is wrong, not that you need a third try. |
+| **Surface caveats loudly**  | If a feature ships with a known limitation, flag it on the hand-off — not in a footnote.                                                                              |
+| **Verify with real checks** | Build success ≠ feature success. End-to-end calls, real screens, real data — every task's exit gate is a check that _uses_ the code, not just compiles it.            |
 
 ---
 
@@ -156,16 +160,16 @@ Memories are short, indexed via a `MEMORY.md` table-of-contents file, and tagged
 
 ## Artifacts produced for GRAS (use as a template)
 
-| File | Phase | Purpose |
-|---|---|---|
-| `docs/PRD_GRAS_zh.md` | 1 | Adapted spec — house-style PRD |
-| `docs/PRD_guardrail_v3_zh.md` | 1 | Sister PRD for the upstream guardrail rules (referenced from GRAS PRD) |
-| `api/gras/`, `api/routes/gras.py` | 3 | Backend module + routes |
-| `web/lib/gras.ts`, `web/pages/api/gras/[...path].ts` | 3 | Web client + proxy |
-| `web/pages/{rules,alerts}/*.tsx`, `web/components/gras/*` | 3 | Frontend pages + shared components |
-| `web/components/Layout/{Navbar.tsx,nav-items.ts}` | 3 | Layout integration |
-| `docs/GRAS_测试清单.md` | 4 | Manual test checklist |
-| `~/.claude/projects/<repo>/memory/*.md` | 5 | Cross-session memory |
+| File                                                      | Phase | Purpose                                                                |
+| --------------------------------------------------------- | ----- | ---------------------------------------------------------------------- |
+| `docs/PRD_GRAS_zh.md`                                     | 1     | Adapted spec — house-style PRD                                         |
+| `docs/PRD_guardrail_v3_zh.md`                             | 1     | Sister PRD for the upstream guardrail rules (referenced from GRAS PRD) |
+| `api/gras/`, `api/routes/gras.py`                         | 3     | Backend module + routes                                                |
+| `web/lib/gras.ts`, `web/pages/api/gras/[...path].ts`      | 3     | Web client + proxy                                                     |
+| `web/pages/{rules,alerts}/*.tsx`, `web/components/gras/*` | 3     | Frontend pages + shared components                                     |
+| `web/components/Layout/{Navbar.tsx,nav-items.ts}`         | 3     | Layout integration                                                     |
+| `docs/GRAS_测试清单.md`                                   | 4     | Manual test checklist                                                  |
+| `~/.claude/projects/<repo>/memory/*.md`                   | 5     | Cross-session memory                                                   |
 
 ---
 

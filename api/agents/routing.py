@@ -9,6 +9,7 @@ Used by:
 - Main graph (graph.py) for detecting the sentinel after subgraph exit
 """
 
+from __future__ import annotations
 from langchain_core.tools import tool
 
 # Sentinel value set in state.error_message to signal cross-skill routing.

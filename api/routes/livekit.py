@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from datetime import timedelta
 import os
 import secrets
@@ -53,7 +55,11 @@ async def get_token(
         )
         .with_room_config(
             RoomConfiguration(
-                agents=[RoomAgentDispatch(agent_name=os.getenv("VOICE_AGENT_NAME", "aop-voice-agent"))],
+                agents=[
+                    RoomAgentDispatch(
+                        agent_name=os.getenv("VOICE_AGENT_NAME", "aop-voice-agent")
+                    )
+                ],
             )
         )
     )

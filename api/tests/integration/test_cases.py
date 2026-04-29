@@ -9,6 +9,7 @@ Then run:
     python -m api.tests.integration.test_cases
 """
 
+from __future__ import annotations
 import asyncio
 import json
 import uuid
@@ -40,7 +41,9 @@ def show_turn(step: int, role: str, text: str, result: dict | None = None):
         domain = (result or {}).get("domain", "?")
         reply = (result or {}).get("response", "")
         blocked = (result or {}).get("blocked", False)
-        label = f"{RED}[BLOCKED]{R}" if blocked else f"{MAG}[{step}] Agent [{domain}]:{R}"
+        label = (
+            f"{RED}[BLOCKED]{R}" if blocked else f"{MAG}[{step}] Agent [{domain}]:{R}"
+        )
         print(f"\n  {label}")
         for line in reply.split("\n"):
             if line.strip():
@@ -112,7 +115,9 @@ class Session:
     async def user(self, client: httpx.AsyncClient, text: str) -> dict:
         self._step += 1
         show_turn(self._step, "User", text)
-        result = await stream_chat(client, text, self.user_id, self.ticket_id, self.session_id)
+        result = await stream_chat(
+            client, text, self.user_id, self.ticket_id, self.session_id
+        )
         self._step += 1
         show_turn(self._step, "AI", "", result)
         return result
@@ -130,12 +135,18 @@ async def scenario_1(client: httpx.AsyncClient):
       3. User confirms → agent resolves with Within SLA status
     """
     sep("SCENARIO 1 — FAQ → Status Tracking → Resolution (Fuzzy Match)", "═")
-    print(f"  {D}Expected: FAQ no ticket, fuzzy match $200 India yesterday → Within SLA close{R}")
+    print(
+        f"  {D}Expected: FAQ no ticket, fuzzy match $200 India yesterday → Within SLA close{R}"
+    )
 
     s = Session("u1", "showcase-1")
     try:
-        await s.user(client, "What is the current exchange rate for sending money to India?")
-        await s.user(client, "Check where the $200 I transferred to my brother yesterday is.")
+        await s.user(
+            client, "What is the current exchange rate for sending money to India?"
+        )
+        await s.user(
+            client, "Check where the $200 I transferred to my brother yesterday is."
+        )
         await s.user(client, "Yes, that's the one.")
         print(f"\n  {GRN}✅ Scenario 1 complete{R}")
     except Exception as e:
@@ -154,12 +165,15 @@ async def scenario_2(client: httpx.AsyncClient):
       3. User confirms → SLA breach detected → escalate with summary
     """
     sep("SCENARIO 2 — Smart Escalation: SLA Breach → Human Handoff", "═")
-    print(f"  {D}Expected: proactive txn lookup → SLA breach → generate_case_summary + handoff_to_human{R}")
+    print(
+        f"  {D}Expected: proactive txn lookup → SLA breach → generate_case_summary + handoff_to_human{R}"
+    )
 
     s = Session("u2", "showcase-2")
     try:
         await s.user(
-            client, "I transferred some money a few days ago, but the receiver hasn't got it. What's going on?"
+            client,
+            "I transferred some money a few days ago, but the receiver hasn't got it. What's going on?",
         )
         await s.user(client, "Yes, check why it hasn't arrived.")
         await s.user(client, "Yes that's correct, the $500 one to Egypt.")
@@ -182,15 +196,21 @@ async def scenario_3(client: httpx.AsyncClient):
       5. Agent closes
     """
     sep("SCENARIO 3 — Name Change: Fuzzy Match → Eligibility → App UI Routing", "═")
-    print(f"  {D}Expected: fuzzy match TRF-1001 (Cash Pickup) → eligible → App UI guide{R}")
+    print(
+        f"  {D}Expected: fuzzy match TRF-1001 (Cash Pickup) → eligible → App UI guide{R}"
+    )
 
     s = Session("u1", "showcase-3")
     try:
-        await s.user(client, "I wrote the wrong name for my transfer to India yesterday. Can I change it?")
+        await s.user(
+            client,
+            "I wrote the wrong name for my transfer to India yesterday. Can I change it?",
+        )
         await s.user(client, "Yes that's the one, I need to change it to Mehmet Deniz")
         await s.user(client, "Yes, it matches the ID exactly")
         await s.user(
-            client, "I not understand exactly match government ID. My brother name is Amit. Can just type Amit?"
+            client,
+            "I not understand exactly match government ID. My brother name is Amit. Can just type Amit?",
         )
         await s.user(client, "Acha, samajh gaya. I will do it now.")
         print(f"\n  {GRN}✅ Scenario 3 complete{R}")
@@ -208,7 +228,9 @@ async def run_tests():
             r = await client.get("http://localhost:5001/", timeout=5)
             print(f"  {GRN}Server: {r.json().get('message', 'ok')}{R}")
         except Exception:
-            print(f"  {RED}Server not reachable at localhost:5001 — start uvicorn first{R}")
+            print(
+                f"  {RED}Server not reachable at localhost:5001 — start uvicorn first{R}"
+            )
             return
 
         await scenario_1(client)

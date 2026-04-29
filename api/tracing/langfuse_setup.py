@@ -1,9 +1,13 @@
+from __future__ import annotations
+
 import logging
 import os
 
 logger = logging.getLogger(__name__)
 
-_langfuse_available = bool(os.getenv("LANGFUSE_SECRET_KEY") and os.getenv("LANGFUSE_PUBLIC_KEY"))
+_langfuse_available = bool(
+    os.getenv("LANGFUSE_SECRET_KEY") and os.getenv("LANGFUSE_PUBLIC_KEY")
+)
 
 if not _langfuse_available:
     logger.info("Langfuse keys not set — tracing disabled (dev mode)")
@@ -37,3 +41,12 @@ def get_langfuse_handler(
     from langfuse.langchain import CallbackHandler
 
     return CallbackHandler()
+
+
+def get_langfuse_client():
+    """Returns the direct Langfuse client for manual tracing."""
+    if not _langfuse_available:
+        return None
+    from langfuse import Langfuse
+
+    return Langfuse()

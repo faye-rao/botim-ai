@@ -26,16 +26,16 @@
 
 ## 2. 现有可用素材
 
-| 来源 | 提供什么 | 现状 |
-|---|---|---|
-| `web/theme.ts` | Mantine 主题 override、NavLink 样式 | 薄（1 个组件 override + 字体） |
-| `web/pages/playground.tsx` | 两栏布局、消息气泡、trace 时间轴 | 单页里最丰富 |
-| `web/pages/evaluation.tsx` | `<SelectableCard>`、滑块 + pill 输入模式 | 表单模式很全 |
-| `web/pages/analytics/sessions.tsx` | 列表页模板、汇总卡片、Drawer | 列表页的标准形态 |
-| `web/pages/rules/*`、`web/pages/alerts/*`（GRAS） | URL 写过滤、表格 → 详情、徽章颜色规约 | 最近的项目风格 |
-| `web/components/gras/Badges.tsx` | 已编码的徽章配色规则 | 已抽出来、可复用 |
-| `CLAUDE.md` §"Red lines (code)" + `WORKFLOW.md` §"The never list" | "不要做"清单 | 已在源码里 |
-| Figma 高保真稿（部分页面） | 设计师对若干屏的意图 | 覆盖率不全；URL 待你提供 |
+| 来源                                                              | 提供什么                                 | 现状                           |
+| ----------------------------------------------------------------- | ---------------------------------------- | ------------------------------ |
+| `web/theme.ts`                                                    | Mantine 主题 override、NavLink 样式      | 薄（1 个组件 override + 字体） |
+| `web/pages/playground.tsx`                                        | 两栏布局、消息气泡、trace 时间轴         | 单页里最丰富                   |
+| `web/pages/evaluation.tsx`                                        | `<SelectableCard>`、滑块 + pill 输入模式 | 表单模式很全                   |
+| `web/pages/analytics/sessions.tsx`                                | 列表页模板、汇总卡片、Drawer             | 列表页的标准形态               |
+| `web/pages/rules/*`、`web/pages/alerts/*`（GRAS）                 | URL 写过滤、表格 → 详情、徽章颜色规约    | 最近的项目风格                 |
+| `web/components/gras/Badges.tsx`                                  | 已编码的徽章配色规则                     | 已抽出来、可复用               |
+| `CLAUDE.md` §"Red lines (code)" + `WORKFLOW.md` §"The never list" | "不要做"清单                             | 已在源码里                     |
+| Figma 高保真稿（部分页面）                                        | 设计师对若干屏的意图                     | 覆盖率不全；URL 待你提供       |
 
 `DESIGN.md` 就是**把这些来源融合、并解决它们之间矛盾**的那份文档。
 
@@ -95,7 +95,7 @@
 - 把 Figma 跟阶段 1 草稿做 **diff**，产出 **DESIGN.md v1**，并显式标注三类：
 - **Figma 独有**：Figma 上有、代码里没有的 token / 组件 → 标"需要加进 `theme.ts` / 新增原语"
 - **代码独有**：代码里有、Figma 从没体现过的 → 标"历史包袱，留还是弃由你定"
-- **每条 token 标来源**：颜色 / 间距 / 组件配方都要带 *"来自 `evaluation.tsx`"* / *"来自 Figma 'Dashboard v2'"* / *"团队约定"* 这种 tag，让未来读者知道哪条值不值得信。
+- **每条 token 标来源**：颜色 / 间距 / 组件配方都要带 _"来自 `evaluation.tsx`"_ / _"来自 Figma 'Dashboard v2'"_ / _"团队约定"_ 这种 tag，让未来读者知道哪条值不值得信。
 
 ### 阶段 3 — 试金石：AI 仅凭 PRD 实现一个新页面（~2–3 小时）
 
@@ -147,13 +147,13 @@
 
 ## 6. 已知烂尾方式
 
-| 烂尾方式 | 对策 |
-|---|---|
-| AI 生成的页面规则全过、却毫无灵魂 | 让设计师只 review **新视觉概念**；CRUD 类页面让 AI 独立做。别指望 `DESIGN.md` 做艺术。 |
-| `DESIGN.md` 写到 AI 一次塞不进 context | 上限 ~600 行。超了就拆 `DESIGN.md`（核心规约）+ `DESIGN_examples/`（扩展示例片段）。 |
-| Mantine 大版本升级把一半 recipe 打废 | DESIGN.md 更新作为升级 PR 的一部分；DESIGN.md 头部 pin 住 Mantine 版本。 |
-| 两个人并行改 DESIGN.md、互相矛盾 | 每季度指定一个唯一 owner，分歧由 owner 拍板。 |
-| Figma 改了、DESIGN.md 没动 | 阶段 2 对账每季度重做一次，不是一次性事件。 |
+| 烂尾方式                               | 对策                                                                                   |
+| -------------------------------------- | -------------------------------------------------------------------------------------- |
+| AI 生成的页面规则全过、却毫无灵魂      | 让设计师只 review **新视觉概念**；CRUD 类页面让 AI 独立做。别指望 `DESIGN.md` 做艺术。 |
+| `DESIGN.md` 写到 AI 一次塞不进 context | 上限 ~600 行。超了就拆 `DESIGN.md`（核心规约）+ `DESIGN_examples/`（扩展示例片段）。   |
+| Mantine 大版本升级把一半 recipe 打废   | DESIGN.md 更新作为升级 PR 的一部分；DESIGN.md 头部 pin 住 Mantine 版本。               |
+| 两个人并行改 DESIGN.md、互相矛盾       | 每季度指定一个唯一 owner，分歧由 owner 拍板。                                          |
+| Figma 改了、DESIGN.md 没动             | 阶段 2 对账每季度重做一次，不是一次性事件。                                            |
 
 ---
 
@@ -166,6 +166,7 @@
 ## 8. 等你说
 
 回我：
+
 - 试点页选哪个
 - 当前 Figma 覆盖的页面列表
 

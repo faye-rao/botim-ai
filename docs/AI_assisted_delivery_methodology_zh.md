@@ -47,12 +47,12 @@
 
 **GRAS 这次的偏离点举例**：
 
-| Spec 写的 | 我们改成的 | 原因 |
-|---|---|---|
-| Vite + React Router + Tailwind | Next.js 15 pages router + Mantine 9 | 跟 `web/` 现状一致 |
-| TanStack Query | 直接 fetch，统一走 `web/lib/gras.ts` | 跟 `web/lib/langfuse.ts` 风格一致 |
-| SQLite + 单文件 `app.py` | 可选 Postgres + in-memory 回落，模块化 `api/gras/` | 跟 LangGraph checkpointer 模式一致；遵守 CLAUDE.md "Postgres 可选"红线 |
-| 端口 8000 / 5173 | 5000 / 3001 | 跟 botim-ai 既有约定一致 |
+| Spec 写的                      | 我们改成的                                         | 原因                                                                   |
+| ------------------------------ | -------------------------------------------------- | ---------------------------------------------------------------------- |
+| Vite + React Router + Tailwind | Next.js 15 pages router + Mantine 9                | 跟 `web/` 现状一致                                                     |
+| TanStack Query                 | 直接 fetch，统一走 `web/lib/gras.ts`               | 跟 `web/lib/langfuse.ts` 风格一致                                      |
+| SQLite + 单文件 `app.py`       | 可选 Postgres + in-memory 回落，模块化 `api/gras/` | 跟 LangGraph checkpointer 模式一致；遵守 CLAUDE.md "Postgres 可选"红线 |
+| 端口 8000 / 5173               | 5000 / 3001                                        | 跟 botim-ai 既有约定一致                                               |
 
 PRD 写完要双向可追溯——章节标题对得上 spec，"项目陷阱"附录对得上 `CLAUDE.md` 红线。
 
@@ -138,14 +138,14 @@ GRAS 这次写到 `docs/GRAS_测试清单.md`——12 节带勾选框，按这�
 
 ## 横切原则
 
-| 原则 | 落地是什么意思 |
-|---|---|
-| **Push gate** | 用户没说字面那个 "push" 就**永远不要** `git push`。"ship it" / "go" **都不算授权 push**。 |
-| **Commit gate** | 别擅自 commit。被要求 mid-scope 提交时，问清楚是 bundle WIP 还是等。 |
-| **Scope 纪律** | 一个 commit = 一个完整逻辑 scope。**不要** `git add -A`（会把 `.env`、`__pycache__`、`.claude/` 漏出去）。 |
-| **先读再写** | 写之前读 `CLAUDE.md`、`WORKFLOW.md`、PRD、和周围代码。两次失败说明前提错了，不是该试第三次。 |
-| **主动暴露注意事项** | 功能带着已知缺陷上线，就在交付报告里大声讲——不是放脚注里。 |
-| **用真实检查验收** | Build 过 ≠ 功能能跑。端到端调用、真实页面、真实数据——每条任务的退出关卡都是一个**用了**这段代码的检查、不是只编译过。 |
+| 原则                 | 落地是什么意思                                                                                                        |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| **Push gate**        | 用户没说字面那个 "push" 就**永远不要** `git push`。"ship it" / "go" **都不算授权 push**。                             |
+| **Commit gate**      | 别擅自 commit。被要求 mid-scope 提交时，问清楚是 bundle WIP 还是等。                                                  |
+| **Scope 纪律**       | 一个 commit = 一个完整逻辑 scope。**不要** `git add -A`（会把 `.env`、`__pycache__`、`.claude/` 漏出去）。            |
+| **先读再写**         | 写之前读 `CLAUDE.md`、`WORKFLOW.md`、PRD、和周围代码。两次失败说明前提错了，不是该试第三次。                          |
+| **主动暴露注意事项** | 功能带着已知缺陷上线，就在交付报告里大声讲——不是放脚注里。                                                            |
+| **用真实检查验收**   | Build 过 ≠ 功能能跑。端到端调用、真实页面、真实数据——每条任务的退出关卡都是一个**用了**这段代码的检查、不是只编译过。 |
 
 ---
 
@@ -160,16 +160,16 @@ GRAS 这次写到 `docs/GRAS_测试清单.md`——12 节带勾选框，按这�
 
 ## GRAS 这次产出的全部制品（可作下次模板）
 
-| 文件 | 阶段 | 用途 |
-|---|---|---|
-| `docs/PRD_GRAS_zh.md` | 1 | 适配 spec 后的自家 PRD |
-| `docs/PRD_guardrail_v3_zh.md` | 1 | 上游 guardrail 规则的姐妹 PRD（GRAS PRD 引用它） |
-| `api/gras/`、`api/routes/gras.py` | 3 | 后端模块 + 路由 |
-| `web/lib/gras.ts`、`web/pages/api/gras/[...path].ts` | 3 | Web 客户端 + 代理 |
-| `web/pages/{rules,alerts}/*.tsx`、`web/components/gras/*` | 3 | 前端页面 + 共用组件 |
-| `web/components/Layout/{Navbar.tsx,nav-items.ts}` | 3 | Layout 整合 |
-| `docs/GRAS_测试清单.md` | 4 | 手测清单 |
-| `~/.claude/projects/<repo>/memory/*.md` | 5 | 跨 session 记忆 |
+| 文件                                                      | 阶段 | 用途                                             |
+| --------------------------------------------------------- | ---- | ------------------------------------------------ |
+| `docs/PRD_GRAS_zh.md`                                     | 1    | 适配 spec 后的自家 PRD                           |
+| `docs/PRD_guardrail_v3_zh.md`                             | 1    | 上游 guardrail 规则的姐妹 PRD（GRAS PRD 引用它） |
+| `api/gras/`、`api/routes/gras.py`                         | 3    | 后端模块 + 路由                                  |
+| `web/lib/gras.ts`、`web/pages/api/gras/[...path].ts`      | 3    | Web 客户端 + 代理                                |
+| `web/pages/{rules,alerts}/*.tsx`、`web/components/gras/*` | 3    | 前端页面 + 共用组件                              |
+| `web/components/Layout/{Navbar.tsx,nav-items.ts}`         | 3    | Layout 整合                                      |
+| `docs/GRAS_测试清单.md`                                   | 4    | 手测清单                                         |
+| `~/.claude/projects/<repo>/memory/*.md`                   | 5    | 跨 session 记忆                                  |
 
 ---
 

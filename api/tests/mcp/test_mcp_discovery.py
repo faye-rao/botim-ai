@@ -10,6 +10,7 @@ Usage:
     python -m api.tests.mcp.test_mcp_discovery --smoke     # include live tool call
 """
 
+from __future__ import annotations
 import asyncio
 import json
 import sys
@@ -51,7 +52,7 @@ def info(msg: str) -> None:
 
 
 # ── Config (mirrors mcp_manager.py) ───────────────────────────────────────────
-from api.skills.mcp_manager import (
+from api.skills.mcp_manager import (  # noqa: E402
     REMITTANCE_MCP_TOKEN,
     REMITTANCE_MCP_URL,
     build_remittance_tools,
@@ -75,7 +76,11 @@ async def fetch_raw_tools() -> list[dict]:
     """Return raw tool definitions straight from the MCP server."""
     async with (
         _http_client() as http_client,
-        streamable_http_client(REMITTANCE_MCP_URL, http_client=http_client) as (read, write, _),
+        streamable_http_client(REMITTANCE_MCP_URL, http_client=http_client) as (
+            read,
+            write,
+            _,
+        ),
         ClientSession(read, write) as session,
     ):
         await session.initialize()
@@ -87,7 +92,11 @@ async def call_tool(tool_name: str, params: dict):
     """Call a single MCP tool directly (no wrapper logic)."""
     async with (
         _http_client() as http_client,
-        streamable_http_client(REMITTANCE_MCP_URL, http_client=http_client) as (read, write, _),
+        streamable_http_client(REMITTANCE_MCP_URL, http_client=http_client) as (
+            read,
+            write,
+            _,
+        ),
         ClientSession(read, write) as session,
     ):
         await session.initialize()
@@ -149,7 +158,9 @@ async def section_gap_analysis(server_tools: list) -> None:
     print(f"  {B}Wrapped locally:{R} {len(WRAPPED_TOOL_NAMES)}")
 
     if not extra_server and not extra_wrapped:
-        ok("Perfect parity — every server tool is wrapped and every wrapper has a server tool.")
+        ok(
+            "Perfect parity — every server tool is wrapped and every wrapper has a server tool."
+        )
         return
 
     if extra_server:
