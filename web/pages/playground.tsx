@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/router";
 import SaveAsScenarioModal from "../components/SaveAsScenarioModal";
-import VoiceSetupModal from "../components/VoiceSetupModal";
 import type { Scenario, ScenarioTurn } from "../lib/scenarios";
 
 const SipPhone = dynamic(() => import("../components/SipPhone"), { ssr: false });
@@ -705,7 +704,6 @@ export default function PlaygroundPage() {
   const [drawerOpen, { open: openDrawer, close: closeDrawer }] = useDisclosure(false);
   const [evaluation, setEvaluation] = useState<Evaluation>({ userSuccess: null, failureReason: null, notes: "" });
   const [saveAsScenarioOpen, { open: openSaveAsScenario, close: closeSaveAsScenario }] = useDisclosure(false);
-  const [voiceSetupOpen, { open: openVoiceSetup, close: closeVoiceSetup }] = useDisclosure(false);
 
   const [isRecording, setIsRecording] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
@@ -1242,12 +1240,6 @@ export default function PlaygroundPage() {
         onSaved={handleSavedAsScenario}
       />
 
-      <VoiceSetupModal
-        opened={voiceSetupOpen}
-        onClose={closeVoiceSetup}
-        onStart={handleMicToggle}
-      />
-
       <Stack gap={8} style={{ height: "calc(100dvh - 70px)", overflow: "hidden" }}>
         {/* ── Toolbar ── */}
         <Group justify="space-between" gap={8} wrap="nowrap">
@@ -1471,10 +1463,7 @@ export default function PlaygroundPage() {
                         style={{ filter: isRecording ? "brightness(0) invert(1)" : undefined }}
                       />
                     }
-                    onClick={() => {
-                      if (isRecording) handleMicToggle();
-                      else openVoiceSetup();
-                    }}
+                    onClick={handleMicToggle}
                   >
                     {isRecording ? "Stop Voice Session" : "Start Voice Session"}
                   </Button>
