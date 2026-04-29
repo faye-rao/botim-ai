@@ -211,16 +211,17 @@ async def chat_endpoint(request: InvokeRequest):
         }
 
     input_state = _make_input_state(request, thread_id)
+    langfuse_session = request.session_id or thread_id
     langfuse_handler = get_langfuse_handler(
         user_id=request.user_id,
-        session_id=request.user_id,
+        session_id=langfuse_session,
         tags=["chat", request.ticket_id],
     )
     config = {
         "configurable": {"thread_id": thread_id},
         "metadata": {
             "langfuse_user_id": request.user_id,
-            "langfuse_session_id": request.user_id,
+            "langfuse_session_id": langfuse_session,
             "langfuse_tags": ["chat", request.ticket_id],
         },
     }
@@ -304,16 +305,17 @@ async def chat_stream_endpoint(request: InvokeRequest):
         input_state = _make_input_state(request, thread_id)
         input_state["metadata"]["channel"] = "API_SSE"
 
+        langfuse_session = request.session_id or thread_id
         langfuse_handler = get_langfuse_handler(
             user_id=request.user_id,
-            session_id=request.user_id,
+            session_id=langfuse_session,
             tags=["chat_stream", request.ticket_id],
         )
         config = {
             "configurable": {"thread_id": thread_id},
             "metadata": {
                 "langfuse_user_id": request.user_id,
-                "langfuse_session_id": request.user_id,
+                "langfuse_session_id": langfuse_session,
                 "langfuse_tags": ["chat_stream", request.ticket_id],
             },
         }
