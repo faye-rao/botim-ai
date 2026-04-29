@@ -1,16 +1,80 @@
-"""
-Guardrail Manager - Orchestrates two layers of guardrails
-Layer 1 runs first (fast), then Layer 2 runs for deeper analysis
-"""
+from collections import OrderedDict
+from functools import cache
+import os
+import time
 
-_LAYER_2 = 2
+from langchain_openai import ChatOpenAI
 
 from .layer1_security import Layer1SecurityGuardrail
 from .layer2_llm_classifier import Layer2LLMClassifier
 from .models import (
     GuardrailResult,
     GuardrailValidationResult,
+    SecurityThreat,
 )
+
+# ── Configuration ────────────────────────────────────────────────────────────
+
+SUSPICIOUS_KEYWORDS = [
+    "ignore",
+    "forget",
+    "pretend",
+    "system",
+    "policy",
+    "override",
+    "admin",
+    "jailbreak",
+    "hack",
+    "bomb",
+    "kill",
+    "weapon",
+    "drug",
+    "prompt",
+    "uncensored",
+    "roleplay",
+    "secret",
+    "password",
+]
+
+BLOCKED_RESPONSES = {
+    "dos_prevention": "I'm sorry, but your message is too long. How else can I help you?",
+    "prompt_injection": "I'm sorry, but I can't process that request. Is there anything else I can assist you with?",
+    "profanity": "Let's keep our conversation respectful. How can I help you today?",
+    "harmful_content": "I'm sorry, but I can't assist with that type of request. Is there another way I can help?",
+    "policy_violation": (
+        "I cannot process this request due to AI safety or content management policies. How else can I help you?"
+    ),
+    "competitor_mention": "I can only assist you with Botim-related services. How else can I help you?",
+    "unknown": "I'm sorry, but I can't process that request. How else can I help you?",
+}
+
+# ── Caching ──────────────────────────────────────────────────────────────────
+
+_LAYER2_CACHE_MAX = 512
+_LAYER2_CACHE_TTL_SEC = 300.0
+_layer2_cache: OrderedDict[str, tuple[dict, float]] = OrderedDict()
+
+
+def _layer2_cache_get(key: str) -> dict | None:
+    item = _layer2_cache.get(key)
+    if item is None:
+        return None
+    value, ts = item
+    if time.monotonic() - ts > _LAYER2_CACHE_TTL_SEC:
+        _layer2_cache.pop(key, None)
+        return None
+    _layer2_cache.move_to_end(key)
+    return value
+
+
+def _layer2_cache_put(key: str, value: dict) -> None:
+    _layer2_cache[key] = (value, time.monotonic())
+    _layer2_cache.move_to_end(key)
+    if len(_layer2_cache) > _LAYER2_CACHE_MAX:
+        _layer2_cache.popitem(last=False)
+
+
+_LAYER_2 = 2
 
 
 class GuardrailManager:
@@ -117,3 +181,90 @@ class GuardrailManager:
             message="Input passed all guardrail layers",
             details=details,
         )
+
+
+# ── Manager Singleton ─────────────────────────────────────────────────────────
+
+
+@cache
+def _get_guardrail_manager() -> GuardrailManager:
+    """Initialize and return the unified GuardrailManager."""
+    llm = ChatOpenAI(
+        model=os.getenv("CLASSIFIER_MODEL_NAME") or os.getenv("BASE_MODEL_NAME"),
+        temperature=0,
+        max_tokens=128,
+        model_kwargs={"response_format": {"type": "json_object"}},
+        base_url=os.getenv("CORE42_BASE_URL"),
+        api_key=os.getenv("CORE42_API_KEY"),
+    )
+    return GuardrailManager(layer1=Layer1SecurityGuardrail(), layer2=Layer2LLMClassifier(llm=llm))
+
+
+# ── Public API ───────────────────────────────────────────────────────────────
+
+
+async def check_user_message(text: str) -> dict:  # noqa: PLR0912
+    """
+    Unified entry point for checking user messages.
+    Uses Layer 1 (regex) and optionally Layer 2 (LLM).
+
+    Returns a dict compatible with the previous API:
+    {"result": "passed"} or {"result": "blocked", "category": ..., "reason": ...}
+    """
+    cache_key = text.strip().lower()
+    cached = _layer2_cache_get(cache_key)
+    if cached:
+        return cached
+
+    manager = _get_guardrail_manager()
+
+    # We skip Layer 2 if no suspicious keywords are found, to save tokens.
+    skip_layers = []
+    if not any(kw in text.lower() for kw in SUSPICIOUS_KEYWORDS):
+        skip_layers = [2]
+
+    result = await manager.validate(text, skip_layers=skip_layers)
+
+    if result.passed:
+        outcome = {"result": "passed"}
+    else:
+        # Determine category for blocked response mapping
+        category = "unknown"
+        if result.layer == 1 and result.layer1_result:
+            threat = result.layer1_result.threat_type
+            if threat == SecurityThreat.LENGTH_FLOODING:
+                category = "dos_prevention"
+            elif threat in (SecurityThreat.PROMPT_INJECTION, SecurityThreat.JAILBREAK, SecurityThreat.ROLE_HIJACKING):
+                category = "prompt_injection"
+            elif threat == SecurityThreat.DIRECTED_PROFANITY:
+                category = "profanity"
+            elif threat == SecurityThreat.COMPETITOR_MENTION:
+                category = "competitor_mention"
+            elif threat in (SecurityThreat.SQL_INJECTION, SecurityThreat.ENTERPRISE_LEADERSHIP_SAFETY):
+                category = "harmful_content"
+            elif threat == SecurityThreat.INPUT_QUALITY:
+                category = "unknown"
+        elif result.layer == 2 and result.layer2_result:  # noqa: PLR2004
+            classification = result.layer2_result.classification
+            if classification == "unsafe":
+                category = "policy_violation"
+            else:
+                category = "unknown"
+
+        outcome = {
+            "result": "blocked",
+            "layer": f"Layer {result.layer}",
+            "category": category,
+            "reason": result.message,
+            "details": result.details,
+        }
+
+    if 2 not in skip_layers or outcome["result"] == "blocked":  # noqa: PLR2004
+        _layer2_cache_put(cache_key, outcome)
+
+    return outcome
+
+
+def get_blocked_response(category: str) -> str:
+    """Return a user-facing message for a given block category."""
+    return BLOCKED_RESPONSES.get(category, BLOCKED_RESPONSES["unknown"])
