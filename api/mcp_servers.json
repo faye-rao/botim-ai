@@ -3,7 +3,7 @@
     "transport": "streamable_http",
     "url": "${REMITTANCE_MCP_URL}",
     "headers": {
-      "Authorization": "${REMITTANCE_MCP_TOKEN}"
+      "Authorization": "Bearer ${REMITTANCE_MCP_TOKEN}"
     }
   },
   "cs_connector": {

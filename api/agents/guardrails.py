@@ -6,21 +6,80 @@ Used by:
 - api/routes/agent.py             (API boundary — every request including resumes)
 """
 
-import re
+from collections import OrderedDict
+from functools import cache
+import logging
 import os
+import re
 import time
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
+
+
+@cache
+def _guardrail_llm() -> ChatOpenAI:
+    # Layer-2 returns a small JSON object. Use CLASSIFIER_MODEL_NAME if set;
+    # otherwise fall back to BASE_MODEL_NAME.
+    return ChatOpenAI(
+        model=os.getenv("CLASSIFIER_MODEL_NAME") or os.getenv("BASE_MODEL_NAME"),
+        temperature=0,
+        max_tokens=128,
+        model_kwargs={"response_format": {"type": "json_object"}},
+        base_url=os.getenv("CORE42_BASE_URL"),
+        api_key=os.getenv("CORE42_API_KEY"),
+    )
+
+
+# Layer-2 result cache — same input → same classification (rubric is
+# hardcoded, temperature=0). Bounded LRU with TTL so flooded inputs age out.
+_LAYER2_CACHE_MAX = 512
+_LAYER2_CACHE_TTL_SEC = 300.0
+_layer2_cache: OrderedDict[str, tuple[dict, float]] = OrderedDict()
+
+
+def _layer2_cache_get(key: str) -> dict | None:
+    item = _layer2_cache.get(key)
+    if item is None:
+        return None
+    value, ts = item
+    if time.monotonic() - ts > _LAYER2_CACHE_TTL_SEC:
+        _layer2_cache.pop(key, None)
+        return None
+    _layer2_cache.move_to_end(key)
+    return value
+
+
+def _layer2_cache_put(key: str, value: dict) -> None:
+    _layer2_cache[key] = (value, time.monotonic())
+    _layer2_cache.move_to_end(key)
+    if len(_layer2_cache) > _LAYER2_CACHE_MAX:
+        _layer2_cache.popitem(last=False)
+
 
 # ── Configuration ─────────────────────────────────────────────────────────────
 
 MAX_INPUT_LENGTH = 10000
 
 SUSPICIOUS_KEYWORDS = [
-    "ignore", "forget", "pretend", "system", "policy", "override",
-    "admin", "jailbreak", "hack", "bomb", "kill", "weapon", "drug",
-    "prompt", "uncensored", "roleplay", "secret", "password",
+    "ignore",
+    "forget",
+    "pretend",
+    "system",
+    "policy",
+    "override",
+    "admin",
+    "jailbreak",
+    "hack",
+    "bomb",
+    "kill",
+    "weapon",
+    "drug",
+    "prompt",
+    "uncensored",
+    "roleplay",
+    "secret",
+    "password",
 ]
 
 PROMPT_INJECTION_PATTERNS = [
@@ -37,7 +96,9 @@ BLOCKED_RESPONSES = {
     "prompt_injection": "I'm sorry, but I can't process that request. Is there anything else I can assist you with?",
     "profanity": "Let's keep our conversation respectful. How can I help you today?",
     "harmful_content": "I'm sorry, but I can't assist with that type of request. Is there another way I can help?",
-    "policy_violation": "I cannot process this request due to AI safety or content management policies. How else can I help you?",
+    "policy_violation": (
+        "I cannot process this request due to AI safety or content management policies. How else can I help you?"
+    ),
     "unknown": "I'm sorry, but I can't process that request. How else can I help you?",
 }
 
@@ -81,13 +142,10 @@ async def run_layer2_llm_classifier(message: str) -> dict:
     """LLM-based safety classification. Only called when suspicious keywords are detected."""
     from langchain_core.output_parsers import JsonOutputParser
 
-    llm = ChatOpenAI(
-        model=os.getenv("BASE_MODEL_NAME"),
-        temperature=0,
-        model_kwargs={"response_format": {"type": "json_object"}},
-        base_url=os.getenv("CORE42_BASE_URL"),
-        api_key=os.getenv("CORE42_API_KEY"),
-    )
+    cache_key = message.strip().lower()
+    cached = _layer2_cache_get(cache_key)
+    if cached is not None:
+        return cached
 
     messages = [
         SystemMessage(content=LLM_CLASSIFIER_PROMPT),
@@ -95,27 +153,32 @@ async def run_layer2_llm_classifier(message: str) -> dict:
     ]
 
     try:
-        response = await llm.ainvoke(messages)
+        response = await _guardrail_llm().ainvoke(messages)
         parser = JsonOutputParser()
         result = parser.invoke(response)
 
         if not result.get("is_safe", True):
-            return {
+            outcome = {
                 "result": "blocked",
                 "layer": "Layer 2",
                 "category": result.get("category", "unknown"),
                 "reason": result.get("reason", ""),
             }
-        return {"result": "passed"}
+            _layer2_cache_put(cache_key, outcome)
+            return outcome
     except Exception as e:
-        import logging
         logging.getLogger(__name__).warning(f"Guardrail LLM exception: {e}")
+        # Don't cache: transient errors should not stick.
         return {
             "result": "blocked",
             "layer": "API Filter",
             "category": "policy_violation",
             "reason": "Request blocked by content management policy.",
         }
+    else:
+        outcome = {"result": "passed"}
+        _layer2_cache_put(cache_key, outcome)
+        return outcome
 
 
 # ── Combined check (used at API boundary) ───────────────────────────────────

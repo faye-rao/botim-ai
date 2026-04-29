@@ -1,9 +1,12 @@
-import os
+from collections.abc import Callable
 import importlib
-import yaml
 from pathlib import Path
-from typing import Dict, Optional, Callable
+
+_SKILL_MD_MIN_PARTS = 3
+
 from langchain_core.tools import BaseTool
+import yaml
+
 from .models import SkillDefinition
 
 _SKIP_DIRS = {"__pycache__", "scripts"}
@@ -12,8 +15,9 @@ _SKIP_DIRS = {"__pycache__", "scripts"}
 class SkillRegistry:
     def __init__(self, skills_dir: str):
         self.skills_dir = Path(skills_dir)
-        self.catalog: Dict[str, SkillDefinition] = {}
-        self.local_tools: Dict[str, Callable] = {}
+        self.catalog: dict[str, SkillDefinition] = {}
+        self.local_tools: dict[str, Callable] = {}
+        self._tier1_catalog_cache: str | None = None
 
     def scan_skills(self) -> dict:
         """Discover and parse all SKILL.md files in the skills directory.
@@ -29,6 +33,7 @@ class SkillRegistry:
 
         self.catalog.clear()
         self.local_tools.clear()
+        self._tier1_catalog_cache = None
 
         # Step 1: Load shared tools FIRST — local/scripts/mock_tools.py
         shared_tools_path = (self.skills_dir / "scripts" / "mock_tools.py").resolve()
@@ -48,8 +53,8 @@ class SkillRegistry:
 
             try:
                 content = skill_md_path.read_text(encoding="utf-8")
-                parts = content.split('---', 2)
-                if len(parts) < 3:
+                parts = content.split("---", 2)
+                if len(parts) < _SKILL_MD_MIN_PARTS:
                     print(f"Error: Invalid SKILL.md format in {skill_md_path}")
                     continue
 
@@ -101,7 +106,7 @@ class SkillRegistry:
         try:
             # registry.py → api/skills/registry.py
             # project_root = parent(parent(parent(registry.py)))
-            project_root = Path(os.path.abspath(__file__)).parent.parent.parent
+            project_root = Path(__file__).resolve().parent.parent.parent
             rel = tools_path.relative_to(project_root).with_suffix("")
             module_path = ".".join(rel.parts)
             module = importlib.import_module(module_path)
@@ -125,9 +130,7 @@ class SkillRegistry:
 
     def _register_local_tools(self, skill_dir: Path, skill_name: str):
         """Convenience wrapper: register tools from skill_dir/scripts/mock_tools.py."""
-        self._register_tools_from_path(
-            (skill_dir / "scripts" / "mock_tools.py").resolve(), skill_name
-        )
+        self._register_tools_from_path((skill_dir / "scripts" / "mock_tools.py").resolve(), skill_name)
 
     def _load_subgraph(self, skill_def: SkillDefinition, fm: dict) -> SkillDefinition:
         """Dynamically load and compile the LangGraph subgraph declared in SKILL.md."""
@@ -150,28 +153,29 @@ class SkillRegistry:
 
     def get_tier1_catalog(self) -> str:
         """Returns the XML-formatted Tier 1 catalog for the LLM router prompt."""
+        if self._tier1_catalog_cache is not None:
+            return self._tier1_catalog_cache
         xml_parts = ["<available_skills>"]
-        for _, skill in self.catalog.items():
+        for skill in self.catalog.values():
             xml_parts.append("  <skill>")
             xml_parts.append(f"    <name>{skill.name}</name>")
             xml_parts.append(f"    <description>{skill.description}</description>")
             xml_parts.append("  </skill>")
         xml_parts.append("</available_skills>")
-        return "\n".join(xml_parts)
+        self._tier1_catalog_cache = "\n".join(xml_parts)
+        return self._tier1_catalog_cache
 
-    def get_skill(self, name: str) -> Optional[SkillDefinition]:
+    def get_skill(self, name: str) -> SkillDefinition | None:
         """Returns the full Tier 2 skill definition by name."""
         return self.catalog.get(name)
 
-    def get_subgraph_skills(self) -> Dict[str, SkillDefinition]:
+    def get_subgraph_skills(self) -> dict[str, SkillDefinition]:
         """Returns skills that have a compiled subgraph."""
         return {
-            name: sd
-            for name, sd in self.catalog.items()
-            if sd.skill_type == "subgraph" and sd.subgraph is not None
+            name: sd for name, sd in self.catalog.items() if sd.skill_type == "subgraph" and sd.subgraph is not None
         }
 
 
 # Skills reside in api/skills/local
-DEFAULT_SKILLS_DIR = os.path.join(os.path.dirname(__file__), "local")
+DEFAULT_SKILLS_DIR = str(Path(__file__).parent / "local")
 registry = SkillRegistry(DEFAULT_SKILLS_DIR)

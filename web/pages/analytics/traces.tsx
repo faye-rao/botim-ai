@@ -107,7 +107,12 @@ function DetailRow({ label, children }: { label: string; children: React.ReactNo
 }
 
 function ConversationView({ messages }: { messages: ConversationMessage[] }) {
-  if (!messages.length) return <Text fz={13} c="#86909C">No messages.</Text>;
+  if (!messages.length)
+    return (
+      <Text fz={13} c="#86909C">
+        No messages.
+      </Text>
+    );
   return (
     <ScrollArea h={320} offsetScrollbars>
       <Stack gap={8} pr={8}>
@@ -142,13 +147,7 @@ function ConversationView({ messages }: { messages: ConversationMessage[] }) {
   );
 }
 
-function TraceDrawer({
-  trace,
-  onClose,
-}: {
-  trace: TraceRow | null;
-  onClose: () => void;
-}) {
+function TraceDrawer({ trace, onClose }: { trace: TraceRow | null; onClose: () => void }) {
   return (
     <Drawer
       opened={!!trace}
@@ -167,7 +166,9 @@ function TraceDrawer({
           <Stack gap={20}>
             {/* ── Identity ── */}
             <Stack gap={8}>
-              <Text fz={11} fw={700} tt="uppercase" c="#86909C">Identity</Text>
+              <Text fz={11} fw={700} tt="uppercase" c="#86909C">
+                Identity
+              </Text>
               <Divider />
               <DetailRow label="Trace ID">
                 <Group gap={6} wrap="nowrap">
@@ -192,11 +193,15 @@ function TraceDrawer({
                 </Group>
               </DetailRow>
               <DetailRow label="Created">
-                <Text fz={13} c="#1D2129">{formatDate(trace.timestamp)}</Text>
+                <Text fz={13} c="#1D2129">
+                  {formatDate(trace.timestamp)}
+                </Text>
               </DetailRow>
               {trace.userId && (
                 <DetailRow label="User ID">
-                  <Text fz={13} c="#1D2129">{trace.userId}</Text>
+                  <Text fz={13} c="#1D2129">
+                    {trace.userId}
+                  </Text>
                 </DetailRow>
               )}
               {trace.sessionId && (
@@ -210,7 +215,9 @@ function TraceDrawer({
 
             {/* ── Metrics ── */}
             <Stack gap={8}>
-              <Text fz={11} fw={700} tt="uppercase" c="#86909C">Metrics</Text>
+              <Text fz={11} fw={700} tt="uppercase" c="#86909C">
+                Metrics
+              </Text>
               <Divider />
               <DetailRow label="Status">
                 <StatusBadge status={trace.status} />
@@ -226,7 +233,9 @@ function TraceDrawer({
                     {trace.domain}
                   </Badge>
                 ) : (
-                  <Text fz={13} c="#86909C">—</Text>
+                  <Text fz={13} c="#86909C">
+                    —
+                  </Text>
                 )}
               </DetailRow>
               <DetailRow label="Latency">
@@ -243,18 +252,24 @@ function TraceDrawer({
                 {trace.toolNames.length > 0 ? (
                   <Group gap={4}>
                     {trace.toolNames.map((t) => (
-                      <Badge key={t} color="gray" variant="light" size="xs">{t}</Badge>
+                      <Badge key={t} color="gray" variant="light" size="xs">
+                        {t}
+                      </Badge>
                     ))}
                   </Group>
                 ) : (
-                  <Text fz={13} c="#86909C">None</Text>
+                  <Text fz={13} c="#86909C">
+                    None
+                  </Text>
                 )}
               </DetailRow>
             </Stack>
 
             {/* ── Conversation ── */}
             <Stack gap={8}>
-              <Text fz={11} fw={700} tt="uppercase" c="#86909C">Conversation</Text>
+              <Text fz={11} fw={700} tt="uppercase" c="#86909C">
+                Conversation
+              </Text>
               <Divider />
               <ConversationView messages={trace.conversation} />
             </Stack>
@@ -262,7 +277,9 @@ function TraceDrawer({
             {/* ── Error (conditional) ── */}
             {trace.errorMessage && (
               <Stack gap={8}>
-                <Text fz={11} fw={700} tt="uppercase" c="red">Error</Text>
+                <Text fz={11} fw={700} tt="uppercase" c="red">
+                  Error
+                </Text>
                 <Divider color="red" />
                 <Box
                   p={12}
@@ -284,7 +301,9 @@ function TraceDrawer({
             {/* ── Guardrail (conditional) ── */}
             {trace.guardrailResult && (
               <Stack gap={8}>
-                <Text fz={11} fw={700} tt="uppercase" c="orange">Guardrail</Text>
+                <Text fz={11} fw={700} tt="uppercase" c="orange">
+                  Guardrail
+                </Text>
                 <Divider color="orange" />
                 <Box
                   p={12}
@@ -404,12 +423,12 @@ export default function TracesPage({
   const toggleRow = (id: string) =>
     setSelectedIds((prev) => {
       const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
 
-  const toggleAll = () =>
-    setSelectedIds(allSelected ? new Set() : new Set(filteredTraces.map((t) => t.id)));
+  const toggleAll = () => setSelectedIds(allSelected ? new Set() : new Set(filteredTraces.map((t) => t.id)));
 
   const handleDelete = async () => {
     if (selectedIds.size === 0) return;
@@ -461,8 +480,7 @@ export default function TracesPage({
   };
 
   const hasActiveFilters =
-    activeUserId || activeFromDate || activeToDate ||
-    statusFilter || domainFilter || channelFilter;
+    activeUserId || activeFromDate || activeToDate || statusFilter || domainFilter || channelFilter;
 
   const start = (page - 1) * limit + 1;
   const end = Math.min(page * limit, liveTotalItems);
@@ -473,8 +491,12 @@ export default function TracesPage({
 
       <Stack gap={0}>
         <Breadcrumbs separator={<Text c="#C9CDD4">.</Text>}>
-          <Text fw={400} fz={14} c="#4E5969">Analytics</Text>
-          <Text fw={500} fz={14} c="#1D2129">Traces</Text>
+          <Text fw={400} fz={14} c="#4E5969">
+            Analytics
+          </Text>
+          <Text fw={500} fz={14} c="#1D2129">
+            Traces
+          </Text>
         </Breadcrumbs>
 
         <Divider />
@@ -494,7 +516,6 @@ export default function TracesPage({
         <Box p="md">
           <Group gap="sm" wrap="wrap" justify="space-between">
             <Group>
-
               <TextInput
                 placeholder="User ID"
                 value={userIdInput}
@@ -548,11 +569,16 @@ export default function TracesPage({
                 size="xs"
                 style={{ width: 120 }}
               />
-
             </Group>
             <Group>
               {hasActiveFilters && (
-                <Button size="xs" variant="subtle" style={{ border: '1px solid #E5E6EB' }} color="#1D2129" onClick={clearAllFilters}>
+                <Button
+                  size="xs"
+                  variant="subtle"
+                  style={{ border: "1px solid #E5E6EB" }}
+                  color="#1D2129"
+                  onClick={clearAllFilters}
+                >
                   Reset
                 </Button>
               )}
@@ -563,16 +589,15 @@ export default function TracesPage({
           </Group>
         </Box>
         <Group pt={16} pr={20} pb={16} justify="space-between">
-          <Text fw={500} c="#1D2129">Guardrail Traces</Text>
+          <Text fw={500} c="#1D2129">
+            Guardrail Traces
+          </Text>
           {selectedIds.size > 0 && (
             <Group gap="sm">
-              <Text fz={13} c="#86909C">{selectedIds.size} item{selectedIds.size > 1 ? "s" : ""} selected</Text>
-              <Button
-                size="xs"
-                color="red"
-                loading={isDeleting}
-                onClick={handleDelete}
-              >
+              <Text fz={13} c="#86909C">
+                {selectedIds.size} item{selectedIds.size > 1 ? "s" : ""} selected
+              </Text>
+              <Button size="xs" color="red" loading={isDeleting} onClick={handleDelete}>
                 Delete
               </Button>
             </Group>
@@ -591,25 +616,39 @@ export default function TracesPage({
                     />
                   </Table.Th>
                   <Table.Th style={{ minWidth: 280 }}>
-                    <Text fz={12} fw={600} c="#86909C" tt="uppercase">Chat</Text>
+                    <Text fz={12} fw={600} c="#86909C" tt="uppercase">
+                      Chat
+                    </Text>
                   </Table.Th>
                   <Table.Th style={{ minWidth: 140 }}>
-                    <Text fz={12} fw={600} c="#86909C" tt="uppercase">User</Text>
+                    <Text fz={12} fw={600} c="#86909C" tt="uppercase">
+                      User
+                    </Text>
                   </Table.Th>
                   <Table.Th style={{ minWidth: 120 }}>
-                    <Text fz={12} fw={600} c="#86909C" tt="uppercase">Domain</Text>
+                    <Text fz={12} fw={600} c="#86909C" tt="uppercase">
+                      Domain
+                    </Text>
                   </Table.Th>
                   <Table.Th style={{ minWidth: 100 }}>
-                    <Text fz={12} fw={600} c="#86909C" tt="uppercase">Latency</Text>
+                    <Text fz={12} fw={600} c="#86909C" tt="uppercase">
+                      Latency
+                    </Text>
                   </Table.Th>
                   <Table.Th style={{ minWidth: 150 }}>
-                    <Text fz={12} fw={600} c="#86909C" tt="uppercase">Created Time</Text>
+                    <Text fz={12} fw={600} c="#86909C" tt="uppercase">
+                      Created Time
+                    </Text>
                   </Table.Th>
                   <Table.Th style={{ minWidth: 90 }}>
-                    <Text fz={12} fw={600} c="#86909C" tt="uppercase">Status</Text>
+                    <Text fz={12} fw={600} c="#86909C" tt="uppercase">
+                      Status
+                    </Text>
                   </Table.Th>
                   <Table.Th style={{ minWidth: 80 }}>
-                    <Text fz={12} fw={600} c="#86909C" tt="uppercase">Action</Text>
+                    <Text fz={12} fw={600} c="#86909C" tt="uppercase">
+                      Action
+                    </Text>
                   </Table.Th>
                 </Table.Tr>
               </Table.Thead>
@@ -618,17 +657,16 @@ export default function TracesPage({
                 {liveTraces.length === 0 && (
                   <Table.Tr>
                     <Table.Td colSpan={8}>
-                      <Text ta="center" c="#86909C" py="xl">No traces found.</Text>
+                      <Text ta="center" c="#86909C" py="xl">
+                        No traces found.
+                      </Text>
                     </Table.Td>
                   </Table.Tr>
                 )}
                 {filteredTraces.map((trace) => (
                   <Table.Tr key={trace.id} bg={selectedIds.has(trace.id) ? "blue.0" : undefined}>
                     <Table.Td>
-                      <Checkbox
-                        checked={selectedIds.has(trace.id)}
-                        onChange={() => toggleRow(trace.id)}
-                      />
+                      <Checkbox checked={selectedIds.has(trace.id)} onChange={() => toggleRow(trace.id)} />
                     </Table.Td>
                     {/* ── Chat column ── */}
                     <Table.Td>
@@ -651,7 +689,9 @@ export default function TracesPage({
 
                     {/* ── User column ── */}
                     <Table.Td>
-                      <Text fz={13} c="#1D2129">{trace.userId || "—"}</Text>
+                      <Text fz={13} c="#1D2129">
+                        {trace.userId || "—"}
+                      </Text>
                     </Table.Td>
 
                     {/* ── Domain column ── */}
@@ -661,20 +701,27 @@ export default function TracesPage({
                           {trace.domain}
                         </Badge>
                       ) : (
-                        <Text fz={13} c="#86909C">—</Text>
+                        <Text fz={13} c="#86909C">
+                          —
+                        </Text>
                       )}
                     </Table.Td>
 
                     {/* ── Latency column ── */}
                     <Table.Td>
-                      <Text fz={13} c={trace.latencyMs > 3000 ? "red" : trace.latencyMs > 1500 ? "orange" : "#1D2129"}>
+                      <Text
+                        fz={13}
+                        c={trace.latencyMs > 3000 ? "red" : trace.latencyMs > 1500 ? "orange" : "#1D2129"}
+                      >
                         {trace.latencyMs > 0 ? `${trace.latencyMs.toLocaleString()} ms` : "—"}
                       </Text>
                     </Table.Td>
 
                     {/* ── Created Time column ── */}
                     <Table.Td>
-                      <Text fz={13} c="#4E5969">{formatDate(trace.timestamp)}</Text>
+                      <Text fz={13} c="#4E5969">
+                        {formatDate(trace.timestamp)}
+                      </Text>
                     </Table.Td>
 
                     {/* ── Status column ── */}
@@ -685,11 +732,7 @@ export default function TracesPage({
                     {/* ── Action column ── */}
                     <Table.Td>
                       <Tooltip label="View details" withArrow position="left">
-                        <ActionIcon
-                          variant="subtle"
-                          color="gray"
-                          onClick={() => setSelectedTrace(trace)}
-                        >
+                        <ActionIcon variant="subtle" color="gray" onClick={() => setSelectedTrace(trace)}>
                           <Image src={SearchIcon} alt="View" width={16} height={16} />
                         </ActionIcon>
                       </Tooltip>
@@ -707,12 +750,7 @@ export default function TracesPage({
                 <Text fz={13} c="#86909C">
                   Showing {start}–{end} of {liveTotalItems.toLocaleString()}
                 </Text>
-                <Pagination
-                  total={liveTotalPages}
-                  value={page}
-                  onChange={handlePageChange}
-                  size="sm"
-                />
+                <Pagination total={liveTotalPages} value={page} onChange={handlePageChange} size="sm" />
               </Group>
             </>
           )}
@@ -744,9 +782,16 @@ export const getServerSideProps: GetServerSideProps<TracesProps> = async ({ quer
     console.error("Langfuse traces fetch error:", err);
     return {
       props: {
-        traces: [], totalItems: 0, page: 1, totalPages: 1, limit: 10,
-        activeUserId: "", activeFromDate: "", activeToDate: "",
-        statusOptions: [], domainOptions: [],
+        traces: [],
+        totalItems: 0,
+        page: 1,
+        totalPages: 1,
+        limit: 10,
+        activeUserId: "",
+        activeFromDate: "",
+        activeToDate: "",
+        statusOptions: [],
+        domainOptions: [],
       },
     };
   }

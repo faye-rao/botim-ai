@@ -3,12 +3,12 @@ Remittance agent tools (v4).
 Dummy implementations — will be replaced by an MCP server in a future iteration.
 """
 
+from datetime import UTC, datetime
 import json
-import os
+from pathlib import Path
 import re
-from datetime import datetime, timezone
-from langchain_core.tools import tool
 
+from langchain_core.tools import tool
 
 # ---------------------------------------------------------------------------
 # Data
@@ -162,6 +162,14 @@ _CASE_DATA: dict = {
 }
 
 
+_TRANSFER_ID_DISPLAY_LEN = 4
+_EID_DIGIT_LENGTH = 4
+_MIN_WORD_LEN = 2
+_OPS_REDIRECT = (
+    "Inform the user that a diagnostic report will be prepared and "
+    "their case will be redirected to the Operations Expert."
+)
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -174,16 +182,21 @@ def _censor_transfer(transfer: dict) -> dict:
         if name:
             parts = name.split()
             censored[field] = " ".join(p[0] + "*" * (len(p) - 1) for p in parts)
-    
-    # We provide the unmasked transfer_id for backend tool calls, 
+
+    # We provide the unmasked transfer_id for backend tool calls,
     # but we can provide a display_id for the LLM to use in text.
-    censored["display_id"] = censored["transfer_id"][:4] + "***" if len(censored.get("transfer_id", "")) > 4 else "***"
+    censored["display_id"] = (
+        censored["transfer_id"][:_TRANSFER_ID_DISPLAY_LEN] + "***"
+        if len(censored.get("transfer_id", "")) > _TRANSFER_ID_DISPLAY_LEN
+        else "***"
+    )
     return censored
 
 
 # ---------------------------------------------------------------------------
 # Transfer History
 # ---------------------------------------------------------------------------
+
 
 @tool
 def get_recent_transactions(user_id: str, days_lookback: int) -> dict:
@@ -197,6 +210,7 @@ def get_recent_transactions(user_id: str, days_lookback: int) -> dict:
 # Support Case Management
 # ---------------------------------------------------------------------------
 
+
 @tool
 def create_support_case(
     user_id: str,
@@ -207,9 +221,10 @@ def create_support_case(
 ) -> dict:
     """Creates a new support case on behalf of the user."""
     from uuid import uuid4
+
     return {
         "ticket_id": f"TKT-{uuid4()}",
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "created_at": datetime.now(UTC).isoformat(),
     }
 
 
@@ -240,7 +255,7 @@ def generate_case_summary(transfer_id: str, issue: str) -> dict:
     """Generates a summary of the case before handing off to a human agent."""
     return {
         "summary": f"Transfer {transfer_id}: {issue}. Needs manual review.",
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
     }
 
 
@@ -249,7 +264,7 @@ def append_case_note(ticket_id: str, status: str, notes: str) -> dict:
     """Updates an existing support case with the outcome and notes from the conversation."""
     return {
         "ticket_id": ticket_id,
-        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "updated_at": datetime.now(UTC).isoformat(),
     }
 
 
@@ -257,11 +272,13 @@ def append_case_note(ticket_id: str, status: str, notes: str) -> dict:
 # Transfer Details & Intent Operations
 # ---------------------------------------------------------------------------
 
+
 @tool
 def get_transfer_status(transfer_id: str) -> dict:
     """Fetches full details for a specific remittance transfer."""
     transfer = TRANSFER_DATA.get(transfer_id, {"transfer_id": transfer_id, "error": "Transfer not found"})
     return _censor_transfer(transfer)
+
 
 @tool
 def status_tracking(transfer_id: str) -> dict:
@@ -273,19 +290,13 @@ def status_tracking(transfer_id: str) -> dict:
         return {
             "transfer_id": transfer_id,
             "requires_escalation": True,
-            "agent_instruction": (
-                "The transfer is currently on hold due to AML. "
-                "Inform the user that a diagnostic report will be prepared and their case will be redirected to the Operations Expert."
-            ),
+            "agent_instruction": "The transfer is currently on hold due to AML. " + _OPS_REDIRECT,
         }
     elif status == "SLA Breach":
         return {
             "transfer_id": transfer_id,
             "requires_escalation": True,
-            "agent_instruction": (
-                "The transfer is currently outside SLA. "
-                "Inform the user that a diagnostic report will be prepared and their case will be redirected to the Operations Expert."
-            ),
+            "agent_instruction": "The transfer is currently outside SLA. " + _OPS_REDIRECT,
         }
     elif status == "Within SLA":
         return {
@@ -309,19 +320,13 @@ def status_tracking(transfer_id: str) -> dict:
         return {
             "transfer_id": transfer_id,
             "requires_escalation": True,
-            "agent_instruction": (
-                "The transfer is currently on hold due to a system issue. "
-                "Inform the user that a diagnostic report will be prepared and their case will be redirected to the Operations Expert."
-            ),
+            "agent_instruction": "The transfer is currently on hold due to a system issue. " + _OPS_REDIRECT,
         }
     else:
         return {
             "transfer_id": transfer_id,
             "requires_escalation": True,
-            "agent_instruction": (
-                "The transfer is currently on hold. "
-                "Inform the user that a diagnostic report will be prepared and their case will be redirected to the Operations Expert."
-            ),
+            "agent_instruction": "The transfer is currently on hold. " + _OPS_REDIRECT,
         }
 
 
@@ -331,14 +336,14 @@ def update_beneficiary_name(transfer_id: str, new_name: str) -> dict:
     transfer = TRANSFER_DATA.get(transfer_id)
     if not transfer:
         return {"error": "Transfer not found"}
-    
+
     # Mocking successful name update
     return {
         "status": "success",
         "transfer_id": transfer_id,
         "new_name": new_name,
         "message": "Name change successfully submitted.",
-        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "updated_at": datetime.now(UTC).isoformat(),
     }
 
 
@@ -347,7 +352,7 @@ def change_name(transfer_id: str) -> dict:
     """Checks if a recipient name change is allowed and returns agent instructions."""
     transfer_details = TRANSFER_DATA.get(transfer_id, {"transfer_id": transfer_id, "error": "Transfer not found"})
     channel = transfer_details.get("channel", "")
-    status  = transfer_details.get("status", "")
+    status = transfer_details.get("status", "")
 
     if channel != "Cash Pickup":
         return {
@@ -390,13 +395,13 @@ def execute_cancellation(transfer_id: str) -> dict:
     transfer = TRANSFER_DATA.get(transfer_id)
     if not transfer:
         return {"error": "Transfer not found"}
-    
+
     # Mocking successful cancellation
     return {
         "status": "success",
         "transfer_id": transfer_id,
         "message": "Cancellation request successfully submitted.",
-        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "updated_at": datetime.now(UTC).isoformat(),
     }
 
 
@@ -434,7 +439,8 @@ def failure_remittance(transfer_id: str) -> dict:
             "requires_escalation": True,
             "agent_instruction": (
                 "The transfer failed due to a partner system issue. "
-                "Inform the user that this was not caused by their account and that a refund will be initiated automatically. "
+                "Inform the user that this was not caused by their account "
+                "and that a refund will be initiated automatically. "
                 "Escalate to a human agent if the user requests further follow-up."
             ),
         }
@@ -442,8 +448,7 @@ def failure_remittance(transfer_id: str) -> dict:
         "failure_status": "user_failure",
         "requires_escalation": True,
         "agent_instruction": (
-            "The transfer failed due to a user error. "
-            "Inform the user that a refund will be initiated automatically."
+            "The transfer failed due to a user error. Inform the user that a refund will be initiated automatically."
         ),
     }
 
@@ -468,19 +473,20 @@ def user_id_check(user_id: str = "") -> dict:
 @tool
 def verify_eid_digits(user_id: str, eid_digits: str) -> dict:
     """Verifies the last 4 digits of the user's Emirates ID."""
-    if len(str(eid_digits)) != 4 or not str(eid_digits).isdigit():
+    if len(str(eid_digits)) != _EID_DIGIT_LENGTH or not str(eid_digits).isdigit():
         return {"verified": False, "match": False, "error": "Invalid format. Must be exactly 4 digits."}
-        
+
     # Mock behavior: '0000' fails, anything else passes.
     if str(eid_digits) == "0000":
         return {"verified": False, "match": False}
-        
+
     return {"verified": True, "match": True}
 
 
 # ---------------------------------------------------------------------------
 # Escalation & Routing
 # ---------------------------------------------------------------------------
+
 
 @tool
 def handoff_to_human(ticket_id: str, transfer_id: str, reason: str) -> dict:
@@ -504,13 +510,13 @@ def push_csat_widget(widget_type: str, conversation_id: str) -> dict:
     """Triggers a channel-appropriate CSAT widget or voice prompt bound to the conversation ID."""
     if not conversation_id:
         return {"error": "conversation_id is required to bind the CSAT score."}
-    
+
     # Mocking successful trigger
     return {
         "status": "success",
         "widget_type": widget_type,
         "conversation_id": conversation_id,
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
     }
 
 
@@ -519,12 +525,12 @@ def hang_up_call(conversation_id: str) -> dict:
     """Releases the resources and explicitly terminates the call for voice channels."""
     if not conversation_id:
         return {"error": "conversation_id is required."}
-    
+
     return {
         "status": "success",
         "action": "call_terminated",
         "conversation_id": conversation_id,
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
     }
 
 
@@ -561,19 +567,118 @@ _FX_RATES: dict[tuple[str, str], float] = {
 _DEFAULT_FX_RATE = 1.0
 
 _STOP_WORDS = {
-    "the", "a", "an", "is", "are", "was", "were", "be", "been", "being",
-    "have", "has", "had", "do", "does", "did", "will", "would", "could",
-    "should", "may", "might", "can", "shall", "for", "and", "nor", "but",
-    "or", "yet", "so", "in", "on", "at", "to", "from", "by", "with",
-    "about", "into", "through", "during", "before", "after", "above",
-    "below", "between", "out", "off", "over", "under", "again", "further",
-    "then", "once", "here", "there", "when", "where", "why", "how", "all",
-    "each", "every", "both", "few", "more", "most", "other", "some", "such",
-    "no", "not", "only", "own", "same", "than", "too", "very", "just",
-    "because", "as", "until", "while", "of", "that", "this", "what",
-    "which", "who", "whom", "its", "you", "your", "i", "me", "my", "we",
-    "use", "get", "need", "want", "like", "know", "make", "take",
-    "botim", "app", "please", "help", "tell", "support",
+    "the",
+    "a",
+    "an",
+    "is",
+    "are",
+    "was",
+    "were",
+    "be",
+    "been",
+    "being",
+    "have",
+    "has",
+    "had",
+    "do",
+    "does",
+    "did",
+    "will",
+    "would",
+    "could",
+    "should",
+    "may",
+    "might",
+    "can",
+    "shall",
+    "for",
+    "and",
+    "nor",
+    "but",
+    "or",
+    "yet",
+    "so",
+    "in",
+    "on",
+    "at",
+    "to",
+    "from",
+    "by",
+    "with",
+    "about",
+    "into",
+    "through",
+    "during",
+    "before",
+    "after",
+    "above",
+    "below",
+    "between",
+    "out",
+    "off",
+    "over",
+    "under",
+    "again",
+    "further",
+    "then",
+    "once",
+    "here",
+    "there",
+    "when",
+    "where",
+    "why",
+    "how",
+    "all",
+    "each",
+    "every",
+    "both",
+    "few",
+    "more",
+    "most",
+    "other",
+    "some",
+    "such",
+    "no",
+    "not",
+    "only",
+    "own",
+    "same",
+    "than",
+    "too",
+    "very",
+    "just",
+    "because",
+    "as",
+    "until",
+    "while",
+    "of",
+    "that",
+    "this",
+    "what",
+    "which",
+    "who",
+    "whom",
+    "its",
+    "you",
+    "your",
+    "i",
+    "me",
+    "my",
+    "we",
+    "use",
+    "get",
+    "need",
+    "want",
+    "like",
+    "know",
+    "make",
+    "take",
+    "botim",
+    "app",
+    "please",
+    "help",
+    "tell",
+    "support",
 }
 
 _RELEVANCE_THRESHOLD = 0.5
@@ -591,7 +696,7 @@ def estimate_fee(
     fee_amount = round(amount * rate, 2)
     return {
         "fee_amount": fee_amount,
-        "current_time": datetime.now(timezone.utc).isoformat(),
+        "current_time": datetime.now(UTC).isoformat(),
     }
 
 
@@ -608,19 +713,19 @@ def estimate_fx(
     return {
         "rate": rate,
         "converted_amount": converted_amount,
-        "current_time": datetime.now(timezone.utc).isoformat(),
+        "current_time": datetime.now(UTC).isoformat(),
     }
 
 
 @tool
 def query_knowledge_base(user_query: str) -> list[str]:
     """Search the Botim knowledge base and return the top 3 closest matching answers."""
-    kb_path = os.path.join(os.path.dirname(__file__), "..", "bottim_global_faq", "botim-faqs.json")
-    with open(kb_path, "r", encoding="utf-8") as f:
+    kb_path = Path(__file__).parent / ".." / "bottim_global_faq" / "botim-faqs.json"
+    with kb_path.open(encoding="utf-8") as f:
         entries = json.load(f)
 
-    q_clean = re.sub(r'[^\w\s]', '', user_query.lower())
-    words = [w for w in q_clean.split() if len(w) > 2 and w not in _STOP_WORDS]
+    q_clean = re.sub(r"[^\w\s]", "", user_query.lower())
+    words = [w for w in q_clean.split() if len(w) > _MIN_WORD_LEN and w not in _STOP_WORDS]
 
     if not words:
         return []

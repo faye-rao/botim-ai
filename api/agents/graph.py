@@ -1,5 +1,5 @@
 """
-Main agent graph — guardrails → router → universal skill agent.
+Main agent graph â€” guardrails â†’ router â†’ universal skill agent.
 
 The universal skill agent (skill_agent.py) handles ALL skills regardless of domain.
 No domain-family subgraphs. No manual tool dispatch.
@@ -9,25 +9,16 @@ with the checkpointer. On hot-reload (MCP or skills), call create_graph() again
 and recompile.
 """
 
-from langgraph.graph import StateGraph, END
 from langchain_core.messages import AIMessage
 from langchain_core.tools import BaseTool
+from langgraph.graph import END, StateGraph
 
-from .state import AgentState
-from .nodes.guardrails import guardrails_node
 from .nodes.routing import route_node
 from .routing import ROUTE_TO_MAIN
 from .skill_agent import build_skill_graph
-from api.skills.registry import registry
+from .state import AgentState
 
-
-# ── Routing conditions ────────────────────────────────────────────────────────
-
-def _route_after_guardrails(state: AgentState) -> str:
-    gr = state.get("guardrail_result", {})
-    if gr and gr.get("result") == "blocked":
-        return "blocked"
-    return "passed"
+# Routing conditions
 
 
 def _route_after_skill(state: AgentState) -> str:
@@ -39,7 +30,8 @@ def _route_after_skill(state: AgentState) -> str:
     return "__end__"
 
 
-# ── Mermaid trace helper ──────────────────────────────────────────────────────
+# Mermaid trace helper
+
 
 def generate_mermaid_from_graph(executed_nodes: list) -> str:
     if not executed_nodes:
@@ -55,7 +47,7 @@ def generate_mermaid_from_graph(executed_nodes: list) -> str:
     seen_ids: set[str] = set()
 
     def node_id(ns, node):
-        return "_".join(list(ns) + [node]).replace("-", "_")
+        return "_".join([*list(ns), node]).replace("-", "_")
 
     for item in executed_nodes:
         node = item["node"] if isinstance(item, dict) else item
@@ -72,10 +64,9 @@ def generate_mermaid_from_graph(executed_nodes: list) -> str:
             if nid not in seen_ids:
                 subgraphs_map[sg].append((nid, node, ntype))
                 seen_ids.add(nid)
-        else:
-            if nid not in seen_ids:
-                main_nodes.append((nid, node, ntype))
-                seen_ids.add(nid)
+        elif nid not in seen_ids:
+            main_nodes.append((nid, node, ntype))
+            seen_ids.add(nid)
 
     for nid, node, ntype in main_nodes:
         label = f"🔧 {node}" if ntype == "tool_call" else node
@@ -112,7 +103,8 @@ def generate_mermaid_from_graph(executed_nodes: list) -> str:
     return "\n".join(lines)
 
 
-# ── Graph factory ─────────────────────────────────────────────────────────────
+# Graph factory
+
 
 def create_graph(tools_map: dict[str, BaseTool]) -> StateGraph:
     """
@@ -129,17 +121,10 @@ def create_graph(tools_map: dict[str, BaseTool]) -> StateGraph:
 
     workflow = StateGraph(AgentState)
 
-    workflow.add_node("guardrails", guardrails_node)
     workflow.add_node("router", route_node)
     workflow.add_node("skill_agent", skill_subgraph)
 
-    workflow.set_entry_point("guardrails")
-
-    workflow.add_conditional_edges(
-        "guardrails",
-        _route_after_guardrails,
-        {"blocked": END, "passed": "router"},
-    )
+    workflow.set_entry_point("router")
 
     workflow.add_edge("router", "skill_agent")
 

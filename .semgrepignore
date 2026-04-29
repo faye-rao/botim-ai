@@ -1,0 +1,17 @@
+# Test directories
+api/tests/
+voice/tests/
+web/tests/
+web/__tests__/
+
+# Build and generated output
+web/.next/
+web/node_modules/
+**/__pycache__/
+**/*.pyc
+
+# Config files (not application code)
+web/oxlint.config.ts
+web/next.config.mjs
+web/postcss.config.cjs
+web/tsconfig.json

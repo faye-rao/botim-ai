@@ -1,18 +1,27 @@
+import asyncio
+import base64
+from datetime import UTC, datetime, timedelta
 import logging
-from datetime import datetime, timezone
+import os
+import uuid
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel
-import uuid
+import httpx
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+from pydantic import BaseModel
 
 from ..memory.checkpointer import get_checkpointer
+
+_TITLE_MAX_LEN = 60
+_THREAD_PARTS_TWO = 2
+_THREAD_PARTS_THREE = 3
 
 router = APIRouter(prefix="/sessions", tags=["history"])
 logger = logging.getLogger(__name__)
 
 
 # ── Response models ────────────────────────────────────────────────────────────
+
 
 class SessionSummary(BaseModel):
     session_id: str
@@ -27,17 +36,32 @@ class SessionListResponse(BaseModel):
 
 
 class MessageDetail(BaseModel):
-    type: str       # "user" | "agent" | "system" | "tool"
+    type: str  # "user" | "agent" | "system" | "tool"
     content: str
     timestamp: str
     domain: str | None = None
     intent: str | None = None
+
 
 class SessionDetailResponse(BaseModel):
     session_id: str
     message_count: int = 0
     last_domain: str | None = None
     messages: list[MessageDetail]
+
+
+class SessionStatusItem(BaseModel):
+    session_id: str
+    status: str  # "active" | "passive"
+    last_activity: str | None = None
+
+
+class SessionStatusResponse(BaseModel):
+    checked_at: str
+    total: int
+    active_count: int
+    passive_count: int
+    sessions: list[SessionStatusItem]
 
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
@@ -57,17 +81,16 @@ def _msg_type(msg) -> str:
     return ROLE_MAP.get(getattr(msg, "type", "unknown"), "unknown")
 
 
-
 def _format_ts(ts) -> str:
     if ts is None:
-        return datetime.now(timezone.utc).isoformat()
+        return datetime.now(UTC).isoformat()
     if isinstance(ts, datetime):
         return ts.isoformat()
     try:
         u = uuid.UUID(str(ts))
         if u.version == 1:
-            unix_ts = (u.time - 0x01b21dd213814000) / 1e7
-            return datetime.fromtimestamp(unix_ts, tz=timezone.utc).isoformat()
+            unix_ts = (u.time - 0x01B21DD213814000) / 1e7
+            return datetime.fromtimestamp(unix_ts, tz=UTC).isoformat()
     except (ValueError, AttributeError):
         pass
     return str(ts)
@@ -78,7 +101,7 @@ def _derive_title(messages: list) -> str:
     for msg in messages:
         if getattr(msg, "type", "") == "human" and msg.content:
             title = msg.content.strip().replace("\n", " ")
-            return title[:60] + "..." if len(title) > 60 else title
+            return title[:_TITLE_MAX_LEN] + "..." if len(title) > _TITLE_MAX_LEN else title
     return "Chat session"
 
 
@@ -89,7 +112,7 @@ def _derive_title_from_json(messages: list[dict]) -> str:
             content = msg.get("content", "")
             if isinstance(content, str) and content.strip():
                 title = content.strip().replace("\n", " ")
-                return title[:60] + "..." if len(title) > 60 else title
+                return title[:_TITLE_MAX_LEN] + "..." if len(title) > _TITLE_MAX_LEN else title
     return "Chat session"
 
 
@@ -101,12 +124,52 @@ def _is_valid_thread(thread_id: str, user_id: str) -> bool:
     if not thread_id.startswith(f"{user_id}::"):
         return False
     parts = thread_id.split("::")
-    if len(parts) == 2:
+    if len(parts) == _THREAD_PARTS_TWO:
         return True
-    if len(parts) == 3:
+    if len(parts) == _THREAD_PARTS_THREE:
         return parts[2] not in ("", "None")
     return False
 
+
+LANGFUSE_BASE_URL = os.getenv("LANGFUSE_BASE_URL", "http://localhost:3000")
+LANGFUSE_PUBLIC_KEY = os.getenv("LANGFUSE_PUBLIC_KEY", "")
+LANGFUSE_SECRET_KEY = os.getenv("LANGFUSE_SECRET_KEY", "")
+SESSION_TIMEOUT_MINUTES = 30
+
+
+def _get_langfuse_auth() -> str:
+    credentials = f"{LANGFUSE_PUBLIC_KEY}:{LANGFUSE_SECRET_KEY}"
+    return "Basic " + base64.b64encode(credentials.encode()).decode()
+
+
+async def _fetch_last_sessions(limit: int = 20) -> list[str]:
+    async with httpx.AsyncClient() as client:
+        response = await client.get(
+            f"{LANGFUSE_BASE_URL}/api/public/sessions",
+            params={"limit": limit, "orderBy": "createdAt", "order": "DESC"},
+            headers={"Authorization": _get_langfuse_auth()},
+            timeout=10.0,
+        )
+        return [s["id"] for s in response.json().get("data", [])]
+
+
+async def _get_last_activity(session_id: str) -> datetime | None:
+    async with httpx.AsyncClient() as client:
+        response = await client.get(
+            f"{LANGFUSE_BASE_URL}/api/public/traces",
+            params={
+                "sessionId": session_id,
+                "limit": 1,
+                "order": "DESC",
+            },
+            headers={"Authorization": _get_langfuse_auth()},
+            timeout=5.0,
+        )
+        traces = response.json().get("data", [])
+        if not traces:
+            return None
+        ts = traces[0]["timestamp"].replace("Z", "+00:00")
+        return datetime.fromisoformat(ts)
 
 
 def _derive_last_domain(messages: list) -> str | None:
@@ -130,6 +193,7 @@ def _derive_last_domain_from_json(messages: list[dict]) -> str | None:
 
 # ── Dev/memory fallback ────────────────────────────────────────────────────────
 
+
 async def _list_sessions_memory(user_id: str, checkpointer) -> "SessionListResponse":
     """Fallback for dev/memory mode — uses alist() instead of raw SQL."""
     sessions: list[SessionSummary] = []
@@ -142,16 +206,19 @@ async def _list_sessions_memory(user_id: str, checkpointer) -> "SessionListRespo
             continue
         seen_threads.add(thread_id)
         messages = checkpoint_tuple.checkpoint.get("channel_values", {}).get("messages", [])
-        sessions.append(SessionSummary(
-            session_id=thread_id,
-            title=_derive_title(messages),
-            created_at=_format_ts(getattr(checkpoint_tuple, "created_at", None)),
-        ))
+        sessions.append(
+            SessionSummary(
+                session_id=thread_id,
+                title=_derive_title(messages),
+                created_at=_format_ts(getattr(checkpoint_tuple, "created_at", None)),
+            )
+        )
     sessions.sort(key=lambda s: s.created_at, reverse=True)
     return SessionListResponse(sessions=sessions)
 
 
 # ── Endpoints ──────────────────────────────────────────────────────────────────
+
 
 @router.get("", response_model=SessionListResponse)
 async def list_sessions(user_id: str):
@@ -166,6 +233,7 @@ async def list_sessions(user_id: str):
 
         try:
             from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+
             is_postgres = isinstance(checkpointer, AsyncPostgresSaver)
         except ImportError:
             is_postgres = False
@@ -195,12 +263,11 @@ async def list_sessions(user_id: str):
             ORDER BY c.thread_id, c.checkpoint_id DESC
         """
 
-        async with checkpointer.conn.connection() as conn:
-            async with conn.cursor() as cur:
-                await cur.execute(query, (prefix,))
-                raw_rows = await cur.fetchall()
-                col_names = [desc.name for desc in cur.description]
-                rows = [dict(zip(col_names, row)) for row in raw_rows]
+        async with checkpointer.conn.connection() as conn, conn.cursor() as cur:
+            await cur.execute(query, (prefix,))
+            raw_rows = await cur.fetchall()
+            col_names = [desc.name for desc in cur.description]
+            rows = [dict(zip(col_names, row)) for row in raw_rows]
 
         sessions: list[SessionSummary] = []
         for row in rows:
@@ -216,7 +283,7 @@ async def list_sessions(user_id: str):
             if isinstance(domain, str):
                 domain = domain.strip('"') or None
 
-            #deserialize 
+            # deserialize
             messages = []
             messages_blob = row.get("messages_blob")
             if messages_blob:
@@ -227,20 +294,22 @@ async def list_sessions(user_id: str):
                 except Exception as e:
                     logger.warning(f"Failed to deserialize messages for {thread_id}: {e}")
 
-            sessions.append(SessionSummary(
-                session_id=thread_id,
-                title=_derive_title(messages),
-                created_at=created_at,
-                message_count=len(messages),
-                last_domain=domain,
-            ))
+            sessions.append(
+                SessionSummary(
+                    session_id=thread_id,
+                    title=_derive_title(messages),
+                    created_at=created_at,
+                    message_count=len(messages),
+                    last_domain=domain,
+                )
+            )
 
         sessions.sort(key=lambda s: s.created_at, reverse=True)
         return SessionListResponse(sessions=sessions)
 
     except Exception as e:
         logger.error(f"Error listing sessions for user {user_id}: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to list sessions")
+        raise HTTPException(status_code=500, detail="Failed to list sessions") from e
 
 
 @router.get("/detail", response_model=SessionDetailResponse)
@@ -257,10 +326,14 @@ async def get_session_detail(session_id: str, user_id: str = Query(...)):
         config = {"configurable": {"thread_id": session_id}}
 
         checkpoint_tuple = await checkpointer.aget_tuple(config)
+    except Exception as e:
+        logger.error(f"Error fetching session {session_id}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to fetch session detail") from e
 
-        if not checkpoint_tuple:
-            raise HTTPException(status_code=404, detail="Session not found")
+    if not checkpoint_tuple:
+        raise HTTPException(status_code=404, detail="Session not found")
 
+    try:
         channel_values = checkpoint_tuple.checkpoint.get("channel_values", {})
         raw_messages = channel_values.get("messages", [])
         checkpoint_ts = _format_ts(getattr(checkpoint_tuple, "created_at", None))
@@ -276,21 +349,18 @@ async def get_session_detail(session_id: str, user_id: str = Query(...)):
             msg_type = _msg_type(msg)
             content = msg.content
             if isinstance(content, list):
-                content = " ".join([
-                    c.get("text", "") if isinstance(c, dict) else str(c)
-                    for c in content
-                ])
-            messages.append(MessageDetail(
-                type=msg_type,
-                content=content,
-                timestamp=_format_ts(
-                    getattr(msg, "created_at", None) or
-                    getattr(msg, "timestamp", None) or
-                    checkpoint_ts
-                ),
-                domain=last_domain,
-                intent=current_intent,
-            ))
+                content = " ".join([c.get("text", "") if isinstance(c, dict) else str(c) for c in content])
+            messages.append(
+                MessageDetail(
+                    type=msg_type,
+                    content=content,
+                    timestamp=_format_ts(
+                        getattr(msg, "created_at", None) or getattr(msg, "timestamp", None) or checkpoint_ts
+                    ),
+                    domain=last_domain,
+                    intent=current_intent,
+                )
+            )
 
         return SessionDetailResponse(
             session_id=session_id,
@@ -299,8 +369,47 @@ async def get_session_detail(session_id: str, user_id: str = Query(...)):
             messages=messages,
         )
 
-    except HTTPException:
-        raise
     except Exception as e:
         logger.error(f"Error fetching session {session_id}: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to fetch session detail")
+        raise HTTPException(status_code=500, detail="Failed to fetch session detail") from e
+
+
+@router.get("/status", response_model=SessionStatusResponse)
+async def get_session_status():
+    """
+    Returns active/passive status for last 20 sessions.
+    A session is active if its last trace was within 30 minutes.
+    """
+    session_ids = await _fetch_last_sessions(limit=20)
+    now = datetime.now(UTC)
+    threshold = timedelta(minutes=SESSION_TIMEOUT_MINUTES)
+
+    tasks = {sid: asyncio.create_task(_get_last_activity(sid)) for sid in session_ids}
+
+    sessions = []
+    for sid, task in tasks.items():
+        last_activity = await task
+        if last_activity is None:
+            status = "passive"
+        elif (now - last_activity) < threshold:
+            status = "active"
+        else:
+            status = "passive"
+
+        sessions.append(
+            SessionStatusItem(
+                session_id=sid,
+                status=status,
+                last_activity=last_activity.isoformat() if last_activity else None,
+            )
+        )
+
+    active_count = sum(1 for s in sessions if s.status == "active")
+
+    return SessionStatusResponse(
+        checked_at=now.isoformat(),
+        total=len(sessions),
+        active_count=active_count,
+        passive_count=len(sessions) - active_count,
+        sessions=sessions,
+    )

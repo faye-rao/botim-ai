@@ -3,9 +3,9 @@ import type { NextApiRequest, NextApiResponse } from "next";
 const BASE_URL = process.env.LANGFUSE_BASE_URL ?? "http://localhost:3000";
 
 function authHeader() {
-  const creds = Buffer.from(
-    `${process.env.LANGFUSE_PUBLIC_KEY}:${process.env.LANGFUSE_SECRET_KEY}`
-  ).toString("base64");
+  const creds = Buffer.from(`${process.env.LANGFUSE_PUBLIC_KEY}:${process.env.LANGFUSE_SECRET_KEY}`).toString(
+    "base64"
+  );
   return `Basic ${creds}`;
 }
 

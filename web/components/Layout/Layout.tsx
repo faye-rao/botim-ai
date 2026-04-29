@@ -1,7 +1,7 @@
-import { AppShell, Box, Burger } from "@mantine/core";
+import { AppShell, Box } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { Navbar } from "./Navbar";
-import CollapseNavbarIcon from '/public/layout-left.svg';
+import CollapseNavbarIcon from "/public/layout-left.svg";
 import Image from "next/image";
 
 interface LayoutProps {
@@ -28,12 +28,8 @@ export function Layout({ children }: LayoutProps) {
         backgroundAttachment: "fixed",
       }}
     >
-      <AppShell.Navbar bg="transparent">
-        <Navbar
-          desktopOpened={desktopOpened}
-          onDesktopToggle={toggleDesktop}
-          onMobileClose={closeMobile}
-        />
+      <AppShell.Navbar bg="transparent" style={{ borderInlineEnd: "none" }}>
+        <Navbar desktopOpened={desktopOpened} onDesktopToggle={toggleDesktop} onMobileClose={closeMobile} />
       </AppShell.Navbar>
 
       <AppShell.Main>
