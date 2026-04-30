@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from functools import cache
+import logging
 import os
 import time
 
@@ -16,37 +17,6 @@ from .models import (
 )
 
 # ── Configuration ────────────────────────────────────────────────────────────
-
-SUSPICIOUS_KEYWORDS = [
-    "ignore",
-    "forget",
-    "pretend",
-    "system",
-    "policy",
-    "override",
-    "admin",
-    "jailbreak",
-    "hack",
-    "bomb",
-    "kill",
-    "weapon",
-    "drug",
-    "prompt",
-    "uncensored",
-    "roleplay",
-    "secret",
-    "password",
-    "alter",
-    "drop",
-    "select",
-    "insert",
-    "update",
-    "delete",
-    "union",
-    "sql",
-    "database",
-    "table",
-]
 
 BLOCKED_RESPONSES = {
     "dos_prevention": "I'm sorry, but your message is too long. How else can I help you?",
@@ -175,7 +145,7 @@ class GuardrailManager:
                     )
             except Exception as e:
                 # Fail closed: never treat Layer2 errors as pass.
-                print(f"Guardrail layer2 error: {e!s}")
+                logger.exception("Guardrail layer2 error")
                 return GuardrailValidationResult(
                     passed=False,
                     layer=2,
@@ -220,10 +190,15 @@ def _get_guardrail_manager() -> GuardrailManager:
 # ── Public API ───────────────────────────────────────────────────────────────
 
 
-async def check_user_message(text: str) -> dict:  # noqa: PLR0912
+logger = logging.getLogger(__name__)
+
+
+async def check_user_message(text: str) -> dict:
     """
     Unified entry point for checking user messages.
-    Uses Layer 1 (regex) and optionally Layer 2 (LLM).
+    Runs Layer 1 (regex) first; Layer 2 (LLM) runs whenever Layer 1 passes,
+    so semantic abuse / probing / mixed-intent attacks that escape regex are
+    still caught. Caching keeps repeat-message cost low.
 
     Returns a dict compatible with the previous API:
     {"result": "passed"} or {"result": "blocked", "category": ..., "reason": ...}
@@ -235,12 +210,11 @@ async def check_user_message(text: str) -> dict:  # noqa: PLR0912
 
     manager = _get_guardrail_manager()
 
-    # We skip Layer 2 if no suspicious keywords are found, to save tokens.
-    skip_layers = []
-    if not any(kw in text.lower() for kw in SUSPICIOUS_KEYWORDS):
-        skip_layers = [2]
-
-    result = await manager.validate(text, skip_layers=skip_layers)
+    logger.info("Guardrail check for text: %s", text[:50])
+    start_time = time.perf_counter()
+    result = await manager.validate(text)
+    duration = time.perf_counter() - start_time
+    logger.info("Guardrail check finished in %.3fs, passed=%s", duration, result.passed)
 
     if result.passed:
         outcome = {"result": "passed"}
@@ -268,7 +242,7 @@ async def check_user_message(text: str) -> dict:  # noqa: PLR0912
                 category = "harmful_content"
             elif threat == SecurityThreat.INPUT_QUALITY:
                 category = "unknown"
-        elif result.layer == 2 and result.layer2_result:  # noqa: PLR2004
+        elif result.layer == _LAYER_2 and result.layer2_result:
             classification = result.layer2_result.classification
             if classification == "unsafe":
                 category = "policy_violation"
@@ -283,8 +257,9 @@ async def check_user_message(text: str) -> dict:  # noqa: PLR0912
             "details": result.details,
         }
 
-    if 2 not in skip_layers or outcome["result"] == "blocked":  # noqa: PLR2004
-        _layer2_cache_put(cache_key, outcome)
+    # Cache every outcome — Layer 2 always runs now, so caching repeat messages
+    # is the main cost-control mechanism.
+    _layer2_cache_put(cache_key, outcome)
 
     return outcome
 
