@@ -64,6 +64,7 @@ export interface AlertSummary {
   runtime_action: RuntimeAction;
   review_status: ReviewStatus;
   review_decision: ReviewDecision | null;
+  reviewed_at: string | null;
   created_at: string;
 }
 
@@ -106,6 +107,10 @@ export interface L1Result {
   status: string;
   matched_pattern: string;
   matched_text: string;
+  confidence: number | null;
+  detected_pattern: string | null;
+  threat_type: string | null;
+  message: string | null;
 }
 
 export interface L2Result {
@@ -113,6 +118,8 @@ export interface L2Result {
   label: string;
   confidence: number;
   reason: string;
+  threat_type: string | null;
+  message: string | null;
 }
 
 export interface AlertDetail {
@@ -139,11 +146,47 @@ export interface AlertDetail {
   reviewer_email: string | null;
   reviewed_at: string | null;
   created_at: string;
+  processing_time_ms: number | null;
 }
 
 export interface ReviewRequestBody {
   decision: ReviewDecision;
   comment?: string | null;
+}
+
+export interface RuleCreateRequest {
+  name: string;
+  description: string;
+  category: Category;
+  layer: Layer;
+  severity: Severity;
+  default_action: RuntimeAction;
+  status: RuleStatus;
+  l1_patterns?: string[] | null;
+  l1_threat_type?: string | null;
+  l1_case_sensitive?: boolean;
+  l2_confidence_threshold?: number | null;
+  l2_model?: string | null;
+}
+
+export type RuleUpdateRequest = Partial<RuleCreateRequest>;
+
+export interface AggregateSlice {
+  name: string;
+  count: number;
+}
+
+export interface DailyCountSlice {
+  date: string; // YYYY-MM-DD
+  sessions: number;
+  alerts: number;
+}
+
+export interface AlertAggregateResponse {
+  by_rule: AggregateSlice[];
+  by_category: AggregateSlice[];
+  by_decision: AggregateSlice[];
+  daily: DailyCountSlice[];
 }
 
 export interface Stats {
@@ -231,4 +274,20 @@ export function reviewAlert(alertId: string, body: ReviewRequestBody): Promise<A
 
 export function getStats(): Promise<Stats> {
   return request<Stats>(`/stats`);
+}
+
+export function createRule(body: RuleCreateRequest): Promise<Rule> {
+  return request<Rule>(`/rules`, { method: "POST", body: JSON.stringify(body) });
+}
+
+export function updateRule(ruleId: string, body: RuleUpdateRequest): Promise<Rule> {
+  return request<Rule>(`/rules/${encodeURIComponent(ruleId)}`, { method: "PUT", body: JSON.stringify(body) });
+}
+
+export function getAlertAggregate(
+  params: Omit<ListAlertsParams, "page" | "page_size" | "sort"> = {}
+): Promise<AlertAggregateResponse> {
+  return request<AlertAggregateResponse>(
+    `/alerts/aggregate${buildQuery(params as Record<string, string | number | undefined>)}`
+  );
 }

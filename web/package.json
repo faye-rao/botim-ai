@@ -17,6 +17,7 @@
     "@mantine/dates": "^9.0.2",
     "@mantine/hooks": "9.0.2",
     "dayjs": "^1.11.20",
+    "jssip": "^3.13.7",
     "livekit-client": "^2.18.4",
     "livekit-server-sdk": "^2.15.1",
     "mermaid": "^11.14.0",
