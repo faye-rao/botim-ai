@@ -11,7 +11,7 @@ export type SipCredentialsResponse =
       iceServers: RTCIceServer[];
     };
 
-export default function handler(req: NextApiRequest, res: NextApiResponse<SipCredentialsResponse>) {
+export default function handler(_req: NextApiRequest, res: NextApiResponse<SipCredentialsResponse>) {
   const wsServer = process.env.SIP_WS_SERVER;
   const domain = process.env.SIP_DOMAIN;
   const user = process.env.SIP_USER;

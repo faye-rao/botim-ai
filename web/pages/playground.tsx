@@ -734,7 +734,7 @@ function EvaluationBar({ evaluation, onChange }: { evaluation: Evaluation; onCha
 export default function PlaygroundPage() {
   const router = useRouter();
   const [channel, setChannel] = useState<Channel>("chat");
-  const [persona, setPersona] = useState("neutral");
+  const [persona] = useState("neutral");
   const [agentVersion, setAgentVersion] = useState("v1.0");
   const [scenarioKey, setScenarioKey] = useState<keyof typeof SCENARIOS>("1");
   const [userId, setUserId] = useState<string>(SCENARIOS["1"].userId);
@@ -1182,29 +1182,25 @@ export default function PlaygroundPage() {
     setVoiceMetrics((prev) => ({ ...prev, callDurationMs: durationMs }));
   };
 
-  const handleSipTranscript = useCallback(
-    (role: "user" | "agent", text: string) => {
-      if (role === "user") {
-        // Forward to agent API — same path as Chat, gives identical Timeline / Flow.
-        sipAgentConsumedRef.current = true;
-        doSend(text, userId, "call");
-      } else {
-        // Unsolicited agent messages (welcome greeting, farewell) arrive before the
-        // user has spoken, so sipAgentConsumedRef is false — show them directly.
-        // Regular per-turn responses are already shown by doSend's streaming bot
-        // message, so we skip them (sipAgentConsumedRef is true).
-        if (!sipAgentConsumedRef.current) {
-          setMessages((prev) => [
-            ...prev,
-            { id: Date.now() + Math.random(), role: "bot", channel: "call", time: formatTime(), text } as Message,
-          ]);
-        }
-        sipAgentConsumedRef.current = false;
+  const handleSipTranscript = (role: "user" | "agent", text: string) => {
+    if (role === "user") {
+      // Forward to agent API — same path as Chat, gives identical Timeline / Flow.
+      sipAgentConsumedRef.current = true;
+      doSend(text, userId, "call");
+    } else {
+      // Unsolicited agent messages (welcome greeting, farewell) arrive before the
+      // user has spoken, so sipAgentConsumedRef is false — show them directly.
+      // Regular per-turn responses are already shown by doSend's streaming bot
+      // message, so we skip them (sipAgentConsumedRef is true).
+      if (!sipAgentConsumedRef.current) {
+        setMessages((prev) => [
+          ...prev,
+          { id: Date.now() + Math.random(), role: "bot", channel: "call", time: formatTime(), text } as Message,
+        ]);
       }
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    },
-    [userId]
-  );
+      sipAgentConsumedRef.current = false;
+    }
+  };
 
   const handleSavedAsScenario = (scenario: Scenario, action: "view" | "run") => {
     if (action === "view") {
