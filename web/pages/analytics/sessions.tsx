@@ -23,6 +23,20 @@ import SessionPlaybackIcon from "/public/session-playback-icon.svg";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
+interface SessionStatusItem {
+  session_id: string;
+  status: "active" | "passive";
+  last_activity: string | null;
+}
+
+interface SessionStatusResponse {
+  checked_at: string;
+  total: number;
+  active_count: number;
+  passive_count: number;
+  sessions: SessionStatusItem[];
+}
+
 interface Session {
   session_id: string;
   message_count: number;
@@ -221,6 +235,33 @@ export default function SessionsPage() {
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
 
+  const [statusData, setStatusData] = useState<SessionStatusResponse | null>(null);
+  const [statusLoading, setStatusLoading] = useState(false);
+  const [statusError, setStatusError] = useState<string | null>(null);
+  const statusIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const fetchStatus = useCallback(async () => {
+    setStatusLoading(true);
+    setStatusError(null);
+    try {
+      const res = await fetch("/api/sessions/status");
+      if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);
+      setStatusData(await res.json());
+    } catch (e) {
+      setStatusError(e instanceof Error ? e.message : "Failed to load status");
+    } finally {
+      setStatusLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchStatus();
+    statusIntervalRef.current = setInterval(fetchStatus, 30_000);
+    return () => {
+      if (statusIntervalRef.current) clearInterval(statusIntervalRef.current);
+    };
+  }, [fetchStatus]);
+
   const fetchSessions = useCallback(async (uid: string) => {
     if (!uid.trim()) return;
     setLoading(true);
@@ -327,6 +368,104 @@ export default function SessionsPage() {
           </Button>
         </Group>
       </Group>
+
+      {/* ── Live Session Status ── */}
+      <Card withBorder>
+        <Card.Section p="16px 20px 0">
+          <Group justify="space-between">
+            <Stack gap={2}>
+              <Text c="#1D2129" fw={600}>
+                Live Session Status
+              </Text>
+              <Text c="#86909C" size="xs">
+                Last 20 sessions · auto-refreshes every 30 seconds
+              </Text>
+            </Stack>
+            <Group gap={8}>
+              {statusLoading && <Loader size="xs" />}
+              {statusData && (
+                <Text size="xs" c="#86909C">
+                  Checked {new Date(statusData.checked_at).toLocaleTimeString()}
+                </Text>
+              )}
+            </Group>
+          </Group>
+        </Card.Section>
+
+        <Card.Section p={20}>
+          {statusError && (
+            <Text c="red" size="sm" mb={8}>
+              {statusError}
+            </Text>
+          )}
+
+          {statusData && (
+            <>
+              <Group grow mb={16}>
+                {[
+                  { label: "Active", value: statusData.active_count, color: "teal" },
+                  { label: "Passive", value: statusData.passive_count, color: "gray" },
+                  { label: "Total", value: statusData.total, color: "blue" },
+                ].map((card) => (
+                  <Box
+                    key={card.label}
+                    p="12px 16px"
+                    style={{ border: "1px solid #E5E6EB", borderRadius: 8, textAlign: "center" }}
+                  >
+                    <Text size="xs" c="#86909C" mb={4}>
+                      {card.label}
+                    </Text>
+                    <Text fz={20} fw={700} c={`var(--mantine-color-${card.color}-6)`}>
+                      {card.value}
+                    </Text>
+                  </Box>
+                ))}
+              </Group>
+
+              <ScrollArea h={260}>
+                <Table striped highlightOnHover>
+                  <Table.Thead>
+                    <Table.Tr>
+                      <Table.Th>Session ID</Table.Th>
+                      <Table.Th>Status</Table.Th>
+                      <Table.Th>Last Activity</Table.Th>
+                    </Table.Tr>
+                  </Table.Thead>
+                  <Table.Tbody>
+                    {[...statusData.sessions]
+                      .sort((a, b) => (a.status === b.status ? 0 : a.status === "active" ? -1 : 1))
+                      .map((s) => (
+                        <Table.Tr key={s.session_id}>
+                          <Table.Td>
+                            <Text size="xs" style={{ fontFamily: "monospace", wordBreak: "break-all" }}>
+                              {s.session_id}
+                            </Text>
+                          </Table.Td>
+                          <Table.Td>
+                            <Badge size="sm" color={s.status === "active" ? "teal" : "gray"} variant="light">
+                              {s.status}
+                            </Badge>
+                          </Table.Td>
+                          <Table.Td>
+                            <Text size="xs" c="#86909C">
+                              {s.last_activity ? new Date(s.last_activity).toLocaleString() : "—"}
+                            </Text>
+                          </Table.Td>
+                        </Table.Tr>
+                      ))}
+                  </Table.Tbody>
+                </Table>
+              </ScrollArea>
+            </>
+          )}
+
+          {!statusLoading && !statusError && !statusData && (
+            <Text c="#86909C" size="sm" ta="center" py="xl">
+              Loading status…
+            </Text>
+          )}
+        </Card.Section>
+      </Card>
 
       {/* ── Summary cards ── */}
       {sessions.length > 0 && (

@@ -66,6 +66,23 @@ interface ToolStat {
   percentage: number;
 }
 
+interface ModelUsageStat {
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  inputCost: number;
+  outputCost: number;
+  totalCost: number;
+  percentage: number;
+  observations: number;
+}
+
+interface TokenTrendRow {
+  date: string;
+  tokens: number;
+}
+
 interface DashboardProps {
   totalRequests: number;
   blocked: number;
@@ -90,6 +107,15 @@ interface DashboardProps {
   tracesWithTools: number;
   avgToolsPerRequest: number;
   toolChartData: { tool: string; "Botim AI chat": number; "Botim AI voice": number; "600 Call": number }[];
+  modelUsage: ModelUsageStat[];
+  tokenTrend: TokenTrendRow[];
+  totalInputTokens: number;
+  totalOutputTokens: number;
+  totalTokens: number;
+  totalCost: number;
+  avgTokensPerConversation: number;
+  avgCostPerConversation: number;
+  hasCostData: boolean;
 }
 
 // ─── Domain colors ─────────────────────────────────────────────────────────────
@@ -102,6 +128,22 @@ const DOMAIN_COLORS: Record<string, string> = {
 };
 function getDomainColor(domain: string): string {
   return DOMAIN_COLORS[domain.toLowerCase()] ?? "#A335EE";
+}
+
+const MODEL_PALETTE = [
+  "#4E6AFF",
+  "#00C48C",
+  "#F78000",
+  "#FF6B6B",
+  "#A335EE",
+  "#00D2E0",
+  "#FFBD82",
+  "#30D158",
+  "#FF9F0A",
+  "#86909C",
+];
+function getModelColor(index: number): string {
+  return MODEL_PALETTE[index % MODEL_PALETTE.length];
 }
 
 // ─── Chart config ─────────────────────────────────────────────────────────────
@@ -176,6 +218,15 @@ export default function DashboardPage({
   tracesWithTools,
   avgToolsPerRequest,
   toolChartData,
+  modelUsage,
+  tokenTrend,
+  totalInputTokens,
+  totalOutputTokens,
+  totalTokens,
+  totalCost,
+  avgTokensPerConversation,
+  avgCostPerConversation,
+  hasCostData,
 }: DashboardProps) {
   const [activeTab, setActiveTab] = useState("KPI");
 
@@ -208,73 +259,72 @@ export default function DashboardPage({
         />
       </Group>
 
-      {/* ── Summary cards (always shown) ── */}
-      <Group grow>
-        <Card bg="linear-gradient(242.79deg, #F0F2FF 0%, #FFFFFF 53.3%)" withBorder>
-          <Card.Section p={20}>
-            <Group justify="space-between">
-              <Stack gap={8}>
-                <Text c="#1D2129" size="sm">
-                  Total Requests
-                </Text>
-                <Text fz={24} c="#1D2129">
-                  {totalRequests.toLocaleString()}
-                </Text>
-              </Stack>
-              <Image src={TotalRequestsIcon} alt="total-requests-icon" />
-            </Group>
-          </Card.Section>
-        </Card>
-        <Card bg="linear-gradient(242.79deg, #FFEBEF 0%, #FFFFFF 53.3%)" withBorder>
-          <Card.Section p={20}>
-            <Group justify="space-between">
-              <Stack gap={8}>
-                <Text c="#1D2129" size="sm">
-                  Blocked
-                </Text>
-                <Text fz={24} c="#1D2129">
-                  {blocked.toLocaleString()}
-                </Text>
-              </Stack>
-              <Image src={BlockedRequestsIcon} alt="blocked-requests-icon" />
-            </Group>
-          </Card.Section>
-        </Card>
-        <Card bg="linear-gradient(242.79deg, #F0F2FF 0%, #FFFFFF 53.3%)" withBorder>
-          <Card.Section p={20}>
-            <Group justify="space-between">
-              <Stack gap={8}>
-                <Text c="#1D2129" size="sm">
-                  Passed
-                </Text>
-                <Text fz={24} c="#1D2129">
-                  {passed.toLocaleString()}
-                </Text>
-              </Stack>
-              <Image src={PassedRequestsIcon} alt="passed-requests-icon" />
-            </Group>
-          </Card.Section>
-        </Card>
-        <Card bg="linear-gradient(242.79deg, #F0F2FF 0%, #FFFFFF 53.3%)" withBorder>
-          <Card.Section p={20}>
-            <Group justify="space-between">
-              <Stack gap={8}>
-                <Text c="#1D2129" size="sm">
-                  Avg Latency
-                </Text>
-                <Text fz={24} c="#1D2129">
-                  {avgLatencyMs.toLocaleString()}
-                  <span style={{ color: "#86909C", fontSize: 14 }}>ms</span>
-                </Text>
-              </Stack>
-              <Image src={AverageLatencyIcon} alt="average-latency-icon" />
-            </Group>
-          </Card.Section>
-        </Card>
-      </Group>
-
       {activeTab === "KPI" && (
         <>
+          {/* ── Summary cards (always shown) ── */}
+          <Group grow>
+            <Card bg="linear-gradient(242.79deg, #F0F2FF 0%, #FFFFFF 53.3%)" withBorder>
+              <Card.Section p={20}>
+                <Group justify="space-between">
+                  <Stack gap={8}>
+                    <Text c="#1D2129" size="sm">
+                      Total Requests
+                    </Text>
+                    <Text fz={24} c="#1D2129">
+                      {totalRequests.toLocaleString()}
+                    </Text>
+                  </Stack>
+                  <Image src={TotalRequestsIcon} alt="total-requests-icon" />
+                </Group>
+              </Card.Section>
+            </Card>
+            <Card bg="linear-gradient(242.79deg, #FFEBEF 0%, #FFFFFF 53.3%)" withBorder>
+              <Card.Section p={20}>
+                <Group justify="space-between">
+                  <Stack gap={8}>
+                    <Text c="#1D2129" size="sm">
+                      Blocked
+                    </Text>
+                    <Text fz={24} c="#1D2129">
+                      {blocked.toLocaleString()}
+                    </Text>
+                  </Stack>
+                  <Image src={BlockedRequestsIcon} alt="blocked-requests-icon" />
+                </Group>
+              </Card.Section>
+            </Card>
+            <Card bg="linear-gradient(242.79deg, #F0F2FF 0%, #FFFFFF 53.3%)" withBorder>
+              <Card.Section p={20}>
+                <Group justify="space-between">
+                  <Stack gap={8}>
+                    <Text c="#1D2129" size="sm">
+                      Passed
+                    </Text>
+                    <Text fz={24} c="#1D2129">
+                      {passed.toLocaleString()}
+                    </Text>
+                  </Stack>
+                  <Image src={PassedRequestsIcon} alt="passed-requests-icon" />
+                </Group>
+              </Card.Section>
+            </Card>
+            <Card bg="linear-gradient(242.79deg, #F0F2FF 0%, #FFFFFF 53.3%)" withBorder>
+              <Card.Section p={20}>
+                <Group justify="space-between">
+                  <Stack gap={8}>
+                    <Text c="#1D2129" size="sm">
+                      Avg Latency
+                    </Text>
+                    <Text fz={24} c="#1D2129">
+                      {avgLatencyMs.toLocaleString()}
+                      <span style={{ color: "#86909C", fontSize: 14 }}>ms</span>
+                    </Text>
+                  </Stack>
+                  <Image src={AverageLatencyIcon} alt="average-latency-icon" />
+                </Group>
+              </Card.Section>
+            </Card>
+          </Group>
           {/* ── Line chart + Success Rate ── */}
           <Group gap={16} align="stretch">
             <Card withBorder radius={12} flex={1}>
@@ -574,7 +624,7 @@ export default function DashboardPage({
               </Text>
             </Card.Section>
             <Card.Section p={20}>
-              <Stack gap={0}>
+              <Stack gap={0} style={{ maxHeight: 500, overflowY: "auto" }}>
                 {agentStats.map((stat, i) => (
                   <Box key={stat.domain}>
                     {i > 0 && <Divider my={10} />}
@@ -756,7 +806,7 @@ export default function DashboardPage({
                 </Text>
               </Card.Section>
               <Card.Section p={20}>
-                <Stack gap={0}>
+                <Stack gap={0} style={{ maxHeight: 350, overflowY: "auto" }}>
                   {toolStats.length === 0 && (
                     <Text c="#86909C" size="sm">
                       No tool data available.
@@ -792,6 +842,287 @@ export default function DashboardPage({
           </Group>
         </Stack>
       )}
+
+      {activeTab === "Usage" && (
+        <Stack gap={16}>
+          {/* ── Summary KPIs ── */}
+          <Group grow>
+            {[
+              { label: "Total Tokens", value: totalTokens.toLocaleString() },
+              { label: "Input Tokens", value: totalInputTokens.toLocaleString() },
+              { label: "Output Tokens", value: totalOutputTokens.toLocaleString() },
+            ].map((s) => (
+              <Card key={s.label} withBorder>
+                <Card.Section p={20}>
+                  <Stack gap={8}>
+                    <Text c="#86909C" size="sm">
+                      {s.label}
+                    </Text>
+                    <Text fz={24} fw={600} c="#1D2129">
+                      {s.value}
+                    </Text>
+                  </Stack>
+                </Card.Section>
+              </Card>
+            ))}
+            <Card withBorder>
+              <Card.Section p={20}>
+                <Stack gap={8}>
+                  <Text c="#86909C" size="sm">
+                    Estimated Cost
+                  </Text>
+                  {hasCostData ? (
+                    <Text fz={24} fw={600} c="#1D2129">
+                      ${totalCost.toFixed(4)}
+                    </Text>
+                  ) : (
+                    <Text fz={13} c="#86909C">
+                      Configure model pricing in Langfuse
+                    </Text>
+                  )}
+                </Stack>
+              </Card.Section>
+            </Card>
+          </Group>
+
+          {/* ── Token trend + Model breakdown ── */}
+          <Group gap={16} align="stretch">
+            <Card withBorder flex={2}>
+              <Card.Section p="16px 20px 0">
+                <Text c="#1D2129" fw={600}>
+                  Token Consumption Trend
+                </Text>
+                <Text c="#86909C" size="xs" mt={2}>
+                  Daily total token usage — last 30 days
+                </Text>
+              </Card.Section>
+              <Card.Section p={20}>
+                {tokenTrend.some((r) => r.tokens > 0) ? (
+                  <LineChart
+                    h={240}
+                    data={tokenTrend}
+                    dataKey="date"
+                    series={[{ name: "tokens", color: "#4E6AFF" }]}
+                    curveType="monotone"
+                    dotProps={{ r: 0, strokeWidth: 0 }}
+                    activeDotProps={{ r: 5, strokeWidth: 2 }}
+                    xAxisProps={xAxisProps}
+                    tooltipProps={{ content: tooltipContent }}
+                    yAxisProps={{ tickFormatter: (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(0)}K` : `${v}`) }}
+                    withLegend={false}
+                  />
+                ) : (
+                  <Text c="#86909C" size="sm" ta="center" py="xl">
+                    No token data available.
+                  </Text>
+                )}
+              </Card.Section>
+            </Card>
+
+            <Card withBorder flex={1}>
+              <Card.Section p="16px 20px 0">
+                <Text c="#1D2129" fw={600}>
+                  Model Breakdown
+                </Text>
+                <Text c="#86909C" size="xs" mt={2}>
+                  Share of total token usage per model
+                </Text>
+              </Card.Section>
+              <Card.Section p={20}>
+                <Stack gap={0}>
+                  {modelUsage.length === 0 && (
+                    <Text c="#86909C" size="sm">
+                      No model data available.
+                    </Text>
+                  )}
+                  {modelUsage.map((stat, i) => (
+                    <Box key={stat.model}>
+                      {i > 0 && <Divider my={10} />}
+                      <Group justify="space-between" wrap="nowrap">
+                        <Group gap={8} style={{ flex: 1, minWidth: 0 }}>
+                          <Box
+                            w={10}
+                            h={10}
+                            style={{ borderRadius: "50%", backgroundColor: getModelColor(i), flexShrink: 0 }}
+                          />
+                          <Text
+                            fw={500}
+                            c="#1D2129"
+                            size="sm"
+                            style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                          >
+                            {stat.model || "Unknown"}
+                          </Text>
+                        </Group>
+                        <Group gap={8} wrap="nowrap" style={{ flexShrink: 0 }}>
+                          <Text size="sm" c="#1D2129">
+                            {stat.totalTokens >= 1000 ? `${(stat.totalTokens / 1000).toFixed(1)}K` : stat.totalTokens}
+                          </Text>
+                          <Badge color="indigo" variant="light" size="sm">
+                            {stat.percentage}%
+                          </Badge>
+                        </Group>
+                      </Group>
+                      <Progress mt={6} value={stat.percentage} color="indigo.4" size="xs" radius="xl" />
+                    </Box>
+                  ))}
+                </Stack>
+              </Card.Section>
+            </Card>
+          </Group>
+
+          {/* ── Per-model detail table ── */}
+          <Card withBorder>
+            <Card.Section p="16px 20px 0">
+              <Text c="#1D2129" fw={600}>
+                Model Cost Details
+              </Text>
+              <Text c="#86909C" size="xs" mt={2}>
+                Token consumption and estimated cost per model
+              </Text>
+            </Card.Section>
+            <Card.Section p={20}>
+              {modelUsage.length === 0 ? (
+                <Text c="#86909C" size="sm">
+                  No model data available.
+                </Text>
+              ) : (
+                <Stack gap={0}>
+                  <Group px={8} py={8} style={{ borderBottom: "1px solid #F2F3F5" }}>
+                    <Text size="xs" c="#86909C" fw={600} style={{ flex: 2 }}>
+                      Model
+                    </Text>
+                    <Text size="xs" c="#86909C" fw={600} ta="right" style={{ flex: 1 }}>
+                      Calls
+                    </Text>
+                    <Text size="xs" c="#86909C" fw={600} ta="right" style={{ flex: 1 }}>
+                      Input Tokens
+                    </Text>
+                    <Text size="xs" c="#86909C" fw={600} ta="right" style={{ flex: 1 }}>
+                      Output Tokens
+                    </Text>
+                    <Text size="xs" c="#86909C" fw={600} ta="right" style={{ flex: 1 }}>
+                      Total Tokens
+                    </Text>
+                    {hasCostData && (
+                      <Text size="xs" c="#86909C" fw={600} ta="right" style={{ flex: 1 }}>
+                        Cost
+                      </Text>
+                    )}
+                    {hasCostData && (
+                      <Text size="xs" c="#86909C" fw={600} ta="right" style={{ flex: 1 }}>
+                        Avg / Conv
+                      </Text>
+                    )}
+                  </Group>
+                  {modelUsage.map((stat, i) => (
+                    <Group
+                      key={stat.model}
+                      px={8}
+                      py={10}
+                      style={{
+                        backgroundColor: i % 2 === 0 ? "#F9FAFB" : "white",
+                        borderRadius: i % 2 === 0 ? 4 : 0,
+                      }}
+                    >
+                      <Group gap={8} style={{ flex: 2, minWidth: 0 }}>
+                        <Box
+                          w={8}
+                          h={8}
+                          style={{ borderRadius: "50%", backgroundColor: getModelColor(i), flexShrink: 0 }}
+                        />
+                        <Text
+                          size="sm"
+                          c="#1D2129"
+                          style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                        >
+                          {stat.model || "Unknown"}
+                        </Text>
+                      </Group>
+                      <Text size="sm" c="#1D2129" ta="right" style={{ flex: 1 }}>
+                        {stat.observations.toLocaleString()}
+                      </Text>
+                      <Text size="sm" c="#1D2129" ta="right" style={{ flex: 1 }}>
+                        {stat.inputTokens.toLocaleString()}
+                      </Text>
+                      <Text size="sm" c="#1D2129" ta="right" style={{ flex: 1 }}>
+                        {stat.outputTokens.toLocaleString()}
+                      </Text>
+                      <Text size="sm" c="#1D2129" ta="right" style={{ flex: 1 }}>
+                        {stat.totalTokens.toLocaleString()}
+                      </Text>
+                      {hasCostData && (
+                        <Text size="sm" c="#1D2129" ta="right" style={{ flex: 1 }}>
+                          ${stat.totalCost.toFixed(4)}
+                        </Text>
+                      )}
+                      {hasCostData && (
+                        <Text size="sm" c="#86909C" ta="right" style={{ flex: 1 }}>
+                          ${totalRequests > 0 ? (stat.totalCost / totalRequests).toFixed(6) : "0.000000"}
+                        </Text>
+                      )}
+                    </Group>
+                  ))}
+                </Stack>
+              )}
+            </Card.Section>
+          </Card>
+
+          {/* ── Per-conversation summary ── */}
+          <Group grow>
+            <Card withBorder>
+              <Card.Section p={20}>
+                <Stack gap={8}>
+                  <Text c="#86909C" size="sm">
+                    Avg Tokens / Conversation
+                  </Text>
+                  <Text fz={24} fw={600} c="#1D2129">
+                    {avgTokensPerConversation.toLocaleString()}
+                  </Text>
+                </Stack>
+              </Card.Section>
+            </Card>
+            {hasCostData && (
+              <Card withBorder>
+                <Card.Section p={20}>
+                  <Stack gap={8}>
+                    <Text c="#86909C" size="sm">
+                      Avg Cost / Conversation
+                    </Text>
+                    <Text fz={24} fw={600} c="#1D2129">
+                      ${avgCostPerConversation.toFixed(6)}
+                    </Text>
+                  </Stack>
+                </Card.Section>
+              </Card>
+            )}
+            <Card withBorder>
+              <Card.Section p={20}>
+                <Stack gap={8}>
+                  <Text c="#86909C" size="sm">
+                    Models Used
+                  </Text>
+                  <Text fz={24} fw={600} c="#1D2129">
+                    {modelUsage.length}
+                  </Text>
+                </Stack>
+              </Card.Section>
+            </Card>
+            <Card withBorder>
+              <Card.Section p={20}>
+                <Stack gap={8}>
+                  <Text c="#86909C" size="sm">
+                    Total Conversations
+                  </Text>
+                  <Text fz={24} fw={600} c="#1D2129">
+                    {totalRequests.toLocaleString()}
+                  </Text>
+                </Stack>
+              </Card.Section>
+            </Card>
+          </Group>
+        </Stack>
+      )}
     </Stack>
   );
 }
@@ -815,12 +1146,22 @@ export const getServerSideProps: GetServerSideProps<DashboardProps> = async () =
       orderBy: [{ field: "time_dimension", direction: "asc" }],
     });
 
-    // Fetch daily metrics + 3 pages of traces concurrently
-    const [dailyMetrics, page1, page2, page3] = await Promise.all([
+    const obsFrom = encodeURIComponent(fromTimestamp);
+
+    // Fetch daily metrics + 3 pages of traces + 2 pages of GENERATION observations concurrently
+    const [dailyMetrics, page1, page2, page3, obsPage1, obsPage2] = await Promise.all([
       langfuseFetch<any>(`/metrics?query=${encodeURIComponent(dailyQuery)}`),
       langfuseFetch<any>("/traces?limit=100&page=1"),
       langfuseFetch<any>("/traces?limit=100&page=2"),
       langfuseFetch<any>("/traces?limit=100&page=3"),
+      langfuseFetch<any>(`/observations?type=GENERATION&limit=100&page=1&fromStartTime=${obsFrom}`).catch(() => ({
+        data: [],
+        meta: {},
+      })),
+      langfuseFetch<any>(`/observations?type=GENERATION&limit=100&page=2&fromStartTime=${obsFrom}`).catch(() => ({
+        data: [],
+        meta: {},
+      })),
     ]);
 
     const totalRequests: number = page1.meta?.totalItems ?? 0;
@@ -1074,6 +1415,93 @@ export const getServerSideProps: GetServerSideProps<DashboardProps> = async () =
     const minLatencyMs = latencies.length ? Math.round(Math.min(...latencies) * 1000) : 0;
     const maxLatencyMs = latencies.length ? Math.round(Math.max(...latencies) * 1000) : 0;
 
+    // ── Build model map + aggregate totals from GENERATION observations ──────
+    const obsSample = [...(obsPage1.data ?? []), ...(obsPage2.data ?? [])];
+    const totalObs = Number(obsPage1.meta?.totalItems ?? 0);
+    const obsSampleSize = obsSample.length || 1;
+    const obsScale = totalObs > obsSampleSize ? totalObs / obsSampleSize : 1;
+
+    type ModelAcc = {
+      inputTokens: number;
+      outputTokens: number;
+      totalTokens: number;
+      inputCost: number;
+      outputCost: number;
+      observations: number;
+    };
+    const modelMap: Record<string, ModelAcc> = {};
+    let inputTokensSample = 0,
+      outputTokensSample = 0,
+      totalTokensSample = 0,
+      totalCostSample = 0;
+
+    for (const obs of obsSample) {
+      const model = String(obs.model ?? "Unknown");
+      const inp = Number(obs.usage?.input ?? obs.promptTokens ?? 0);
+      const out = Number(obs.usage?.output ?? obs.completionTokens ?? 0);
+      const tot = Number(obs.usage?.total ?? obs.totalTokens ?? 0) || inp + out;
+      const inCost = Number(obs.calculatedInputCost ?? 0);
+      const outCost = Number(obs.calculatedOutputCost ?? 0);
+
+      inputTokensSample += inp;
+      outputTokensSample += out;
+      totalTokensSample += tot;
+      totalCostSample += Number(obs.calculatedTotalCost ?? inCost + outCost);
+
+      if (!modelMap[model])
+        modelMap[model] = {
+          inputTokens: 0,
+          outputTokens: 0,
+          totalTokens: 0,
+          inputCost: 0,
+          outputCost: 0,
+          observations: 0,
+        };
+      modelMap[model].inputTokens += inp;
+      modelMap[model].outputTokens += out;
+      modelMap[model].totalTokens += tot;
+      modelMap[model].inputCost += inCost;
+      modelMap[model].outputCost += outCost;
+      modelMap[model].observations++;
+    }
+
+    const rawModels = Object.entries(modelMap)
+      .map(([model, s]) => ({
+        model,
+        inputTokens: Math.round(s.inputTokens * obsScale),
+        outputTokens: Math.round(s.outputTokens * obsScale),
+        totalTokens: Math.round(s.totalTokens * obsScale),
+        inputCost: s.inputCost * obsScale,
+        outputCost: s.outputCost * obsScale,
+        totalCost: (s.inputCost + s.outputCost) * obsScale,
+        percentage: 0,
+        observations: Math.round(s.observations * obsScale),
+      }))
+      .sort((a, b) => b.totalTokens - a.totalTokens);
+
+    const obsTokensTotal = rawModels.reduce((s, m) => s + m.totalTokens, 0);
+    const modelUsage: ModelUsageStat[] = rawModels.map((m) => ({
+      ...m,
+      percentage: obsTokensTotal > 0 ? Math.round((m.totalTokens / obsTokensTotal) * 100) : 0,
+    }));
+
+    // ── Aggregate totals from obs sample ──────────────────────────────────
+    const totalInputTokens = Math.round(inputTokensSample * obsScale);
+    const totalOutputTokens = Math.round(outputTokensSample * obsScale);
+    const totalTokens = Math.round(totalTokensSample * obsScale);
+    const totalCost = totalCostSample * obsScale;
+    const hasCostData = totalCost > 0;
+
+    // ── Token trend: distribute total tokens proportionally by daily counts ─
+    const avgTokensPerReq = totalRequests > 0 ? totalTokens / totalRequests : 0;
+    const tokenTrend: TokenTrendRow[] = sortedDaily.map((d: any) => ({
+      date: toDMY(String(d.time_dimension)),
+      tokens: Math.round(Number(d.count_count ?? 0) * avgTokensPerReq),
+    }));
+
+    const avgTokensPerConversation = totalRequests > 0 ? Math.round(totalTokens / totalRequests) : 0;
+    const avgCostPerConversation = totalRequests > 0 ? totalCost / totalRequests : 0;
+
     return {
       props: {
         totalRequests,
@@ -1099,6 +1527,15 @@ export const getServerSideProps: GetServerSideProps<DashboardProps> = async () =
         tracesWithTools,
         avgToolsPerRequest,
         toolChartData,
+        modelUsage,
+        tokenTrend,
+        totalInputTokens,
+        totalOutputTokens,
+        totalTokens,
+        totalCost,
+        avgTokensPerConversation,
+        avgCostPerConversation,
+        hasCostData,
       },
     };
   } catch (err) {
@@ -1128,6 +1565,15 @@ export const getServerSideProps: GetServerSideProps<DashboardProps> = async () =
         tracesWithTools: 0,
         avgToolsPerRequest: 0,
         toolChartData: [],
+        modelUsage: [],
+        tokenTrend: [],
+        totalInputTokens: 0,
+        totalOutputTokens: 0,
+        totalTokens: 0,
+        totalCost: 0,
+        avgTokensPerConversation: 0,
+        avgCostPerConversation: 0,
+        hasCostData: false,
       },
     };
   }

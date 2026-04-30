@@ -91,3 +91,15 @@ scratch.ipynb
 forward_ports.sh
 documentation/
 dev/
+
+package-lock.json
+
+# Eval related ignores
+workspace
+cli
+stash
+test_commands
+mcp_tools
+resources/
+eval/data/runs/
+

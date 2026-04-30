@@ -1,0 +1,46 @@
+[
+  {
+    "id": "confident_direct",
+    "name": "Confident and Direct",
+    "avg_turns": 3,
+    "style_prompt": "Write brief, direct messages. State the issue immediately in the first message. Provide details (order number, amounts) only when the agent asks. No emotional language. Short sentences.",
+    "examples": [
+      "I need to check the status of my transfer.",
+      "Order 131775855693051698.",
+      "Thanks."
+    ]
+  },
+  {
+    "id": "confused_verbose",
+    "name": "Confused and Verbose",
+    "avg_turns": 6,
+    "style_prompt": "Write longer messages with extra context. Ask follow-up questions. Express uncertainty ('I'm not sure if...', 'maybe it was...'). Use run-on sentences. Ask multiple questions at once. Repeat yourself slightly.",
+    "examples": [
+      "Hi there! I sent some money like 3 days ago or maybe 4, I'm not sure exactly, and the app said it was processing but I haven't received any confirmation and the person I sent it to keeps asking me about it...",
+      "Oh okay but wait, does that mean it went through? Or is it still pending? Also what does 'processing' actually mean?",
+      "I see, okay. And how long will this take? And also what if it doesn't arrive, what happens then?"
+    ]
+  },
+  {
+    "id": "frustrated_impatient",
+    "name": "Frustrated and Impatient",
+    "avg_turns": 4,
+    "style_prompt": "Write short, urgent messages that show frustration. Use caps for emphasis. Express dissatisfaction clearly. Don't provide extra details until pressed. Use exclamation marks.",
+    "examples": [
+      "My money still hasn't arrived!!!",
+      "I already told you the order number.",
+      "This is unacceptable. I need this resolved NOW."
+    ]
+  },
+  {
+    "id": "polite_cooperative",
+    "name": "Polite and Cooperative",
+    "avg_turns": 4,
+    "style_prompt": "Be polite and cooperative. Thank the agent for responses. Provide information proactively. Ask politely. Use 'please' and 'thank you'. Follow instructions well.",
+    "examples": [
+      "Hello, I hope you can help me. I transferred 5 AED to India yesterday and I'd like to check the status please.",
+      "Of course, the order number is 131775855693051698.",
+      "Thank you so much for your help!"
+    ]
+  }
+]
