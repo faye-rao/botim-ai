@@ -1,6 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 
-const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:5000";
+const EVAL_SERVICE_URL = process.env.EVAL_SERVICE_URL ?? "http://localhost:8001";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
@@ -15,20 +15,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   let backendRes: Response;
   try {
-    backendRes = await fetch(`${BACKEND_URL}/evaluation/run`, {
+    backendRes = await fetch(`${EVAL_SERVICE_URL}/evaluation/run`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(req.body),
     });
   } catch (err) {
-    console.error("Backend connection error:", err);
-    res.write('event: error\ndata: {"error":"Backend unavailable"}\n\n');
+    console.error("Eval service connection error:", err);
+    res.write('event: error\ndata: {"error":"Eval service unavailable"}\n\n');
     res.end();
     return;
   }
 
   if (!backendRes.ok || !backendRes.body) {
-    res.write(`event: error\ndata: {"error":"Backend error ${backendRes.status}"}\n\n`);
+    res.write(`event: error\ndata: {"error":"Eval service error ${backendRes.status}"}\n\n`);
     res.end();
     return;
   }
