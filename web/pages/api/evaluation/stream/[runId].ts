@@ -1,14 +1,14 @@
-import type { NextApiRequest, NextApiResponse } from 'next';
+import type { NextApiRequest, NextApiResponse } from "next";
 
-const EVAL_SERVICE_URL = process.env.EVAL_SERVICE_URL ?? 'http://localhost:8001';
+const EVAL_SERVICE_URL = process.env.EVAL_SERVICE_URL ?? "http://localhost:8001";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const { runId } = req.query as { runId: string };
 
-  res.setHeader('Content-Type', 'text/event-stream');
-  res.setHeader('Cache-Control', 'no-cache, no-transform');
-  res.setHeader('Connection', 'keep-alive');
-  res.setHeader('X-Accel-Buffering', 'no');
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
 
   let backendRes: Response;
   try {
@@ -27,14 +27,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   const reader = backendRes.body.getReader();
   const decoder = new TextDecoder();
-  req.on('close', () => reader.cancel());
+  req.on("close", () => reader.cancel());
 
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
       res.write(decoder.decode(value, { stream: true }));
-      if (typeof (res as any).flush === 'function') (res as any).flush();
+      if (typeof (res as any).flush === "function") (res as any).flush();
     }
   } catch {
     // client disconnected

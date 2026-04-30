@@ -442,19 +442,13 @@ export default function SessionsPage() {
                             </Text>
                           </Table.Td>
                           <Table.Td>
-                            <Badge
-                              size="sm"
-                              color={s.status === "active" ? "teal" : "gray"}
-                              variant="light"
-                            >
+                            <Badge size="sm" color={s.status === "active" ? "teal" : "gray"} variant="light">
                               {s.status}
                             </Badge>
                           </Table.Td>
                           <Table.Td>
                             <Text size="xs" c="#86909C">
-                              {s.last_activity
-                                ? new Date(s.last_activity).toLocaleString()
-                                : "—"}
+                              {s.last_activity ? new Date(s.last_activity).toLocaleString() : "—"}
                             </Text>
                           </Table.Td>
                         </Table.Tr>
