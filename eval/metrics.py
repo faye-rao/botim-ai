@@ -445,11 +445,10 @@ def sop_coverage(skeletons: list[dict]) -> dict:
             continue
         for t in sk.get("turns", []):
             skill = t.get("expected_skill")
-            if skill:
-                if skill not in issue_skills:
-                    skill_dir = SKILLS_DIR / skill
-                    found = next((skill_dir / c for c in ("SKILL.md", "SKILL.MD") if (skill_dir / c).exists()), None)
-                    issue_skills[skill] = str(found) if found else None
+            if skill and skill not in issue_skills:
+                skill_dir = SKILLS_DIR / skill
+                found = next((skill_dir / c for c in ("SKILL.md", "SKILL.MD") if (skill_dir / c).exists()), None)
+                issue_skills[skill] = str(found) if found else None
 
     covered = sum(1 for v in issue_skills.values() if v is not None)
     total = len(issue_skills)
@@ -485,8 +484,6 @@ def calculate_all(
             if progress_fn:
                 progress_fn(name, 0.0)
             return _skipped
-        if verbose:
-            print(f"  Computing {name} ...", end=" ", flush=True)
         try:
             result = fn(*args)
             pct = result.get("percentage") or 0.0
@@ -494,13 +491,14 @@ def calculate_all(
                 print(f"{pct:.1f}%")
             if progress_fn:
                 progress_fn(name, pct)
-            return result
         except Exception as e:
             if verbose:
                 print(f"ERROR: {e}")
             if progress_fn:
                 progress_fn(name, 0.0)
             return {"value": 0.0, "percentage": 0.0, "error": str(e), "method": "error", "samples": []}
+        else:
+            return result
 
     metrics: dict[str, Any] = {}
 

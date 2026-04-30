@@ -85,9 +85,9 @@ def _build_markdown(report: dict, results: list[dict] | None) -> str:
     metrics = report.get("metrics", {})
 
     total_convs = report.get("total_conversations")
-    functional = [r for r in (results or []) if r.get("test_type") == "functional"]
-    guardrail = [r for r in (results or []) if r.get("test_type") == "guardrail"]
     api_errors = [r for r in (results or []) if r.get("api_error")]
+
+    jaccard_threshold = 0.5
 
     lines = [
         "# Botim AI Functional Evaluation Report",
@@ -164,9 +164,9 @@ def _build_markdown(report: dict, results: list[dict] | None) -> str:
                 lines.append("")
 
         if samples and key == "tool_usage_accuracy":
-            low = [s for s in samples if s.get("jaccard", 1) < 0.5]
+            low = [s for s in samples if s.get("jaccard", 1) < jaccard_threshold]
             if low:
-                lines.append("**Low-accuracy tool calls (Jaccard < 0.5):**")
+                lines.append(f"**Low-accuracy tool calls (Jaccard < {jaccard_threshold}):**")
                 lines.append("")
                 lines.append("| Conversation | Turn | Expected | Actual | Jaccard |")
                 lines.append("|-------------|------|----------|--------|---------|")

@@ -49,7 +49,7 @@ async def fetch_traces_async(
                 }
                 for t in traces
             ]
-        except httpx.HTTPStatusError as e:
+        except httpx.HTTPStatusError:
             return []
         except Exception:
             return []
@@ -78,15 +78,14 @@ def fetch_traces_for_results(results: list[dict]) -> dict[str, list[dict]]:
     """
 
     async def _fetch_all():
-        tasks = []
-        for r in results:
-            tasks.append(
-                fetch_traces_async(
-                    user_id=r["user_id"],
-                    from_timestamp=r["start_timestamp"],
-                    limit=len(r["turns"]) + 2,
-                )
+        tasks = [
+            fetch_traces_async(
+                user_id=r["user_id"],
+                from_timestamp=r["start_timestamp"],
+                limit=len(r["turns"]) + 2,
             )
+            for r in results
+        ]
         return await asyncio.gather(*tasks)
 
     all_traces = asyncio.run(_fetch_all())

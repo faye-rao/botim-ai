@@ -91,7 +91,7 @@ def _llm_render(skeleton: dict, persona: dict) -> list[str]:
 
     try:
         result = json.loads(raw)
-    except json.JSONDecodeError:
+    except json.JSONDecodeError as err:
         # Try to extract JSON array from text
         import re
 
@@ -99,10 +99,10 @@ def _llm_render(skeleton: dict, persona: dict) -> list[str]:
         if match:
             result = json.loads(match.group())
         else:
-            raise ValueError(f"Could not parse LLM response as JSON array:\n{raw}")
+            raise ValueError(f"Could not parse LLM response as JSON array:\n{raw}") from err
 
     if not isinstance(result, list):
-        raise ValueError(f"Expected JSON array, got: {type(result)}")
+        raise TypeError(f"Expected JSON array, got: {type(result)}")
 
     n = len(skeleton["turns"])
     if len(result) != n:

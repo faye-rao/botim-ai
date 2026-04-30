@@ -21,7 +21,7 @@ async def check_api_health() -> bool:
     try:
         async with httpx.AsyncClient(timeout=5.0) as client:
             r = await client.get(f"{API_BASE_URL}/health")
-            return r.status_code < 500
+            return r.status_code < httpx.codes.INTERNAL_SERVER_ERROR
     except Exception:
         return False
 
