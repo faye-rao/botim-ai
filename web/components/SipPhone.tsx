@@ -603,16 +603,16 @@ export default function SipPhone({ onCallStart, onCallEnd, onTranscript, onTrace
   }
 
   const statusLabel: Record<SipStatus, string> = {
-    loading:      "Loading…",
+    loading: "Loading…",
     unconfigured: "Not configured",
-    idle:         "Ready",
-    connecting:   "Connecting…",
-    registering:  "Registering…",
-    registered:   "Registered",
-    calling:      "Calling…",
-    "in-call":    fmtDuration(callMs),
-    ended:        `Ended · ${fmtDuration(callMs)}`,
-    error:        errorMsg ?? "Error",
+    idle: "Ready",
+    connecting: "Connecting…",
+    registering: "Registering…",
+    registered: "Registered",
+    calling: "Calling…",
+    "in-call": fmtDuration(callMs),
+    ended: `Ended · ${fmtDuration(callMs)}`,
+    error: errorMsg ?? "Error",
   };
 
   const isInCall = status === "in-call";
