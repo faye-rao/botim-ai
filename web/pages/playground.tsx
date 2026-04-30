@@ -734,7 +734,7 @@ function EvaluationBar({ evaluation, onChange }: { evaluation: Evaluation; onCha
 export default function PlaygroundPage() {
   const router = useRouter();
   const [channel, setChannel] = useState<Channel>("chat");
-  const [persona, _setPersona] = useState("neutral");
+  const [persona, setPersona] = useState("neutral");
   const [agentVersion, setAgentVersion] = useState("v1.0");
   const [scenarioKey, setScenarioKey] = useState<keyof typeof SCENARIOS>("1");
   const [userId, setUserId] = useState<string>(SCENARIOS["1"].userId);
@@ -769,6 +769,8 @@ export default function PlaygroundPage() {
   const userUtteranceFinalizedRef = useRef(false);
   const lastVoiceUserTextRef = useRef<string>("🎤 Voice query");
   const callStartMsRef = useRef<number | null>(null);
+  // true after user utterance forwarded to doSend; cleared when agent responds
+  const sipAgentConsumedRef = useRef(false);
   const userSpeechEndMsRef = useRef<number | null>(null);
   const firstResponseRecordedRef = useRef(false);
   const scriptedQueueRef = useRef<ScenarioTurn[]>([]);
@@ -1180,6 +1182,30 @@ export default function PlaygroundPage() {
     setVoiceMetrics((prev) => ({ ...prev, callDurationMs: durationMs }));
   };
 
+  const handleSipTranscript = useCallback(
+    (role: "user" | "agent", text: string) => {
+      if (role === "user") {
+        // Forward to agent API — same path as Chat, gives identical Timeline / Flow.
+        sipAgentConsumedRef.current = true;
+        doSend(text, userId, "call");
+      } else {
+        // Unsolicited agent messages (welcome greeting, farewell) arrive before the
+        // user has spoken, so sipAgentConsumedRef is false — show them directly.
+        // Regular per-turn responses are already shown by doSend's streaming bot
+        // message, so we skip them (sipAgentConsumedRef is true).
+        if (!sipAgentConsumedRef.current) {
+          setMessages((prev) => [
+            ...prev,
+            { id: Date.now() + Math.random(), role: "bot", channel: "call", time: formatTime(), text } as Message,
+          ]);
+        }
+        sipAgentConsumedRef.current = false;
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    },
+    [userId]
+  );
+
   const handleSavedAsScenario = (scenario: Scenario, action: "view" | "run") => {
     if (action === "view") {
       router.push(`/scenarios?highlight=${encodeURIComponent(scenario.id)}`);
@@ -1531,11 +1557,15 @@ export default function PlaygroundPage() {
               </Box>
             )}
 
-            {channel === "call" && (
-              <Box p={12} style={{ borderTop: "1px solid #E5E6EB" }}>
-                <SipPhone onCallStart={handleSipCallStart} onCallEnd={handleSipCallEnd} />
-              </Box>
-            )}
+            {/* SipPhone stays mounted to avoid WS reconnect on tab switch */}
+            <Box p={12} style={{ borderTop: "1px solid #E5E6EB", display: channel === "call" ? undefined : "none" }}>
+              <SipPhone
+                onCallStart={handleSipCallStart}
+                onCallEnd={handleSipCallEnd}
+                onTranscript={handleSipTranscript}
+                sessionId={sessionId}
+              />
+            </Box>
 
             {channel === "email" && (
               <Stack gap={8} p={10} style={{ borderTop: "1px solid #E5E6EB", flexShrink: 0 }}>
