@@ -336,7 +336,7 @@ export default function ScenariosPage() {
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
   const [customScenarios, setCustomScenarios] = useState<Scenario[]>([]);
   const [hiddenBuiltinIds, setHiddenBuiltinIds] = useState<string[]>([]);
-  const [modalOpen, { close: closeModal }] = useDisclosure(false);
+  const [modalOpen, { open: openModal, close: closeModal }] = useDisclosure(false);
   const [pendingDelete, setPendingDelete] = useState<Scenario | null>(null);
 
   useEffect(() => {
@@ -438,6 +438,11 @@ export default function ScenariosPage() {
           </Text>
         </div>
         {/* Add button hidden for now */}
+        {false && (
+          <Button size="sm" style={{ background: "#1C1C1C", color: "#fff" }} onClick={openModal}>
+            + Add
+          </Button>
+        )}
       </Group>
 
       {/* Filter bar */}
