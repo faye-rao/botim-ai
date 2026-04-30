@@ -216,11 +216,11 @@ export default function SipPhone({ onCallStart, onCallEnd, onTranscript, onTrace
       });
 
       ua.on("connecting", () => {
-        addLog("WS 连接中…");
+        addLog("WS connecting…");
         setStatus("connecting");
       });
       ua.on("connected", () => {
-        addLog("WS 已连接", "ok");
+        addLog("WS connected", "ok");
         setStatus("registering");
       });
 
@@ -229,12 +229,12 @@ export default function SipPhone({ onCallStart, onCallEnd, onTranscript, onTrace
         // Transient drop — let JsSIP auto-reconnect (timer already queued before
         // this event fires, so calling ua.stop() here races and often loses).
         // We only stop on registrationFailed (a true terminal error).
-        addLog("WS 断开，自动重试…", "info");
+        addLog("WS disconnected, retrying…", "info");
         setStatus("connecting");
       });
 
       ua.on("registered", () => {
-        addLog("SIP 注册成功", "ok");
+        addLog("SIP registered", "ok");
         setStatus("registered");
         if (pendingCallRef.current) {
           pendingCallRef.current = false;
@@ -243,13 +243,13 @@ export default function SipPhone({ onCallStart, onCallEnd, onTranscript, onTrace
       });
 
       ua.on("unregistered", () => {
-        addLog("SIP 已注销");
+        addLog("SIP unregistered");
         if (uaRef.current) setStatus("registering");
       });
 
       ua.on("registrationFailed", (e: any) => {
         if (uaRef.current !== ua) return;
-        const msg = `注册失败: ${e.cause ?? "unknown"}`;
+        const msg = `Registration failed: ${e.cause ?? "unknown"}`;
         addLog(msg, "err");
         pendingCallRef.current = false;
         uaRef.current = null;
@@ -368,7 +368,7 @@ export default function SipPhone({ onCallStart, onCallEnd, onTranscript, onTrace
         onTraceEvent?.(data);
         const t = data.type as string | undefined;
         if (t === "request" && data.text) {
-          addLog(`用户: ${data.text}`, "info");
+          addLog(`User: ${data.text}`, "info");
           onTranscript?.("user", data.text as string);
         } else if (t === "response" && data.text) {
           addLog(`Bot: ${data.text}`, "ok");
@@ -380,10 +380,10 @@ export default function SipPhone({ onCallStart, onCallEnd, onTranscript, onTrace
     };
 
     es.onerror = () => {
-      addLog("SSE 连接断开", "err");
+      addLog("SSE disconnected", "err");
       closeSSE();
     };
-    addLog("SSE 已连接，等待文本…", "ok");
+    addLog("SSE connected, waiting for transcript…", "ok");
   }
 
   function closeSSE() {
@@ -410,23 +410,23 @@ export default function SipPhone({ onCallStart, onCallEnd, onTranscript, onTrace
 
     setStatus("calling");
     setErrorMsg(null);
-    addLog(`[${ms()}] 呼叫 ${ext} → ${dest}`);
+    addLog(`[${ms()}] Calling ${ext} → ${dest}`);
     console.log("[SipPhone] doCall start", { dest, iceServers: creds.iceServers });
 
     const iceServers = creds.iceServers?.length ? creds.iceServers : FALLBACK_ICE;
-    addLog(`[${ms()}] ua.call() 开始 ice=${JSON.stringify(iceServers)}`);
+    addLog(`[${ms()}] ua.call() start ice=${JSON.stringify(iceServers)}`);
 
     const session = ua.call(dest, {
       mediaConstraints: { audio: true, video: false },
       pcConfig: { iceServers },
       rtcOfferConstraints: { offerToReceiveAudio: true },
     });
-    addLog(`[${ms()}] session 已创建`);
+    addLog(`[${ms()}] session created`);
     sessionRef.current = session;
 
     const pc: RTCPeerConnection | undefined = session.connection;
     if (pc) {
-      addLog(`[${ms()}] RTCPeerConnection 已获取`);
+      addLog(`[${ms()}] RTCPeerConnection obtained`);
 
       // Windows has many virtual NICs (Hyper-V/WSL/VPN); Chrome waits 40s for
       // STUN on each one. Once we have a srflx candidate the SDP is usable —
@@ -437,7 +437,7 @@ export default function SipPhone({ onCallStart, onCallEnd, onTranscript, onTrace
       const forceIceComplete = () => {
         if (iceDone) return;
         iceDone = true;
-        addLog(`[${ms()}] 加速 ICE 完成 (srflx+1s，跳过虚拟网卡等待)`, "ok");
+        addLog(`[${ms()}] ICE fast-complete (srflx+1s, skip virtual NICs)`, "ok");
         console.log("[SipPhone] forcing ICE complete", ms());
         try {
           pc.dispatchEvent(new RTCPeerConnectionIceEvent("icecandidate", { candidate: null }));
@@ -460,7 +460,7 @@ export default function SipPhone({ onCallStart, onCallEnd, onTranscript, onTrace
             clearTimeout(srflxTimer);
             srflxTimer = null;
           }
-          addLog(`[${ms()}] ICE 候选收集完成`, "ok");
+          addLog(`[${ms()}] ICE gathering complete`, "ok");
           console.log("[SipPhone] ICE gathering done", ms());
           return;
         }
@@ -473,7 +473,7 @@ export default function SipPhone({ onCallStart, onCallEnd, onTranscript, onTrace
       });
 
       pc.addEventListener("track", (e: RTCTrackEvent) => {
-        addLog(`[${ms()}] 收到远端音频 track`, "ok");
+        addLog(`[${ms()}] Remote audio track received`, "ok");
         const stream = e.streams?.[0] ?? new MediaStream([e.track]);
         if (remoteAudioRef.current) {
           remoteAudioRef.current.srcObject = stream;
@@ -487,22 +487,22 @@ export default function SipPhone({ onCallStart, onCallEnd, onTranscript, onTrace
         addLog(`[${ms()}] ICE conn: ${s}`, s === "failed" ? "err" : "info");
       });
     } else {
-      addLog(`[${ms()}] 警告: session.connection 为空`, "err");
+      addLog(`[${ms()}] Warning: session.connection is null`, "err");
     }
 
     session.on("progress", () => {
-      addLog(`[${ms()}] 呼叫进行中 (180/183)`);
+      addLog(`[${ms()}] Ringing (180/183)`);
       console.log("[SipPhone] progress", ms());
     });
     session.on("accepted", () => {
-      addLog(`[${ms()}] 对端接受 (200 OK)`, "ok");
+      addLog(`[${ms()}] Accepted (200 OK)`, "ok");
       console.log("[SipPhone] accepted", ms());
     });
 
     session.on("confirmed", () => {
       callStartRef.current = Date.now();
       setStatus("in-call");
-      addLog("通话已建立 (ACK)", "ok");
+      addLog("Call established (ACK)", "ok");
       onCallStart?.();
 
       // JsSIP: session.id = call_id + from_tag (no separator)
@@ -529,7 +529,7 @@ export default function SipPhone({ onCallStart, onCallEnd, onTranscript, onTrace
     });
 
     session.on("failed", (e: any) => {
-      addLog(`呼叫失败: ${e.cause}`, "err");
+      addLog(`Call failed: ${e.cause}`, "err");
       setStatus("registered");
       setErrorMsg(`Call failed: ${e.cause ?? "unknown"}`);
       cleanupAudio();
@@ -541,7 +541,7 @@ export default function SipPhone({ onCallStart, onCallEnd, onTranscript, onTrace
       callStartRef.current = null;
       setCallMs(durationMs);
       setStatus("ended");
-      addLog(`通话结束 · ${fmtDuration(durationMs)}`, "ok");
+      addLog(`Call ended · ${fmtDuration(durationMs)}`, "ok");
       closeSSE();
       cleanupAudio();
       onCallEnd?.(durationMs);
@@ -566,7 +566,7 @@ export default function SipPhone({ onCallStart, onCallEnd, onTranscript, onTrace
   }
 
   function hangup() {
-    addLog("主动挂断");
+    addLog("Hang up");
     try {
       sessionRef.current?.terminate();
     } catch {}
@@ -593,26 +593,26 @@ export default function SipPhone({ onCallStart, onCallEnd, onTranscript, onTrace
     return (
       <Box p={12} style={{ background: "#F7F8FA", borderRadius: 8, border: "1px solid #E5E6EB" }}>
         <Text size="sm" fw={500} c="#1D2129" mb={6}>
-          SIP 未配置
+          SIP not configured
         </Text>
         <Text size="xs" c="#86909C" style={{ fontFamily: "monospace", lineHeight: "20px", whiteSpace: "pre" }}>
-          {`在 .env.local 中设置：\nSIP_WS_SERVER=wss://host:7443\nSIP_DOMAIN=host\nSIP_USER=playground\nSIP_PASSWORD=secret\nSIP_DESTINATION=9000`}
+          {`Set in .env.local:\nSIP_WS_SERVER=wss://host:7443\nSIP_DOMAIN=host\nSIP_USER=playground\nSIP_PASSWORD=secret\nSIP_DESTINATION=9000`}
         </Text>
       </Box>
     );
   }
 
   const statusLabel: Record<SipStatus, string> = {
-    loading: "加载中…",
-    unconfigured: "未配置",
-    idle: "就绪",
-    connecting: "连接中…",
-    registering: "注册中…",
-    registered: "已注册",
-    calling: "呼叫中…",
-    "in-call": fmtDuration(callMs),
-    ended: `通话结束 · ${fmtDuration(callMs)}`,
-    error: errorMsg ?? "错误",
+    loading:      "Loading…",
+    unconfigured: "Not configured",
+    idle:         "Ready",
+    connecting:   "Connecting…",
+    registering:  "Registering…",
+    registered:   "Registered",
+    calling:      "Calling…",
+    "in-call":    fmtDuration(callMs),
+    ended:        `Ended · ${fmtDuration(callMs)}`,
+    error:        errorMsg ?? "Error",
   };
 
   const isInCall = status === "in-call";
@@ -630,7 +630,7 @@ export default function SipPhone({ onCallStart, onCallEnd, onTranscript, onTrace
         <Stack gap={4}>
           <Group gap={8} align="center">
             <Text size="xs" c="#86909C" style={{ width: 52, textAlign: "right", flexShrink: 0 }}>
-              麦克风
+              Mic
             </Text>
             <Box style={{ flex: 1, height: 6, background: "#E5E6EB", borderRadius: 3, overflow: "hidden" }}>
               <Box
@@ -645,7 +645,7 @@ export default function SipPhone({ onCallStart, onCallEnd, onTranscript, onTrace
           </Group>
           <Group gap={8} align="center">
             <Text size="xs" c="#86909C" style={{ width: 52, textAlign: "right", flexShrink: 0 }}>
-              远端
+              Remote
             </Text>
             <Box style={{ flex: 1, height: 6, background: "#E5E6EB", borderRadius: 3, overflow: "hidden" }}>
               <Box
@@ -679,7 +679,7 @@ export default function SipPhone({ onCallStart, onCallEnd, onTranscript, onTrace
         {(status === "registered" || isInCall) && (
           <TextInput
             size="xs"
-            placeholder="分机号"
+            placeholder="Extension"
             value={destExt}
             onChange={(e) => setDestExt(e.currentTarget.value)}
             disabled={isInCall}
