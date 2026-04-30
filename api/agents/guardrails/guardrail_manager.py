@@ -175,12 +175,12 @@ class GuardrailManager:
 def _get_guardrail_manager() -> GuardrailManager:
     """Initialize and return the unified GuardrailManager."""
     llm = ChatOpenAI(
-        model=os.getenv("CLASSIFIER_MODEL_NAME") or os.getenv("BASE_MODEL_NAME"),
+        model=os.getenv("GUARDRAIL_MODEL_NAME"),
         temperature=0,
         max_tokens=128,
         model_kwargs={"response_format": {"type": "json_object"}},
         base_url=os.getenv("CORE42_BASE_URL"),
-        api_key=os.getenv("CORE42_API_KEY"),
+        api_key=os.getenv("GUARDRAIL_MODEL_API_KEY"),
     )
     return GuardrailManager(
         layer1=Layer1SecurityGuardrail(), layer2=Layer2LLMClassifier(llm=llm)
