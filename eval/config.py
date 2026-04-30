@@ -3,25 +3,25 @@ import sys
 from pathlib import Path
 from dotenv import load_dotenv
 
-load_dotenv(Path(__file__).parent.parent / "api" / ".env")
+load_dotenv(Path(__file__).parent / ".env")
 
 EVAL_DIR = Path(__file__).parent
 DATA_DIR = EVAL_DIR / "data"
 RUNS_DIR = DATA_DIR / "runs"
 SKILLS_DIR = EVAL_DIR.parent / "api" / "skills" / "local"
 
-API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8000")
+API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:5000")
 
 LANGFUSE_BASE_URL = os.getenv("LANGFUSE_BASE_URL", os.getenv("LANGFUSE_HOST", "http://localhost:3000"))
-LANGFUSE_PUBLIC_KEY = os.getenv("LANGFUSE_PUBLIC_KEY", "pk-lf-238d7a4b-9d8d-4759-8484-80570d439bf0")
-LANGFUSE_SECRET_KEY = os.getenv("LANGFUSE_SECRET_KEY", "sk-lf-33105aad-0671-46b9-a694-1e71daf0614d")
+LANGFUSE_PUBLIC_KEY = os.getenv("LANGFUSE_PUBLIC_KEY", "")
+LANGFUSE_SECRET_KEY = os.getenv("LANGFUSE_SECRET_KEY", "")
 
 # Core42 LLM — returns Anthropic-format responses for Claude models
 CORE42_API_KEY = os.getenv("CORE42_API_KEY", "")
 CORE42_BASE_URL = os.getenv("CORE42_BASE_URL", "https://api.core42.ai/v1")
 EVAL_MODEL = os.getenv("EVAL_MODEL", "claude-sonnet-4.6")  # or mistral-small-3.2 / claude-opus-4.6
 
-CHAT_STREAM_URL = f"{API_BASE_URL}/api/agent/chat/stream"
+CHAT_STREAM_URL = f"{API_BASE_URL}/agent/chat/stream"
 
 
 def llm_call(prompt: str, max_tokens: int = 1500) -> str:
