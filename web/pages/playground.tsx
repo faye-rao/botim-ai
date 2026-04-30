@@ -1266,6 +1266,15 @@ export default function PlaygroundPage() {
   };
 
   const handleScenarioChange = (key: string) => {
+    if (key === "blank") {
+      setMessages([]);
+      setTraceEntries([]);
+      setExpandedEntry(null);
+      setScenarioKey("1");
+      setUserId(SCENARIOS["1"].userId);
+      setScenarioQuestion(SCENARIOS["1"].question);
+      return;
+    }
     const k = key as keyof typeof SCENARIOS;
     if (!SCENARIOS[k]) return;
     setScenarioKey(k);
@@ -1342,11 +1351,16 @@ export default function PlaygroundPage() {
                 </Tabs.Tab>
               </Tabs.List>
             </Tabs>
+          </Group>
 
+          <Group gap={8} wrap="nowrap" style={{ flexShrink: 0 }}>
             <Select
               size="xs"
               placeholder="Scenario"
-              data={Object.entries(SCENARIOS).map(([k, s]) => ({ value: k, label: s.label }))}
+              data={[
+                { value: "blank", label: "— Blank session —" },
+                ...Object.entries(SCENARIOS).map(([k, s]) => ({ value: k, label: s.label })),
+              ]}
               value={scenarioKey}
               onChange={(v) => v && handleScenarioChange(v)}
               style={{ width: 250 }}
@@ -1359,25 +1373,6 @@ export default function PlaygroundPage() {
               onChange={(v) => v && setAgentVersion(v)}
               style={{ width: 130 }}
             />
-          </Group>
-
-          <Group gap={8} wrap="nowrap" style={{ flexShrink: 0 }}>
-            <Menu shadow="md" width={200}>
-              <Menu.Target>
-                <Button variant="subtle" size="xs" color="#4E5969" px={8}>
-                  + New Session ▾
-                </Button>
-              </Menu.Target>
-              <Menu.Dropdown>
-                <Menu.Item onClick={() => handleNewSession()}>Blank session</Menu.Item>
-                <Menu.Divider />
-                {(Object.keys(SCENARIOS) as Array<keyof typeof SCENARIOS>).map((key) => (
-                  <Menu.Item key={key} onClick={() => handleNewSession(key)}>
-                    {SCENARIOS[key].label}
-                  </Menu.Item>
-                ))}
-              </Menu.Dropdown>
-            </Menu>
             <Button
               size="xs"
               variant="light"

@@ -47,14 +47,14 @@ function NavItems({ onClose }: { onClose: () => void }) {
           active={active(ROUTES.scenarios)}
         />
       </NavLink>
-      <NavLink
+      {/* <NavLink
         component={Link}
         href={ROUTES.sessions}
         label="Sessions"
         onClick={onClose}
         leftSection={<Image src={FileSearchIcon} alt="Sessions" width={16} height={16} />}
         active={active(ROUTES.sessions)}
-      />
+      /> */}
       <NavLink
         component={Link}
         href={ROUTES.tools}
@@ -99,14 +99,6 @@ function NavItems({ onClose }: { onClose: () => void }) {
         onClick={onClose}
         leftSection={<Image src={PresentationChartIcon} alt="Evaluation" width={16} height={16} />}
         active={active(ROUTES.evaluation)}
-      />
-      <NavLink
-        component={Link}
-        href={ROUTES.traces}
-        label="Traces"
-        onClick={onClose}
-        leftSection={<Image src={FileSearchIcon} alt="Traces" width={16} height={16} />}
-        active={active(ROUTES.traces)}
       />
       <NavLink
         label="Guardrail Review"
