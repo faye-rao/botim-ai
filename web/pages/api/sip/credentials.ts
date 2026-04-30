@@ -22,7 +22,9 @@ export default function handler(_req: NextApiRequest, res: NextApiResponse<SipCr
     return res.json({ configured: false });
   }
 
-  let iceServers: RTCIceServer[] = [{ urls: "stun:stun.l.google.com:19302" }];
+  // Default: Cloudflare STUN (accessible in China, needed to get public srflx candidates)
+  // Chrome mDNS privacy hides host IPs so FreeSWITCH can only use srflx candidates
+  let iceServers: RTCIceServer[] = [{ urls: "stun:stun.cloudflare.com:3478" }];
   if (process.env.SIP_ICE_SERVERS) {
     try {
       iceServers = JSON.parse(process.env.SIP_ICE_SERVERS);

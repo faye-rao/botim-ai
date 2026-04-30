@@ -437,7 +437,6 @@ export default function ScenariosPage() {
             {filtered.length} scenario{filtered.length !== 1 ? "s" : ""}
           </Text>
         </div>
-        {/* Add button hidden for now */}
       </Group>
 
       {/* Filter bar */}
