@@ -50,8 +50,11 @@ def _classifier_llm() -> ChatOpenAI:
     # CONTINUE/SWITCH and fresh-skill classification reply with one word.
     # Use CLASSIFIER_MODEL_NAME if set (small non-reasoning model recommended);
     # otherwise fall back to BASE_MODEL_NAME.
+    model = os.getenv("CLASSIFIER_MODEL_NAME") or os.getenv("BASE_MODEL_NAME")
+    if not model:
+        raise RuntimeError("Neither CLASSIFIER_MODEL_NAME nor BASE_MODEL_NAME is set")
     return ChatOpenAI(
-        model=os.getenv("CLASSIFIER_MODEL_NAME") or os.getenv("BASE_MODEL_NAME"),
+        model=model,
         temperature=0,
         max_tokens=32,
         base_url=os.getenv("CORE42_BASE_URL"),
@@ -61,8 +64,11 @@ def _classifier_llm() -> ChatOpenAI:
 
 @cache
 def _agent_llm() -> ChatOpenAI:
+    model = os.getenv("BASE_MODEL_NAME")
+    if not model:
+        raise RuntimeError("BASE_MODEL_NAME is not set")
     return ChatOpenAI(
-        model=os.getenv("BASE_MODEL_NAME"),
+        model=model,
         temperature=0,
         base_url=os.getenv("CORE42_BASE_URL"),
         api_key=os.getenv("CORE42_API_KEY"),
@@ -126,6 +132,33 @@ If no skill fits, reply with: none\
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
+# Short confirmation/answer words that always count as CONTINUE on resume.
+_FAST_TRACK_WORDS = frozenset(
+    {
+        "yes",
+        "no",
+        "ok",
+        "okay",
+        "sure",
+        "evet",
+        "hayır",
+        "hayir",
+        "tamam",
+        "olur",
+    }
+)
+
+
+def _is_fast_track_input(text: str) -> bool:
+    """Cheap heuristic: numeric IDs or short confirmations skip the LLM."""
+    s = text.strip().lower()
+    if not s:
+        return False
+    if s in _FAST_TRACK_WORDS:
+        return True
+    # Numeric / ID-like (digits, dashes, dots, spaces)
+    return s.replace("-", "").replace(".", "").replace(" ", "").isdigit()
+
 
 def _summarise_history(messages: list[AnyMessage], n: int = 8) -> str:
     lines = []
@@ -153,8 +186,9 @@ def _clean_messages(messages: list[AnyMessage]) -> list[AnyMessage]:
             if tid:
                 answered.add(tid)
 
-    # Single pass: track whether the most recent AI we kept had tool_calls,
-    # which is what determines whether a following ToolMessage is valid.
+    # Keep AI messages only if ALL their tool calls have corresponding ToolMessages.
+    # Note: Partially answered AI messages are dropped — this may require a
+    # re-prompt in complex interrupt/resume flows.
     cleaned: list[AnyMessage] = []
     last_kept_ai_had_tool_calls = False
     for msg in messages:
@@ -164,6 +198,11 @@ def _clean_messages(messages: list[AnyMessage]) -> list[AnyMessage]:
                 if all(tc.get("id") in answered for tc in calls):
                     cleaned.append(msg)
                     last_kept_ai_had_tool_calls = True
+                else:
+                    print(
+                        f"[WARN _clean_messages] Dropping partially answered AI "
+                        f"message: {getattr(msg, 'id', 'unknown')}"
+                    )
             else:
                 cleaned.append(msg)
                 last_kept_ai_had_tool_calls = False
@@ -177,27 +216,73 @@ def _clean_messages(messages: list[AnyMessage]) -> list[AnyMessage]:
 
 def _resolve_tools(skill_name: str, tools_map: dict[str, BaseTool]) -> list[BaseTool]:
     """Return tools allowed by the skill, sourced from the unified tool map."""
-    resolved = [route_to_main]
+    resolved: list[BaseTool] = [route_to_main]
+    seen_names: set[str] = {route_to_main.name}
+
     skill_def = registry.get_skill(skill_name)
     if not skill_def:
         return resolved
 
     for name in skill_def.allowed_tools:
+        if name in seen_names:
+            continue
         tool = tools_map.get(name)
         if tool is not None:
             resolved.append(tool)
+            seen_names.add(name)
         else:
             print(
-                f"[WARN skill_agent] Tool '{name}' declared in '{skill_name}' not in tool map"
+                f"[WARN skill_agent] Tool '{name}' declared in '{skill_name}' "
+                f"not in tool map"
             )
 
     return resolved
 
 
-# ── Node factories (closed over tools_map) ────────────────────────────────────
+# Soul skill tools — injected globally because Soul's allowed_tools is empty in YAML
+_SOUL_TOOL_NAMES = frozenset(
+    {
+        "create_botim_ticket",
+        "add_ticket_note",
+        "log_resolved_botim_ticket",
+        "hang_up_call",
+    }
+)
 
 
-def _make_intent_router(tools_map: dict[str, BaseTool]):
+def _parse_get_transaction_result(msg: ToolMessage) -> dict | None:
+    """Parse a get_transaction ToolMessage; return a defensive copy or None."""
+    try:
+        raw_content = msg.content
+        parsed = (
+            json.loads(raw_content) if isinstance(raw_content, str) else raw_content
+        )
+
+        # Handle MCP adapter format: list with single dict containing inner JSON text
+        if isinstance(parsed, list) and parsed and isinstance(parsed[0], dict):
+            inner_text = parsed[0].get("text", "")
+            result = json.loads(inner_text) if inner_text else parsed[0]
+        else:
+            result = parsed
+
+        if not isinstance(result, dict) or result.get("error"):
+            return None
+
+        # Defensive copy — do NOT mutate the original ToolMessage content
+        result = dict(result)
+        for key in ("orderNo", "recipientId", "channelOrderNo", "payerId", "payeeId"):
+            if key in result and result[key] is not None:
+                result[key] = str(result[key])
+        return result
+    except Exception as e:
+        print(f"[DEBUG agent_node] failed to parse get_transaction: {e}")
+        return None
+
+
+# ── Node factories ────────────────────────────────────────────────────────────
+
+
+def _make_intent_router():
     async def intent_router(state: AgentState) -> dict:
         messages = state["messages"]
         active_skill = state.get("active_skill_name")
@@ -205,6 +290,8 @@ def _make_intent_router(tools_map: dict[str, BaseTool]):
         just_completed: str | None = None
 
         # ── Internal handoff: agent_node called route_to_main ─────────────────
+        # Invariant: error_message is cleared in the returned dict to prevent
+        # re-routing loops on subsequent turns.
         if state.get("error_message") == ROUTE_TO_MAIN:
             # current_domain still holds the name of the skill that just finished
             just_completed = state.get("current_domain")
@@ -214,8 +301,14 @@ def _make_intent_router(tools_map: dict[str, BaseTool]):
         # ── Active skill: decide CONTINUE or SWITCH ───────────────────────────
         elif active_skill and active_skill in all_skills:
             human_msgs = [m for m in messages if getattr(m, "type", "") == "human"]
-            last_human = human_msgs[-1].content if human_msgs else ""
+            last_human = str(human_msgs[-1].content) if human_msgs else ""
             skill_desc = all_skills[active_skill].description
+
+            # Fast-track: skip LLM for numeric/ID/confirmation replies on resume
+            is_resuming = state.get("metadata", {}).get("is_resume", False)
+            if is_resuming and _is_fast_track_input(last_human):
+                print("[DEBUG intent_router] Fast-track CONTINUE")
+                return {"active_skill_name": active_skill, "error_message": None}
 
             resp = await _classifier_llm().ainvoke(
                 [
@@ -243,14 +336,28 @@ def _make_intent_router(tools_map: dict[str, BaseTool]):
 
             # Loop guard: don't re-select the skill that just switched away
             if new_skill == active_skill:
-                print(f"[DEBUG intent_router] loop detected: {new_skill} re-selected, exiting")
-                return {"active_skill_name": None, "current_domain": None, "error_message": None}
+                print(
+                    f"[DEBUG intent_router] loop detected: {new_skill} re-selected, exiting"
+                )
+                return {
+                    "active_skill_name": None,
+                    "current_domain": None,
+                    "error_message": None,
+                }
 
             if new_skill == "none" or new_skill not in all_skills:
-                return {"active_skill_name": None, "current_domain": None, "error_message": None}
+                return {
+                    "active_skill_name": None,
+                    "current_domain": None,
+                    "error_message": None,
+                }
 
             print(f"[DEBUG intent_router] switched → {new_skill}")
-            return {"active_skill_name": new_skill, "current_domain": new_skill, "error_message": None}
+            return {
+                "active_skill_name": new_skill,
+                "current_domain": new_skill,
+                "error_message": None,
+            }
 
         # ── Fresh classification ───────────────────────────────────────────────
         completed_hint = (
@@ -283,7 +390,8 @@ def _make_intent_router(tools_map: dict[str, BaseTool]):
         # Hard loop guard: if LLM ignores the hint and re-selects the just-completed skill
         if skill_name == just_completed:
             print(
-                f"[DEBUG intent_router] loop detected: {skill_name} re-selected after handoff, exiting"
+                f"[DEBUG intent_router] loop detected: {skill_name} re-selected "
+                f"after handoff, exiting"
             )
             return {
                 "active_skill_name": None,
@@ -317,18 +425,16 @@ def _make_agent_node(tools_map: dict[str, BaseTool]):
             _resolve_tools(active_skill, tools_map) if active_skill else [route_to_main]
         )
 
-        # SOUL Skill Injection: The Soul skill's allowed-tools are empty in YAML,
-        # so we inject its required tools globally here:
-        soul_tool_names = [
-            "create_botim_ticket",
-            "add_ticket_note",
-            "log_resolved_botim_ticket",
-            "hang_up_call",
-        ]
-        for t_name in soul_tool_names:
+        # SOUL skill injection: Soul's allowed_tools is empty in YAML, so its
+        # required tools are injected globally here.
+        present_names = {t.name for t in available_tools}
+        for t_name in _SOUL_TOOL_NAMES:
+            if t_name in present_names:
+                continue
             t = tools_map.get(t_name)
-            if t and t not in available_tools:
+            if t:
                 available_tools.append(t)
+                present_names.add(t_name)
 
         updates: dict = {}
 
@@ -357,47 +463,13 @@ def _make_agent_node(tools_map: dict[str, BaseTool]):
                     isinstance(msg, ToolMessage)
                     and getattr(msg, "name", "") == "get_transaction"
                 ):
-                    try:
-                        raw_content = msg.content
-                        if isinstance(raw_content, str):
-                            parsed = json.loads(raw_content)
-                        else:
-                            parsed = raw_content
-
-                        # Handle MCP adapter format
-                        if (
-                            isinstance(parsed, list)
-                            and len(parsed) > 0
-                            and isinstance(parsed[0], dict)
-                        ):
-                            inner_text = parsed[0].get("text", "")
-                            if inner_text:
-                                result = json.loads(inner_text)
-                            else:
-                                result = parsed[0]
-                        else:
-                            result = parsed
-
-                        if isinstance(result, dict) and not result.get("error"):
-                            # 👇 BURAYA EKLE
-                            for key in (
-                                "orderNo",
-                                "recipientId",
-                                "channelOrderNo",
-                                "payerId",
-                                "payeeId",
-                            ):
-                                if key in result and result[key] is not None:
-                                    result[key] = str(result[key])
-
-                            confirmed_transfer = result
-                            updates["confirmed_transfer"] = confirmed_transfer
-                            print(
-                                f"[DEBUG agent_node] confirmed_transfer locked: {result.get('orderNo')}"
-                            )
-                    except Exception as e:
+                    parsed = _parse_get_transaction_result(msg)
+                    if parsed:
+                        confirmed_transfer = parsed
+                        updates["confirmed_transfer"] = parsed
                         print(
-                            f"[DEBUG agent_node] failed to parse get_transaction: {e}"
+                            f"[DEBUG agent_node] confirmed_transfer locked: "
+                            f"{parsed.get('orderNo')}"
                         )
                     break
 
@@ -419,7 +491,7 @@ def _make_agent_node(tools_map: dict[str, BaseTool]):
 
         meta = state.get("metadata", {})
 
-        # Load the Soul Skill statically
+        # Load the Soul skill statically
         soul_def = registry.get_skill("soul")
         soul_body = (
             f"\n=== Core Safety & Fallback Rules (ALWAYS ACTIVE) ===\n{soul_def.body}\n"
@@ -501,12 +573,14 @@ def _make_agent_node(tools_map: dict[str, BaseTool]):
         else:
             updates["active_skill_name"] = active_skill
 
-        # Track tools called this turn
-        new_tools = [
-            tc["name"]
-            for tc in getattr(response, "tool_calls", [])
-            if tc["name"] != "route_to_main"
-        ]
+        # Track tools called this turn (deduplicated, preserving order)
+        new_tools = list(
+            dict.fromkeys(
+                tc["name"]
+                for tc in getattr(response, "tool_calls", [])
+                if tc["name"] != "route_to_main"
+            )
+        )
         if new_tools:
             updates["tools_used"] = (state.get("tools_used") or []) + new_tools
 
@@ -548,7 +622,7 @@ def build_skill_graph(tools_map: dict[str, BaseTool]) -> StateGraph:
     all_tools = list({t.name: t for t in tools_map.values()}.values())
     tool_node = ToolNode(all_tools, handle_tool_errors=True)
 
-    intent_router = _make_intent_router(tools_map)
+    intent_router = _make_intent_router()
     agent_node = _make_agent_node(tools_map)
 
     workflow = StateGraph(AgentState)

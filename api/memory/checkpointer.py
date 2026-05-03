@@ -34,6 +34,7 @@ async def init_checkpointer() -> None:
         conninfo=DB_URI,
         max_size=20,
         kwargs={"autocommit": True},
+        check=AsyncConnectionPool.check_connection,
         open=False,
     )
     await _pool.open()
