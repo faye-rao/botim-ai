@@ -22,7 +22,7 @@ from .routes.langfuse_traces import router as langfuse_traces_router  # noqa: E4
 
 logger = logging.getLogger(__name__)
 
-# Suppress benign but noisy OpenTelemetry ContextVar errors when streaming with Langfuse
+logging.basicConfig(level=logging.DEBUG)
 logging.getLogger("opentelemetry.context").setLevel(logging.CRITICAL)
 
 

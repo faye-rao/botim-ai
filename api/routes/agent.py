@@ -14,7 +14,6 @@ _STREAM_CHUNK_TUPLE2 = 2
 from fastapi import APIRouter, FastAPI, HTTPException  # noqa: E402
 from fastapi.responses import StreamingResponse  # noqa: E402
 from langchain_core.messages import AIMessageChunk, HumanMessage  # noqa: E402
-from langgraph.types import Command  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
 from ..agents.graph import create_graph, generate_mermaid_from_graph  # noqa: E402
@@ -28,6 +27,10 @@ from ..memory.checkpointer import (  # noqa: E402
 from ..skills.registry import registry  # noqa: E402
 from ..skills.token_manager import token_manager  # noqa: E402
 from ..tracing.langfuse_setup import get_langfuse_handler  # noqa: E402
+
+
+router = APIRouter(prefix="/agent", tags=["agent"])
+logger = logging.getLogger(__name__)
 
 
 def log_guardrail_blocked(
@@ -79,9 +82,6 @@ def log_guardrail_blocked(
     except Exception as exc:  # never crash the API due to tracing
         logger.warning("Langfuse guardrail trace failed: %s", exc)
 
-
-router = APIRouter(prefix="/agent", tags=["agent"])
-logger = logging.getLogger(__name__)
 
 # ── Compiled graph (rebuilt on hot-reload) ────────────────────────────────────
 _compiled_graph = None
@@ -140,6 +140,11 @@ class InvokeRequest(BaseModel):
 # ── Shared helpers ────────────────────────────────────────────────────────────
 
 
+def _build_thread_id(request: InvokeRequest) -> str:
+    """Stable thread_id; fall back to 'default' instead of literal 'None'."""
+    return f"{request.user_id}::{request.ticket_id}::{request.session_id or 'default'}"
+
+
 def _make_input_state(request: InvokeRequest, thread_id: str) -> dict:
     return {
         "messages": [
@@ -155,6 +160,7 @@ def _make_input_state(request: InvokeRequest, thread_id: str) -> dict:
             "channel": "API",
             "is_admin": request.is_admin,
             "input_channel": request.input_channel,
+            "is_resume": request.is_resume,
         },
     }
 
@@ -163,29 +169,39 @@ async def _resolve_payload(
     agent_graph,
     input_state: dict,
     config: dict,
-    user_input: str,
     is_resume: bool = False,
 ):
-    """Resume an interrupted conversation or start fresh."""
-    if not is_resume:
-        return input_state
+    """
+    Resolve the starting payload for the graph.
+
+    CRITICAL: Always include the new user message in the payload. LangGraph's
+    message reducer will append it to existing checkpointed state. Returning
+    `None` to "resume" silently drops the new user input — that bug caused
+    multi-turn flows to hang on the second user message.
+
+    - Brand-new conversation → return full input_state (messages + metadata).
+    - Existing session       → return only the new message; reducer appends it.
+    """
+    new_message_payload = {"messages": input_state["messages"]}
+
+    # Fast path: client confirmed an existing session
+    if is_resume:
+        logger.debug("ResolvePayload: is_resume=True, appending new message")
+        return new_message_payload
+
+    # Otherwise check the checkpointer
     try:
-        snapshot = await agent_graph.aget_state(config)
-        if snapshot.next:
-            return Command(
-                resume={
-                    "messages": [
-                        HumanMessage(
-                            content=user_input,
-                            additional_kwargs={
-                                "timestamp": datetime.now(timezone.utc).isoformat()
-                            },
-                        )
-                    ]
-                }
+        state = await agent_graph.aget_state(config)
+        if state.values:
+            logger.debug(
+                "ResolvePayload: existing state found (%d msgs), appending new message",
+                len(state.values.get("messages", [])),
             )
-    except KeyError:
-        pass
+            return new_message_payload
+    except Exception as e:
+        logger.error("ResolvePayload: state check failed, starting fresh: %s", e)
+
+    logger.debug("ResolvePayload: no prior state, starting new conversation")
     return input_state
 
 
@@ -194,10 +210,9 @@ async def _resolve_payload(
 
 @router.post("/chat")
 async def chat_endpoint(request: InvokeRequest):
-    thread_id = f"{request.user_id}::{request.ticket_id}::{request.session_id}"
+    thread_id = _build_thread_id(request)
+    input_state = _make_input_state(request, thread_id)
 
-    input_state = _make_input_state(request, thread_id)
-    input_state = _make_input_state(request, thread_id)
     langfuse_session = request.session_id or thread_id
     langfuse_handler = get_langfuse_handler(
         user_id=request.user_id,
@@ -218,20 +233,18 @@ async def chat_endpoint(request: InvokeRequest):
     try:
         agent_graph = _get_graph()
 
-        # Run guardrail + payload resolution in parallel
         guard_coro = check_user_message(request.user_input)
         payload_coro = _resolve_payload(
-            agent_graph, input_state, config, request.user_input, request.is_resume
+            agent_graph, input_state, config, request.is_resume
         )
         guard, payload = await asyncio.gather(guard_coro, payload_coro)
 
         if guard["result"] == "blocked":
             blocked_msg = get_blocked_response(guard.get("category", "unknown"))
 
-            # Log to Langfuse when blocked
             log_guardrail_blocked(
                 user_id=request.user_id,
-                session_id=request.session_id or request.user_id,
+                session_id=langfuse_session,
                 ticket_id=request.ticket_id,
                 user_input=request.user_input,
                 blocked_msg=blocked_msg,
@@ -245,9 +258,8 @@ async def chat_endpoint(request: InvokeRequest):
                 "guardrail": guard,
                 "thread_id": thread_id,
             }
-        output_state = await agent_graph.ainvoke(payload, config=config)
 
-        # Langfuse automatically flushes in the background; manual flush via run_in_executor causes ContextVar errors
+        output_state = await agent_graph.ainvoke(payload, config=config)
 
         messages = output_state.get("messages", [])
         response_text = messages[-1].content if messages else "No response generated."
@@ -269,10 +281,9 @@ async def chat_endpoint(request: InvokeRequest):
 
 @router.post("/chat/stream")
 async def chat_stream_endpoint(request: InvokeRequest):
-    thread_id = f"{request.user_id}::{request.ticket_id}::{request.session_id}"
+    thread_id = _build_thread_id(request)
 
     async def event_generator() -> AsyncGenerator[str, None]:
-        input_state = _make_input_state(request, thread_id)
         input_state = _make_input_state(request, thread_id)
         input_state["metadata"]["channel"] = "API_SSE"
 
@@ -296,33 +307,31 @@ async def chat_stream_endpoint(request: InvokeRequest):
         try:
             agent_graph = _get_graph()
 
-            # Run guardrail + payload resolution in parallel
-            guard_start = time.perf_counter()
+            setup_start = time.perf_counter()
             guard_coro = check_user_message(request.user_input)
             payload_coro = _resolve_payload(
-                agent_graph,
-                input_state,
-                config,
-                request.user_input,
-                request.is_resume,
+                agent_graph, input_state, config, request.is_resume
             )
             guard, payload = await asyncio.gather(guard_coro, payload_coro)
-            guard_ms = round((time.perf_counter() - guard_start) * 1000)
+            guard_and_setup_ms = round((time.perf_counter() - setup_start) * 1000)
 
             if request.is_admin:
                 output_status = "Blocked" if guard["result"] == "blocked" else "Passed"
                 _node_end_payload = json.dumps(
-                    {"node": "guardrails", "duration_ms": guard_ms, "output": output_status}
+                    {
+                        "node": "guard_and_setup",
+                        "duration_ms": guard_and_setup_ms,
+                        "output": output_status,
+                    }
                 )
                 yield f"event: node_end\ndata: {_node_end_payload}\n\n"
 
             if guard["result"] == "blocked":
                 blocked_msg = get_blocked_response(guard.get("category", "unknown"))
 
-                # Log to Langfuse when blocked
                 log_guardrail_blocked(
                     user_id=request.user_id,
-                    session_id=request.session_id or request.user_id,
+                    session_id=langfuse_session,
                     ticket_id=request.ticket_id,
                     user_input=request.user_input,
                     blocked_msg=blocked_msg,
@@ -495,8 +504,6 @@ async def chat_stream_endpoint(request: InvokeRequest):
                                     node_end_data["tools"] = tools_info
 
                             yield f"event: node_end\ndata: {json.dumps(node_end_data)}\n\n"
-
-            # Langfuse automatically flushes in the background; manual flush via run_in_executor causes ContextVar errors
 
             mermaid_str = generate_mermaid_from_graph(executed_nodes)
             yield f"event: graph\ndata: {json.dumps({'mermaid': mermaid_str})}\n\n"
