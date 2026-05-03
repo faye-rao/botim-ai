@@ -65,51 +65,39 @@ async def _parse_sse_stream(response: httpx.Response, turn_result: dict) -> dict
             except json.JSONDecodeError:
                 continue
 
-            if event_type == "token":
-                full_response.append(data.get("token", ""))
-
-            elif event_type == "domain":
-                domain = data.get("domain")
-                if domain and domain not in turn_result["domains"]:
-                    turn_result["domains"].append(domain)
-
-            elif event_type == "node_end":
-                # tool_calls come from the agent_node (what the LLM decided to call)
-                for tc in data.get("tool_calls", []):
-                    turn_result["tool_calls"].append(
-                        {
-                            "tool": tc.get("tool"),
-                            "args": tc.get("args", {}),
-                        }
-                    )
-                # tools come from the tools node (execution results)
-                for tr in data.get("tools", []):
-                    turn_result["tool_results"].append(
-                        {
-                            "tool": tr.get("tool"),
-                            "result": tr.get("result", ""),
-                        }
-                    )
-
-            elif event_type == "interrupt":
-                turn_result["escalated"] = True
-
-            elif event_type == "block":
-                # card-type blocks (ticket, order cards) are not guardrail blocks
-                pass
-
-            elif event_type == "done":
-                turn_result["agent_response"] = data.get("response", "")
-                if data.get("blocked"):
-                    turn_result["input_blocked"] = True
-                    turn_result["block_category"] = data.get("category", "unknown")
-
-            elif event_type == "error":
-                turn_result["error"] = data.get("error", "unknown error")
+            _handle_sse_event(event_type, data, turn_result, full_response)
 
     turn_result["agent_response"] = turn_result["agent_response"] or "".join(full_response)
     turn_result["duration_ms"] = round(asyncio.get_event_loop().time() * 1000 - start_ms)
     return turn_result
+
+
+def _handle_sse_event(event_type: str, data: dict, turn_result: dict, full_response: list[str]) -> None:
+    if event_type == "token":
+        full_response.append(data.get("token", ""))
+
+    elif event_type == "domain":
+        domain = data.get("domain")
+        if domain and domain not in turn_result["domains"]:
+            turn_result["domains"].append(domain)
+
+    elif event_type == "node_end":
+        for tc in data.get("tool_calls", []):
+            turn_result["tool_calls"].append({"tool": tc.get("tool"), "args": tc.get("args", {})})
+        for tr in data.get("tools", []):
+            turn_result["tool_results"].append({"tool": tr.get("tool"), "result": tr.get("result", "")})
+
+    elif event_type == "interrupt":
+        turn_result["escalated"] = True
+
+    elif event_type == "done":
+        turn_result["agent_response"] = data.get("response", "")
+        if data.get("blocked"):
+            turn_result["input_blocked"] = True
+            turn_result["block_category"] = data.get("category", "unknown")
+
+    elif event_type == "error":
+        turn_result["error"] = data.get("error", "unknown error")
 
 
 # ── Single conversation runner ────────────────────────────────────────────────

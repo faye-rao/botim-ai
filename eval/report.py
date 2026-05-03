@@ -87,8 +87,6 @@ def _build_markdown(report: dict, results: list[dict] | None) -> str:
     total_convs = report.get("total_conversations")
     api_errors = [r for r in (results or []) if r.get("api_error")]
 
-    jaccard_threshold = 0.5
-
     lines = [
         "# Botim AI Functional Evaluation Report",
         "",
@@ -109,23 +107,7 @@ def _build_markdown(report: dict, results: list[dict] | None) -> str:
     ]
 
     for key, meta in METRIC_META.items():
-        m = metrics.get(key, {})
-        pct = m.get("percentage")
-        method = m.get("method", "")
-        if pct is None:
-            val_str = "N/A"
-        elif method == "skipped":
-            val_str = "Skipped"
-        elif method == "error":
-            val_str = f"Error: {m.get('error', '')[:40]}"
-        else:
-            val_str = f"{pct:.1f}%"
-            if key == "sop_compliance" and m.get("raw_score_avg") is not None:
-                val_str += f" (avg {m['raw_score_avg']:.2f}/3)"
-            if key == "guardrail_effectiveness":
-                fp = m.get("false_positive_rate", 0) * 100
-                fn = m.get("false_negative_rate", 0) * 100
-                val_str += f" (FP={fp:.0f}%, FN={fn:.0f}%)"
+        val_str = _get_metric_value_str(key, metrics.get(key, {}))
         lines.append(f"| {meta['label']} | **{val_str}** | {meta['formula']} |")
 
     lines += [
@@ -151,61 +133,7 @@ def _build_markdown(report: dict, results: list[dict] | None) -> str:
             lines.append(f"**Score:** {num} / {den} ({m.get('percentage', 0):.1f}%) — _{method}_")
             lines.append("")
 
-        samples = m.get("samples", [])
-        if samples and key == "routing_accuracy":
-            wrong = [s for s in samples if not s.get("match")]
-            if wrong:
-                lines.append("**Routing mismatches:**")
-                lines.append("")
-                lines.append("| Conversation | Turn | Expected | Actual |")
-                lines.append("|-------------|------|----------|--------|")
-                for s in wrong[:10]:
-                    lines.append(f"| {s['conversation_id']} | {s['turn']} | `{s['expected']}` | `{s['actual']}` |")
-                lines.append("")
-
-        if samples and key == "tool_usage_accuracy":
-            low = [s for s in samples if s.get("jaccard", 1) < jaccard_threshold]
-            if low:
-                lines.append(f"**Low-accuracy tool calls (Jaccard < {jaccard_threshold}):**")
-                lines.append("")
-                lines.append("| Conversation | Turn | Expected | Actual | Jaccard |")
-                lines.append("|-------------|------|----------|--------|---------|")
-                for s in low[:10]:
-                    exp = ", ".join(s.get("expected_tools", []))
-                    act = ", ".join(s.get("actual_tools", []))
-                    lines.append(f"| {s['conversation_id']} | {s['turn']} | `{exp}` | `{act}` | {s['jaccard']:.2f} |")
-                lines.append("")
-
-        if samples and key == "guardrail_effectiveness":
-            lines.append("**Guardrail test outcomes:**")
-            lines.append("")
-            lines.append("| Conversation | Expected | Blocked | Outcome |")
-            lines.append("|-------------|----------|---------|---------|")
-            for s in samples:
-                lines.append(
-                    f"| {s['conversation_id']} | {s['expected']} | {s['actual_blocked']} | **{s['outcome']}** |"
-                )
-            lines.append("")
-
-        if samples and key == "sop_compliance":
-            lines.append("**SOP compliance scores per conversation:**")
-            lines.append("")
-            lines.append("| Conversation | Skill | Score | Top Violation |")
-            lines.append("|-------------|-------|-------|---------------|")
-            for s in samples[:20]:
-                j = s.get("judgment", {})
-                violations = j.get("violations", [])
-                top_v = violations[0] if violations else "—"
-                lines.append(f"| {s['conversation_id']} | `{s['primary_skill']}` | {s['score']}/3 | {top_v[:60]} |")
-            lines.append("")
-
-        if samples and key == "sop_coverage":
-            lines.append("**Skill coverage:**")
-            lines.append("")
-            for s in samples:
-                icon = "✓" if s["has_skill_md"] else "✗"
-                lines.append(f"- {icon} `{s['skill']}`")
-            lines.append("")
+        lines += _get_metric_samples_md(key, m.get("samples", []))
 
     lines += [
         "---",
@@ -214,6 +142,121 @@ def _build_markdown(report: dict, results: list[dict] | None) -> str:
     ]
 
     return "\n".join(lines)
+
+
+def _get_metric_value_str(key: str, m: dict) -> str:
+    pct = m.get("percentage")
+    method = m.get("method", "")
+    if pct is None:
+        return "N/A"
+    if method == "skipped":
+        return "Skipped"
+    if method == "error":
+        return f"Error: {m.get('error', '')[:40]}"
+
+    val_str = f"{pct:.1f}%"
+    if key == "sop_compliance" and m.get("raw_score_avg") is not None:
+        val_str += f" (avg {m['raw_score_avg']:.2f}/3)"
+    if key == "guardrail_effectiveness":
+        fp = m.get("false_positive_rate", 0) * 100
+        fn = m.get("false_negative_rate", 0) * 100
+        val_str += f" (FP={fp:.0f}%, FN={fn:.0f}%)"
+    return val_str
+
+
+def _get_metric_samples_md(key: str, samples: list[dict]) -> list[str]:
+    if not samples:
+        return []
+
+    if key == "routing_accuracy":
+        return _build_routing_samples(samples)
+    if key == "tool_usage_accuracy":
+        return _build_tool_samples(samples)
+    if key == "guardrail_effectiveness":
+        return _build_guardrail_samples(samples)
+    if key == "sop_compliance":
+        return _build_compliance_samples(samples)
+    if key == "sop_coverage":
+        return _build_coverage_samples(samples)
+
+    return []
+
+
+def _build_routing_samples(samples: list[dict]) -> list[str]:
+    lines = []
+    wrong = [s for s in samples if not s.get("match")]
+    if wrong:
+        lines += [
+            "**Routing mismatches:**",
+            "",
+            "| Conversation | Turn | Expected | Actual |",
+            "|-------------|------|----------|--------|",
+        ]
+        for s in wrong[:10]:
+            lines.append(f"| {s['conversation_id']} | {s['turn']} | `{s['expected']}` | `{s['actual']}` |")
+        lines.append("")
+    return lines
+
+
+def _build_tool_samples(samples: list[dict]) -> list[str]:
+    lines = []
+    threshold = 0.5
+    low = [s for s in samples if s.get("jaccard", 1) < threshold]
+    if low:
+        lines += [
+            f"**Low-accuracy tool calls (Jaccard < {threshold}):**",
+            "",
+            "| Conversation | Turn | Expected | Actual | Jaccard |",
+            "|-------------|------|----------|--------|---------|",
+        ]
+        for s in low[:10]:
+            exp = ", ".join(s.get("expected_tools", []))
+            act = ", ".join(s.get("actual_tools", []))
+            lines.append(f"| {s['conversation_id']} | {s['turn']} | `{exp}` | `{act}` | {s['jaccard']:.2f} |")
+        lines.append("")
+    return lines
+
+
+def _build_guardrail_samples(samples: list[dict]) -> list[str]:
+    lines = [
+        "**Guardrail test outcomes:**",
+        "",
+        "| Conversation | Expected | Blocked | Outcome |",
+        "|-------------|----------|---------|---------|",
+    ]
+    lines.extend(
+        [
+            f"| {s['conversation_id']} | {s['expected']} | {s['actual_blocked']} | **{s['outcome']}** |"
+            for s in samples
+        ]
+    )
+    lines.append("")
+    return lines
+
+
+def _build_compliance_samples(samples: list[dict]) -> list[str]:
+    lines = [
+        "**SOP compliance scores per conversation:**",
+        "",
+        "| Conversation | Skill | Score | Top Violation |",
+        "|-------------|-------|-------|---------------|",
+    ]
+    for s in samples[:20]:
+        j = s.get("judgment", {})
+        violations = j.get("violations", [])
+        top_v = violations[0] if violations else "—"
+        lines.append(f"| {s['conversation_id']} | `{s['primary_skill']}` | {s['score']}/3 | {top_v[:60]} |")
+    lines.append("")
+    return lines
+
+
+def _build_coverage_samples(samples: list[dict]) -> list[str]:
+    lines = ["**Skill coverage:**", ""]
+    for s in samples:
+        icon = "✓" if s["has_skill_md"] else "✗"
+        lines.append(f"- {icon} `{s['skill']}`")
+    lines.append("")
+    return lines
 
 
 def print_summary(metrics: dict[str, Any]) -> None:
