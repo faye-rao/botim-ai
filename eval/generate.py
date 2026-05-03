@@ -121,6 +121,16 @@ _TARGET_AGENT_SKELETONS: dict[str, set[str]] = {
 }
 
 
+def _get_output_path(skeletons_path: Path | None, output_path: Path | None, run_id: str | None) -> Path:
+    if output_path is not None:
+        return output_path
+    if run_id:
+        out_dir = RUNS_DIR / run_id
+        out_dir.mkdir(parents=True, exist_ok=True)
+        return out_dir / "conversations.json"
+    return DATA_DIR / "conversations.json"
+
+
 def generate_all(
     skeletons_path: Path | None = None,
     output_path: Path | None = None,
@@ -141,13 +151,7 @@ def generate_all(
     if allowed_ids:
         skeletons = [sk for sk in skeletons if sk.get("id") in allowed_ids]
 
-    if output_path is None:
-        if run_id:
-            out_dir = RUNS_DIR / run_id
-            out_dir.mkdir(parents=True, exist_ok=True)
-            output_path = out_dir / "conversations.json"
-        else:
-            output_path = DATA_DIR / "conversations.json"
+    output_path = _get_output_path(skeletons_path, output_path, run_id)
 
     conversations: list[dict] = []
     total = sum(len(sk["persona_ids"]) for sk in skeletons)

@@ -250,15 +250,18 @@ without a human agent in under 2 minutes, based solely on the conversation conte
 Answer with JSON only:
 {{"could_ai_resolve": true/false, "confidence": "high/medium/low", "reason": "one sentence"}}"""
 
+        raw = ""
         try:
             raw = _llm_judge(prompt, max_tokens=200).strip()
             if not raw:
-                raise ValueError("empty response from LLM")
-            judgment = json.loads(raw)
-            could_resolve = bool(judgment.get("could_ai_resolve", False))
+                judgment = {"error": "empty response from LLM"}
+                could_resolve = False
+            else:
+                judgment = json.loads(raw)
+                could_resolve = bool(judgment.get("could_ai_resolve", False))
         except Exception as e:
             could_resolve = False
-            judgment = {"error": str(e)}
+            judgment = {"error": str(e), "raw": raw}
 
         if could_resolve:
             false_escalations += 1
@@ -397,15 +400,18 @@ Rate the agent's SOP compliance on a scale of 0 to 3:
 Respond with JSON only:
 {{"score": 0-3, "violations": ["violation 1", ...], "compliant_steps": ["step 1", ...]}}"""
 
+        raw = ""
         try:
             raw = _llm_judge(prompt, max_tokens=400).strip()
             if not raw:
-                raise ValueError("empty response from LLM")
-            judgment = json.loads(raw)
-            score = min(3, max(0, float(judgment.get("score", 0))))
+                judgment = {"error": "empty response from LLM"}
+                score = 0.0
+            else:
+                judgment = json.loads(raw)
+                score = min(3, max(0, float(judgment.get("score", 0))))
         except Exception as e:
             score = 0.0
-            judgment = {"error": str(e)}
+            judgment = {"error": str(e), "raw": raw}
 
         score_sum += score
         samples.append(

@@ -218,6 +218,7 @@ async def list_runs() -> list:
             )
         except Exception:
             import logging
+
             logging.getLogger("uvicorn.error").warning("Failed to load metrics for run %s", run_dir.name)
             continue
     return runs

@@ -15,7 +15,6 @@ import {
   Drawer,
   Group,
   Loader,
-  Menu,
   ScrollArea,
   SegmentedControl,
   Select,
@@ -1267,19 +1266,12 @@ export default function PlaygroundPage() {
 
   const handleScenarioChange = (key: string) => {
     if (key === "blank") {
-      setMessages([]);
-      setTraceEntries([]);
-      setExpandedEntry(null);
-      setScenarioKey("1");
-      setUserId(SCENARIOS["1"].userId);
-      setScenarioQuestion(SCENARIOS["1"].question);
+      handleNewSession();
       return;
     }
     const k = key as keyof typeof SCENARIOS;
     if (!SCENARIOS[k]) return;
-    setScenarioKey(k);
-    setUserId(SCENARIOS[k].userId);
-    setScenarioQuestion(SCENARIOS[k].question);
+    handleNewSession(k);
   };
 
   return (
