@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -125,8 +126,15 @@ def _trace_to_alert_summary(trace: Any) -> AlertSummary:
     )
 
 
+_langfuse_client = None
+
+
 def _get_langfuse_client():
-    """Lazily import and return a Langfuse client, or None."""
+    """Return a cached Langfuse client, or initialize if needed."""
+    global _langfuse_client
+    if _langfuse_client is not None:
+        return _langfuse_client
+
     try:
         from ..tracing.langfuse_setup import _langfuse_available
 
@@ -134,7 +142,8 @@ def _get_langfuse_client():
             return None
         from langfuse import Langfuse
 
-        return Langfuse()
+        _langfuse_client = Langfuse()
+        return _langfuse_client
     except Exception:
         return None
 
@@ -346,27 +355,27 @@ def aggregate_alerts_from_langfuse(
 
     Returns None if Langfuse is unavailable.
     """
-    # Paginate through all results (Langfuse max 100 per page)
+    # Build aggregate charts from Langfuse blocked traces.
+    # Parallel fetch first 3 pages (300 items) to keep dashboard responsive
     all_items: list[AlertSummary] = []
-    page = 1
-    while True:
-        response = list_alerts_from_langfuse(
+
+    def _fetch_page(p: int):
+        return list_alerts_from_langfuse(
             session_id=session_id,
             user_id=user_id,
             category=category,
             date_from=date_from,
             date_to=date_to,
-            page=page,
+            page=p,
             page_size=100,
         )
-        if response is None:
-            if page == 1:
-                return None  # Langfuse unavailable
-            break  # partial data is fine
-        all_items.extend(response.items)
-        if len(all_items) >= response.total:
-            break
-        page += 1
+
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        futures = [executor.submit(_fetch_page, p) for p in range(1, 4)]
+        for future in futures:
+            response = future.result()
+            if response and response.items:
+                all_items.extend(response.items)
 
     items = all_items
 
