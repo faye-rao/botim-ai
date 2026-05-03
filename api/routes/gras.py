@@ -85,7 +85,7 @@ async def get_rule(rule_id: str) -> RuleDetailResponse:
 
 
 @router.get("/alerts", response_model=AlertListResponse)
-async def list_alerts(
+def list_alerts(
     rule_id: str | None = Query(default=None),
     session_id: str | None = Query(default=None),
     user_id: str | None = Query(default=None),
@@ -130,7 +130,7 @@ async def list_alerts(
 
 
 @router.get("/alerts/aggregate", response_model=AlertAggregateResponse)
-async def aggregate_alerts(
+def aggregate_alerts(
     rule_id: str | None = Query(default=None),
     session_id: str | None = Query(default=None),
     user_id: str | None = Query(default=None),
@@ -167,7 +167,7 @@ async def aggregate_alerts(
 
 
 @router.get("/alerts/{alert_id}", response_model=AlertDetail)
-async def get_alert(alert_id: str) -> AlertDetail:
+def get_alert(alert_id: str) -> AlertDetail:
     # Try Langfuse first
     lf_detail = get_alert_detail_from_langfuse(alert_id)
     if lf_detail is not None:
