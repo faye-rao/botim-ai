@@ -4,6 +4,12 @@ GRAS — Guardrail Review & Analysis System routes.
 Offline review console. Does NOT participate in runtime guardrail decisions.
 Public contract is defined in `api/gras/schemas.py` and consumed by
 `web/lib/gras.ts`.
+
+All read paths (alerts list / detail / aggregate / stats) hit the in-memory
+store. The store is hydrated from Langfuse at boot time by `seed.populate()`,
+so it is the authoritative read model — there is no second path through the
+Langfuse adapter for live reads. To pick up new traces, hit
+`POST /gras/admin/seed` (or restart the app).
 """
 
 from __future__ import annotations
@@ -14,11 +20,6 @@ import os
 from fastapi import APIRouter, HTTPException, Query
 
 from ..gras import store
-from ..gras.langfuse_adapter import (
-    aggregate_alerts_from_langfuse,
-    get_alert_detail_from_langfuse,
-    list_alerts_from_langfuse,
-)
 from ..gras.schemas import (
     AlertAggregateResponse,
     AlertDetail,
@@ -76,8 +77,10 @@ async def get_rule(rule_id: str) -> RuleDetailResponse:
     rule = store.get_rule(rule_id)
     if not rule:
         raise HTTPException(status_code=404, detail="Rule not found")
+
     return RuleDetailResponse(
-        rule=rule, recent_alerts=store.list_recent_alerts_for_rule(rule_id, limit=50)
+        rule=rule,
+        recent_alerts=store.list_recent_alerts_for_rule(rule_id, limit=50),
     )
 
 
@@ -99,20 +102,6 @@ def list_alerts(
     page_size: int = Query(default=50, ge=1, le=200),
     sort: str = Query(default="created_at_desc"),
 ) -> AlertListResponse:
-    # Try Langfuse first for real blocked-trace data
-    lf_result = list_alerts_from_langfuse(
-        session_id=session_id,
-        user_id=user_id,
-        category=category,
-        date_from=date_from,
-        date_to=date_to,
-        page=page,
-        page_size=page_size,
-    )
-    if lf_result is not None:
-        return lf_result
-
-    # Fallback to in-memory seed data
     return store.list_alerts_filtered(
         rule_id=rule_id,
         session_id=session_id,
@@ -141,18 +130,6 @@ def aggregate_alerts(
     date_from: str | None = Query(default=None, alias="from"),
     date_to: str | None = Query(default=None, alias="to"),
 ) -> AlertAggregateResponse:
-    # Try Langfuse first for real blocked-trace data
-    lf_result = aggregate_alerts_from_langfuse(
-        session_id=session_id,
-        user_id=user_id,
-        category=category,
-        date_from=date_from,
-        date_to=date_to,
-    )
-    if lf_result is not None:
-        return lf_result
-
-    # Fallback to in-memory seed data
     return store.aggregate_alerts(
         rule_id=rule_id,
         session_id=session_id,
@@ -168,12 +145,6 @@ def aggregate_alerts(
 
 @router.get("/alerts/{alert_id}", response_model=AlertDetail)
 def get_alert(alert_id: str) -> AlertDetail:
-    # Try Langfuse first
-    lf_detail = get_alert_detail_from_langfuse(alert_id)
-    if lf_detail is not None:
-        return lf_detail
-
-    # Fallback to seed store
     detail = store.get_alert_detail(alert_id)
     if not detail:
         raise HTTPException(status_code=404, detail="Alert not found")
@@ -211,10 +182,11 @@ async def get_stats() -> StatsResponse:
 @router.post("/admin/seed")
 async def seed_endpoint() -> dict:
     """
-    Re-populate the in-memory store from the bundled seed.
+    Re-populate the in-memory store from Langfuse.
 
-    Convenient for the demo flow — equivalent to running
-    `python -m api.gras.seed` against a running API.
+    Convenient for the demo flow — equivalent to restarting the app or
+    running `python -m api.gras.seed`. Use this after firing new test traffic
+    so newly blocked traces appear in GRAS without a full restart.
     """
     from ..gras.seed import populate
 
