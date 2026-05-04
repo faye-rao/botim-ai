@@ -868,6 +868,8 @@ export default function PlaygroundPage() {
       if (!voiceTraceIdRef.current) return;
       const botId = voiceTraceIdRef.current;
       setMessages((prev) => prev.map((m) => (m.id === botId ? { ...m, streaming: false } : m)));
+      if (parsed.domain)
+        setTraceEntries((prev) => prev.map((e) => (e.id === botId ? { ...e, domain: parsed.domain } : e)));
       voiceTraceIdRef.current = null;
       voiceUserMsgIdRef.current = null;
       userUtteranceFinalizedRef.current = false;
@@ -959,7 +961,9 @@ export default function PlaygroundPage() {
       const params = new URLSearchParams({ userId, sessionId, ticketId: MOCK_TICKET_ID });
       const res = await fetch(`/api/livekit/token?${params}`);
       if (!res.ok) throw new Error("Token unavailable");
-      const { token, url } = await res.json();
+      const data = await res.json();
+      const token = data.participantToken as string;
+      const url = (data.serverUrl as string ?? "").replace(/^http:/, "ws:").replace(/^https:/, "wss:");
       setLivekitUrl(url);
       setLivekitToken(token);
       callStartMsRef.current = Date.now();
@@ -1121,6 +1125,16 @@ export default function PlaygroundPage() {
       } catch {}
     });
 
+    source.addEventListener("done", (e: any) => {
+      try {
+        const parsed = JSON.parse(e.data ?? "{}");
+        if (parsed.domain)
+          setTraceEntries((prev) =>
+            prev.map((entry) => (entry.id === botId ? { ...entry, domain: parsed.domain } : entry))
+          );
+      } catch {}
+      finishStreaming();
+    });
     source.addEventListener("readystatechange", (e: any) => {
       if (e.readyState === 2) finishStreaming();
     });
