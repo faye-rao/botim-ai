@@ -466,7 +466,9 @@ def _build_alert_from_trace(
     input_data = trace.input or {}
     details = output_data.get("details") or {}
 
-    triggering_text = input_data.get("input", "") if isinstance(input_data, dict) else ""
+    triggering_text = (
+        input_data.get("input", "") if isinstance(input_data, dict) else ""
+    )
     if not triggering_text and isinstance(input_data, str):
         triggering_text = input_data
 
