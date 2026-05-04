@@ -963,7 +963,7 @@ export default function PlaygroundPage() {
       if (!res.ok) throw new Error("Token unavailable");
       const data = await res.json();
       const token = data.participantToken as string;
-      const url = (data.serverUrl as string ?? "").replace(/^http:/, "ws:").replace(/^https:/, "wss:");
+      const url = ((data.serverUrl as string) ?? "").replace(/^http:/, "ws:").replace(/^https:/, "wss:");
       setLivekitUrl(url);
       setLivekitToken(token);
       callStartMsRef.current = Date.now();
