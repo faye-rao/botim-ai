@@ -19,6 +19,7 @@ from .routes.gras import router as gras_router  # noqa: E402
 from .routes.history import router as history_router  # noqa: E402
 from .routes.livekit import router as livekit_router  # noqa: E402
 from .routes.langfuse_traces import router as langfuse_traces_router  # noqa: E402
+from .routes.guardrail import router as guardrail_router  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -57,11 +58,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(history_router)
-app.include_router(agent_router)
-app.include_router(livekit_router)
-app.include_router(gras_router)
-app.include_router(langfuse_traces_router)
+app.include_router(history_router, prefix="/api")
+app.include_router(agent_router, prefix="/api")
+app.include_router(livekit_router, prefix="/api")
+app.include_router(gras_router, prefix="/api")
+app.include_router(langfuse_traces_router, prefix="/api")
+app.include_router(guardrail_router, prefix="/api")
 
 
 @app.get("/")

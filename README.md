@@ -4,15 +4,22 @@ Skill-based agentic customer support platform. Routes user messages through a sa
 
 ## API Endpoints
 
+All application routes are mounted under the `/api` prefix. The bare `/` health check is the only exception.
+
+### Health
+
+| Method | Path | Description  |
+| ------ | ---- | ------------ |
+| `GET`  | `/`  | Health check |
+
 ### Agent
 
-| Method | Path                 | Description                                                      |
-| ------ | -------------------- | ---------------------------------------------------------------- |
-| `GET`  | `/`                  | Health check                                                     |
-| `POST` | `/agent/chat`        | Synchronous chat — returns final response                        |
-| `POST` | `/agent/chat/stream` | Streaming chat via SSE — token-by-token output with trace events |
+| Method | Path                     | Description                                                      |
+| ------ | ------------------------ | ---------------------------------------------------------------- |
+| `POST` | `/api/agent/chat`        | Synchronous chat — returns final response                        |
+| `POST` | `/api/agent/chat/stream` | Streaming chat via SSE — token-by-token output with trace events |
 
-**Request body** (`/agent/chat` and `/agent/chat/stream`):
+**Request body** (`/api/agent/chat` and `/api/agent/chat/stream`):
 
 ```json
 {
@@ -24,15 +31,61 @@ Skill-based agentic customer support platform. Routes user messages through a sa
 }
 ```
 
+### Guardrail (debug / test)
+
+| Method | Path             | Description                                                                |
+| ------ | ---------------- | -------------------------------------------------------------------------- |
+| `POST` | `/api/guardrail` | Run a payload through the two-layer guardrail with selectable layer scope. |
+
+Standalone test surface that bypasses the production wrapper used by `/api/agent/chat`. **No Layer 2 cache lookup, no Langfuse `guardrail_blocked` trace, no agent graph.** Use it to drive payloads through Layer 1 and/or Layer 2 in isolation while inspecting the raw two-layer result — useful for red-team payload development and regex/classifier debugging.
+
+**Request body:**
+
+```json
+{
+  "user_input": "string",
+  "layer": "l1 | l2 | both",
+  "business_rules": ["string"]
+}
+```
+
+| Field            | Type                         | Default  | Description                                                                                                      |
+| ---------------- | ---------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------- |
+| `user_input`     | `string`                     | required | Text to validate                                                                                                 |
+| `layer`          | `"l1"` \| `"l2"` \| `"both"` | `"both"` | Which layer(s) to run. `l1` = pattern matching only, `l2` = LLM classifier only, `both` = full L1 → L2 pipeline. |
+| `business_rules` | `string[] \| null`           | `null`   | Optional business rules forwarded to Layer 2.                                                                    |
+
+**Response:**
+
+```json
+{
+  "passed": false,
+  "blocked_by_layer": 1,
+  "layer_run": "both",
+  "layer1": {
+    "is_safe": false,
+    "threat_type": "sql_injection",
+    "confidence": 0.95,
+    "detected_pattern": "Malicious SQL pattern: ...",
+    "message": "..."
+  },
+  "layer2": null,
+  "message": "...",
+  "duration_ms": 4
+}
+```
+
+`blocked_by_layer` is `0` when the input passes, `1` if Layer 1 blocked, `2` if Layer 2 blocked. When Layer 1 blocks, Layer 2 does not run and `layer2` is `null` (early return). When `layer` is `"l1"` or `"l2"` only, the skipped layer's field is `null`.
+
 ### Session History
 
-| Method | Path               | Description                                                          |
-| ------ | ------------------ | -------------------------------------------------------------------- |
-| `GET`  | `/sessions`        | List all sessions for a user — returns latest checkpoint per session |
-| `GET`  | `/sessions/detail` | Get full message history for a specific session                      |
-| `GET`  | `/status`          | Returns active/passive status for the last 20 global sessions        |
+| Method | Path                   | Description                                                          |
+| ------ | ---------------------- | -------------------------------------------------------------------- |
+| `GET`  | `/api/sessions`        | List all sessions for a user — returns latest checkpoint per session |
+| `GET`  | `/api/sessions/detail` | Get full message history for a specific session                      |
+| `GET`  | `/api/status`          | Returns active/passive status for the last 20 global sessions        |
 
-**`GET /sessions`** — Query params:
+**`GET /api/sessions`** — Query params:
 
 | Param     | Type     | Description                                                         |
 | --------- | -------- | ------------------------------------------------------------------- |
@@ -54,7 +107,7 @@ Skill-based agentic customer support platform. Routes user messages through a sa
 }
 ```
 
-**`GET /sessions/detail`** — Query params:
+**`GET /api/sessions/detail`** — Query params:
 
 | Param        | Type     | Description                                                                                       |
 | ------------ | -------- | ------------------------------------------------------------------------------------------------- |
@@ -80,7 +133,7 @@ Skill-based agentic customer support platform. Routes user messages through a sa
 }
 ```
 
-**`GET /status`** — Returns the activity status of recent sessions tracked in Langfuse. A session is marked "active" if its last trace was within the last 30 minutes.
+**`GET /api/status`** — Returns the activity status of recent sessions tracked in Langfuse. A session is marked "active" if its last trace was within the last 30 minutes.
 
 **Response:**
 
@@ -102,27 +155,27 @@ Skill-based agentic customer support platform. Routes user messages through a sa
 
 > **Thread ID format:** Sessions use the thread ID as their identifier. Supported formats:
 >
-> - 2-part: `user_id::ticket_id` (from `/agent/chat`)
-> - 3-part: `user_id::ticket_id::session_id` (from `/agent/chat/stream`)
+> - 2-part: `user_id::ticket_id` (from `/api/agent/chat`)
+> - 3-part: `user_id::ticket_id::session_id` (from `/api/agent/chat/stream`)
 
 ### Langfuse Traces
 
-| Method | Path                                  | Description                                 |
-| ------ | ------------------------------------- | ------------------------------------------- |
-| `GET`  | `/langfuse/blocked-traces`            | List guardrail-blocked traces from Langfuse |
-| `GET`  | `/langfuse/blocked-traces/{trace_id}` | Get a single blocked trace by ID            |
+| Method | Path                                      | Description                                 |
+| ------ | ----------------------------------------- | ------------------------------------------- |
+| `GET`  | `/api/langfuse/blocked-traces`            | List guardrail-blocked traces from Langfuse |
+| `GET`  | `/api/langfuse/blocked-traces/{trace_id}` | Get a single blocked trace by ID            |
 
-**`GET /langfuse/blocked-traces`** — Query params:
+**`GET /api/langfuse/blocked-traces`** — Query params:
 
-| Param            | Type       | Default | Description                              |
-| ---------------- | ---------- | ------- | ---------------------------------------- |
-| `page`           | `int`      | `1`     | Page number (1-indexed)                  |
-| `limit`          | `int`      | `20`    | Items per page (max 100)                 |
-| `user_id`        | `string`   | —       | Filter by user ID                        |
-| `session_id`     | `string`   | —       | Filter by session ID                     |
-| `category`       | `string`   | —       | Filter by guardrail category             |
-| `from_timestamp` | `datetime` | —       | Start of time range (ISO 8601)           |
-| `to_timestamp`   | `datetime` | —       | End of time range (ISO 8601)             |
+| Param            | Type       | Default | Description                    |
+| ---------------- | ---------- | ------- | ------------------------------ |
+| `page`           | `int`      | `1`     | Page number (1-indexed)        |
+| `limit`          | `int`      | `20`    | Items per page (max 100)       |
+| `user_id`        | `string`   | —       | Filter by user ID              |
+| `session_id`     | `string`   | —       | Filter by session ID           |
+| `category`       | `string`   | —       | Filter by guardrail category   |
+| `from_timestamp` | `datetime` | —       | Start of time range (ISO 8601) |
+| `to_timestamp`   | `datetime` | —       | End of time range (ISO 8601)   |
 
 **Response:**
 
