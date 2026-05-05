@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 # ── Enum-like type aliases ────────────────────────────────────────────────────
 
-Layer = Literal["L1", "L2", "L1+L2"]
+Layer = Literal["L1", "L2"]
 Severity = Literal["Critical", "High", "Medium", "Low"]
 RuntimeAction = Literal["Allow", "Block", "Route", "Fallback"]
 RuleStatus = Literal["Active", "Disabled", "Shadow"]

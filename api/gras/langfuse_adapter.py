@@ -67,7 +67,7 @@ def _detect_layer(details: dict[str, Any] | None) -> str:
     has_l1 = "layer1" in details
     has_l2 = "layer2" in details
     if has_l1 and has_l2:
-        return "L1+L2"
+        return "L2"
     if has_l2:
         return "L2"
     return "L1"

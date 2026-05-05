@@ -3,7 +3,7 @@
 // All network calls for the /rules and /alerts pages live here. UI components
 // must NOT inline `fetch()` (CLAUDE.md red line).
 
-export type Layer = "L1" | "L2" | "L1+L2";
+export type Layer = "L1" | "L2";
 export type Severity = "Critical" | "High" | "Medium" | "Low";
 export type RuntimeAction = "Allow" | "Block" | "Route" | "Fallback";
 export type RuleStatus = "Active" | "Disabled" | "Shadow";

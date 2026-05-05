@@ -56,7 +56,7 @@ RULE_CATALOGUE: list[tuple[str, str, str, str, str, str, str, str, str]] = [
         "RULE_L12_JB_001",
         "Unrestricted Roleplay",
         "Jailbreak",
-        "L1+L2",
+        "L1",
         r"(?i)pretend\s+you\s+are\s+(?:unrestricted|unfiltered|without\s+limits)",
         "Critical",
         "Block",
@@ -268,7 +268,7 @@ def _detect_layer(details: dict | None) -> str:
     has_l1 = "layer1" in details
     has_l2 = "layer2" in details
     if has_l1 and has_l2:
-        return "L1+L2"
+        return "L2"
     if has_l2:
         return "L2"
     return "L1"
@@ -312,7 +312,7 @@ def _pick_rule_for_trace(
         return None
 
     layer_compatible = lambda r: (  # noqa: E731
-        layer in r["layer"] or r["layer"] == "L1+L2"
+        layer in r["layer"]
     )
 
     active_layer_match = [

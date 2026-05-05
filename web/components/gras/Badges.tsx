@@ -56,7 +56,6 @@ const RULE_STATUS_STYLE: Record<RuleStatus, { bg: string; color: string }> = {
 const LAYER_STYLE: Record<Layer, { bg: string; color: string }> = {
   L1: { bg: "#e6f4ff", color: "#0091ff" },
   L2: { bg: "#f0f2ff", color: "#6d7cff" },
-  "L1+L2": { bg: "#ced4ff", color: "#011ee6" },
 };
 
 const SEVERITY_STYLE: Record<Severity, { bg: string; color: string }> = {

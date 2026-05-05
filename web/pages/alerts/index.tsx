@@ -47,7 +47,7 @@ const CATEGORY_OPTIONS: Category[] = [
   "Length/Flooding",
   "Input Quality",
 ];
-const LAYER_OPTIONS: Layer[] = ["L1", "L2", "L1+L2"];
+const LAYER_OPTIONS: Layer[] = ["L1", "L2"];
 const REVIEW_STATUS_OPTIONS: ReviewStatus[] = ["Pending", "Reviewed"];
 const REVIEW_DECISION_OPTIONS: ReviewDecision[] = ["Confirmed Risk", "False Positive", "Awaiting Review"];
 

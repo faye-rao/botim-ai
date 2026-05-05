@@ -59,7 +59,7 @@ const CATEGORY_OPTIONS: Category[] = [
   "Input Quality",
 ];
 
-const LAYER_OPTIONS: Layer[] = ["L1", "L2", "L1+L2"];
+const LAYER_OPTIONS: Layer[] = ["L1", "L2"];
 const STATUS_OPTIONS: RuleStatus[] = ["Active", "Disabled", "Shadow"];
 const SEVERITY_OPTIONS: Severity[] = ["Critical", "High", "Medium", "Low"];
 const ACTION_OPTIONS: RuntimeAction[] = ["Allow", "Block", "Route", "Fallback"];
@@ -141,8 +141,8 @@ function RuleModal({ opened, editRule, onClose, onSaved }: RuleModalProps) {
   const set = <K extends keyof RuleFormState>(key: K, val: RuleFormState[K]) =>
     setForm((prev) => ({ ...prev, [key]: val }));
 
-  const showL1 = form.layer === "L1" || form.layer === "L1+L2";
-  const showL2 = form.layer === "L2" || form.layer === "L1+L2";
+  const showL1 = form.layer === "L1";
+  const showL2 = form.layer === "L2";
 
   const handleSave = async () => {
     if (!form.name.trim()) {
