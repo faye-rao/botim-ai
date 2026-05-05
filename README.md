@@ -31,6 +31,35 @@ All application routes are mounted under the `/api` prefix. The bare `/` health 
 }
 ```
 
+### OpenAI Compatible
+
+| Method | Path                         | Description                                                                     |
+| ------ | ---------------------------- | ------------------------------------------------------------------------------- |
+| `POST` | `/api/v1/chat/completions`   | OpenAI-compatible chat completions. Supports both streaming and non-streaming. |
+
+**Standard OpenAI Payload:**
+Compatible with any OpenAI client library. Simply point the `base_url` to `http://localhost:5000/api/v1`.
+
+**Botim-Aware Payload:**
+Extend the standard payload with top-level fields for Botim metadata.
+
+```json
+{
+  "model": "botim-ai",
+  "messages": [{ "role": "user", "content": "Hi" }],
+  "stream": true,
+  "user_id": "string",
+  "ticket_id": "string",
+  "session_id": "string | null",
+  "is_admin": false,
+  "input_channel": "text"
+}
+```
+
+- **Streaming Parity**: When `stream: true` is requested with `is_admin: true`, the endpoint interleaves standard OpenAI chunks with Botim trace events (`event: node_end`, `event: graph`).
+- **State Persistence**: Uses the same LangGraph checkpointer as legacy endpoints. History is maintained via `user_id::ticket_id::session_id`.
+
+
 ### Guardrail (debug / test)
 
 | Method | Path             | Description                                                                |

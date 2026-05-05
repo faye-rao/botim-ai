@@ -70,6 +70,7 @@ def _agent_llm() -> ChatOpenAI:
     return ChatOpenAI(
         model=model,
         temperature=0,
+        streaming=True,
         base_url=os.getenv("CORE42_BASE_URL"),
         api_key=os.getenv("CORE42_API_KEY"),
     )
