@@ -229,6 +229,15 @@ npm install
 npm run dev
 ```
 
+### Eval
+
+```bash
+cd botim-ai/eval
+cp .env.example .env   # fill in CORE42_API_KEY, LANGFUSE keys, API_BASE_URL
+pip install .
+uvicorn server:app --host 0.0.0.0 --port 8001 --reload
+```
+
 ## Developer Workflow
 
 ### Local hooks (optional)
