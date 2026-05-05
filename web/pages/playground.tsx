@@ -39,7 +39,7 @@ import ChatIcon from "/public/chat-icon.svg";
 import VoiceIcon from "/public/voice-only-icon.svg";
 
 // ── Config ──────────────────────────────────────────────────────────────────
-const AGENT_URL = process.env.NEXT_PUBLIC_API_URL + "/api/v1/chat/completions";
+const AGENT_URL = "/api/agent/chat/stream";
 const MOCK_TICKET_ID = "t1";
 const IS_ADMIN = true;
 
@@ -1031,23 +1031,15 @@ export default function PlaygroundPage() {
     setExpandedEntry(String(botId));
     setIsStreaming(true);
 
-    const fullHistory = [...messages, userMsg].map((m) => ({
-      role: m.role === "bot" ? "assistant" : "user",
-      content: m.text,
-    }));
-
     const source = new SSE(AGENT_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       payload: JSON.stringify({
-        model: "botim-ai",
-        messages: fullHistory,
-        stream: true,
+        user_input: text,
         user_id: uid,
         ticket_id: MOCK_TICKET_ID,
         is_admin: IS_ADMIN,
         session_id: sessionId,
-        input_channel: ch,
       }),
       start: false,
     });
