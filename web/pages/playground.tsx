@@ -4,6 +4,7 @@ import { useRouter } from "next/router";
 import SaveAsScenarioModal from "../components/SaveAsScenarioModal";
 import type { Scenario, ScenarioTurn } from "../lib/scenarios";
 
+const VoiceGatewaySession = dynamic(() => import("../components/VoiceGatewaySession"), { ssr: false });
 const SipPhone = dynamic(() => import("../components/SipPhone"), { ssr: false });
 import {
   Accordion,
@@ -28,15 +29,11 @@ import { useDisclosure } from "@mantine/hooks";
 import { SSE } from "sse.js";
 import ReactMarkdown from "react-markdown";
 import Image from "next/image";
-import { LiveKitRoom, RoomAudioRenderer } from "@livekit/components-react";
 import { SCENARIO_CATALOG } from "../lib/scenarios";
-import { DataListener } from "../components/livekit/DataListener";
-import { TranscriptionListener } from "../components/livekit/TranscriptionListener";
 import BotimAnswerLogo from "/public/botim-answer-logo.svg";
 import ClockIcon from "/public/clock-stopwatch.svg";
 import SendIcon from "/public/send-icon.svg";
 import ChatIcon from "/public/chat-icon.svg";
-import VoiceIcon from "/public/voice-only-icon.svg";
 
 // ── Config ──────────────────────────────────────────────────────────────────
 const AGENT_URL = "/api/v1/agent/chat/stream";
@@ -756,19 +753,10 @@ export default function PlaygroundPage() {
   const [evaluation, setEvaluation] = useState<Evaluation>({ userSuccess: null, failureReason: null, notes: "" });
   const [saveAsScenarioOpen, { open: openSaveAsScenario, close: closeSaveAsScenario }] = useDisclosure(false);
 
-  const [isRecording, setIsRecording] = useState(false);
-  const [micError, setMicError] = useState<string | null>(null);
-  const [livekitToken, setLivekitToken] = useState<string | null>(null);
-  const [livekitUrl, setLivekitUrl] = useState("");
-
   const viewportRef = useRef<HTMLDivElement>(null);
   const sourceRef = useRef<InstanceType<typeof SSE> | null>(null);
-  const voiceTraceIdRef = useRef<number | null>(null);
-  const voiceUserMsgIdRef = useRef<number | null>(null);
-  const userUtteranceFinalizedRef = useRef(false);
   const lastVoiceUserTextRef = useRef<string>("🎤 Voice query");
   const callStartMsRef = useRef<number | null>(null);
-  // true after user utterance forwarded to doSend; cleared when agent responds
   const sipAgentConsumedRef = useRef(false);
   const userSpeechEndMsRef = useRef<number | null>(null);
   const firstResponseRecordedRef = useRef(false);
@@ -776,6 +764,7 @@ export default function PlaygroundPage() {
   const scriptedIndexRef = useRef(0);
   const lastStreamErroredRef = useRef(false);
   const wasStreamingRef = useRef(false);
+  const doSendRef = useRef<(text: string, uid: string, ch?: Channel) => void>(() => {});
 
   const [voiceMetrics, setVoiceMetrics] = useState<VoiceMetrics>({
     callDurationMs: null,
@@ -809,170 +798,60 @@ export default function PlaygroundPage() {
     openDrawer();
   };
 
-  const handleDataEvent = useCallback((parsed: any) => {
-    const type: string = parsed.event ?? "";
-    const ensureBotId = (): number => {
-      if (!voiceTraceIdRef.current) voiceTraceIdRef.current = Date.now() + 1;
-      return voiceTraceIdRef.current;
-    };
-    if (type === "graph") {
-      if (!parsed.mermaid) return;
-      const botId = ensureBotId();
-      setTraceEntries((prev) => {
-        const base = prev.some((e) => e.id === botId)
-          ? prev
-          : [
-              ...prev,
-              { id: botId, question: lastVoiceUserTextRef.current, mermaidCode: null, domain: null, traceItems: [] },
-            ];
-        return base.map((e) => (e.id === botId ? { ...e, mermaidCode: parsed.mermaid } : e));
-      });
-    } else if (type === "domain") {
-      if (!parsed.domain) return;
-      const botId = ensureBotId();
-      setTraceEntries((prev) => {
-        const base = prev.some((e) => e.id === botId)
-          ? prev
-          : [
-              ...prev,
-              { id: botId, question: lastVoiceUserTextRef.current, mermaidCode: null, domain: null, traceItems: [] },
-            ];
-        return base.map((e) => (e.id === botId ? { ...e, domain: parsed.domain } : e));
-      });
-    } else if (type === "node_end") {
-      if (!parsed.node) return;
-      const botId = ensureBotId();
-      setTraceEntries((prev) => {
-        const base = prev.some((e) => e.id === botId)
-          ? prev
-          : [
-              ...prev,
-              { id: botId, question: lastVoiceUserTextRef.current, mermaidCode: null, domain: null, traceItems: [] },
-            ];
-        return base.map((e) =>
-          e.id === botId
-            ? {
-                ...e,
-                traceItems: addNodeEnd(
-                  e.traceItems,
-                  parsed.node,
-                  parsed.duration_ms ?? 0,
-                  parsed.output,
-                  parsed.tools
-                ),
-              }
-            : e
-        );
-      });
-    } else if (type === "end" || type === "done") {
-      if (!voiceTraceIdRef.current) return;
-      const botId = voiceTraceIdRef.current;
-      setMessages((prev) => prev.map((m) => (m.id === botId ? { ...m, streaming: false } : m)));
-      if (parsed.domain)
-        setTraceEntries((prev) => prev.map((e) => (e.id === botId ? { ...e, domain: parsed.domain } : e)));
-      voiceTraceIdRef.current = null;
-      voiceUserMsgIdRef.current = null;
-      userUtteranceFinalizedRef.current = false;
-    }
-  }, []);
-
-  const handleTranscriptionSegment = useCallback((_id: string, text: string, isFinal: boolean, isAgent: boolean) => {
-    if (isAgent) {
-      // Track first response time after user finished speaking
-      if (!firstResponseRecordedRef.current && userSpeechEndMsRef.current) {
-        const firstResponseMs = Date.now() - userSpeechEndMsRef.current;
-        firstResponseRecordedRef.current = true;
-        setVoiceMetrics((prev) => ({ ...prev, firstResponseMs }));
-      }
-      if (!voiceTraceIdRef.current) voiceTraceIdRef.current = Date.now() + 1;
-      const botId = voiceTraceIdRef.current;
-      setMessages((prev) => {
-        const idx = prev.findIndex((m) => m.id === botId);
-        if (idx >= 0) {
-          const updated = [...prev];
-          updated[idx] = { ...updated[idx], text };
-          return updated;
-        }
-        return [
-          ...prev,
-          { id: botId, role: "bot", channel: "voice", time: formatTime(), text: text.trim(), streaming: true },
-        ];
-      });
+  const handleVoiceTranscript = useCallback((role: "user" | "bot", text: string, ch: Channel) => {
+    if (role === "user") {
+      userSpeechEndMsRef.current = Date.now();
+      firstResponseRecordedRef.current = false;
+      lastVoiceUserTextRef.current = text;
+      const uid = Date.now();
+      setMessages((prev) => [...prev, { id: uid, role: "user", channel: ch, time: formatTime(), text }]);
     } else {
-      if (!voiceUserMsgIdRef.current || userUtteranceFinalizedRef.current) {
-        voiceUserMsgIdRef.current = Date.now();
-        userUtteranceFinalizedRef.current = false;
+      if (!firstResponseRecordedRef.current && userSpeechEndMsRef.current) {
+        setVoiceMetrics((prev) => ({ ...prev, firstResponseMs: Date.now() - userSpeechEndMsRef.current! }));
+        firstResponseRecordedRef.current = true;
       }
-      const uid = voiceUserMsgIdRef.current!;
-      if (isFinal) {
-        lastVoiceUserTextRef.current = text;
-        userUtteranceFinalizedRef.current = true;
-        userSpeechEndMsRef.current = Date.now();
-        firstResponseRecordedRef.current = false;
-      }
-      setMessages((prev) => {
-        const idx = prev.findIndex((m) => m.id === uid);
-        if (idx >= 0) {
-          const updated = [...prev];
-          updated[idx] = { ...updated[idx], text };
-          return updated;
-        }
-        return [...prev, { id: uid, role: "user", channel: "voice", time: formatTime(), text: text.trim() }];
-      });
+      const botId = Date.now() + 1;
+      setMessages((prev) => [...prev, { id: botId, role: "bot", channel: ch, time: formatTime(), text }]);
     }
   }, []);
 
-  const stopRecording = () => {
-    if (voiceTraceIdRef.current) {
-      const botId = voiceTraceIdRef.current;
-      setMessages((prev) => prev.map((m) => (m.id === botId ? { ...m, streaming: false } : m)));
-      voiceTraceIdRef.current = null;
-    }
-    voiceUserMsgIdRef.current = null;
-    userUtteranceFinalizedRef.current = false;
-    // Compute call duration and drop-off from last trace step
-    const callDurationMs = callStartMsRef.current ? Date.now() - callStartMsRef.current : null;
+  const handleVoiceCallStart = useCallback(() => {
+    callStartMsRef.current = Date.now();
+    setVoiceMetrics({ callDurationMs: null, firstResponseMs: null, dropOffStep: null });
+  }, []);
+
+  const handleVoiceCallEnd = useCallback((durationMs: number) => {
     callStartMsRef.current = null;
     userSpeechEndMsRef.current = null;
     firstResponseRecordedRef.current = false;
-    setVoiceMetrics((prev) => {
-      const lastEntries = traceEntries;
-      const lastEntry = lastEntries[lastEntries.length - 1];
-      const lastItems = lastEntry?.traceItems ?? [];
-      const lastStep = lastItems[lastItems.length - 1];
-      return {
-        ...prev,
-        callDurationMs,
-        dropOffStep: lastStep ? lastStep.name : prev.dropOffStep,
-      };
-    });
-    setLivekitToken(null);
-    setIsRecording(false);
-    setMicError(null);
-  };
+    setVoiceMetrics((prev) => ({ ...prev, callDurationMs: durationMs || null }));
+  }, []);
 
-  const handleMicToggle = async () => {
-    if (isRecording) {
-      stopRecording();
-      return;
-    }
-    setMicError(null);
-    try {
-      const params = new URLSearchParams({ userId, sessionId, ticketId: MOCK_TICKET_ID });
-      const res = await fetch(`/api/v1/livekit/token?${params}`);
-      if (!res.ok) throw new Error("Token unavailable");
-      const data = await res.json();
-      const token = data.participantToken as string;
-      const url = ((data.serverUrl as string) ?? "").replace(/^http:/, "ws:").replace(/^https:/, "wss:");
-      setLivekitUrl(url);
-      setLivekitToken(token);
-      callStartMsRef.current = Date.now();
-      setVoiceMetrics({ callDurationMs: null, firstResponseMs: null, dropOffStep: null });
-      setIsRecording(true);
-    } catch (err) {
-      setMicError(err instanceof Error ? err.message : "Microphone connection failed");
-    }
-  };
+  const handleSipCallStart = useCallback(() => {
+    setVoiceMetrics({ callDurationMs: null, firstResponseMs: null, dropOffStep: null });
+  }, []);
+
+  const handleSipCallEnd = useCallback((durationMs: number) => {
+    setVoiceMetrics((prev) => ({ ...prev, callDurationMs: durationMs }));
+  }, []);
+
+  const handleSipTranscript = useCallback(
+    (role: "user" | "agent", text: string) => {
+      if (role === "user") {
+        sipAgentConsumedRef.current = true;
+        doSendRef.current(text, userId, "call");
+      } else {
+        if (!sipAgentConsumedRef.current) {
+          setMessages((prev) => [
+            ...prev,
+            { id: Date.now() + Math.random(), role: "bot", channel: "call", time: formatTime(), text } as Message,
+          ]);
+        }
+        sipAgentConsumedRef.current = false;
+      }
+    },
+    [userId]
+  );
 
   const persistSession = (msgs: Message[], entries: TraceEntry[], eval_: Evaluation) => {
     const m = computeMetrics(entries);
@@ -994,7 +873,6 @@ export default function PlaygroundPage() {
     if (messages.length > 0) persistSession(messages, traceEntries, evaluation);
     sourceRef.current?.close();
     sourceRef.current = null;
-    stopRecording();
     setIsStreaming(false);
     const newId = generateSessionId();
     setSessionId(newId);
@@ -1144,6 +1022,7 @@ export default function PlaygroundPage() {
     });
     source.stream();
   };
+  doSendRef.current = doSend;
 
   // ── Scripted-turn auto-replay (PRD §7) ────────────────────────────────────
   useEffect(() => {
@@ -1187,34 +1066,6 @@ export default function PlaygroundPage() {
     scriptedIndexRef.current = 0;
   };
 
-  const handleSipCallStart = () => {
-    setVoiceMetrics({ callDurationMs: null, firstResponseMs: null, dropOffStep: null });
-  };
-
-  const handleSipCallEnd = (durationMs: number) => {
-    setVoiceMetrics((prev) => ({ ...prev, callDurationMs: durationMs }));
-  };
-
-  const handleSipTranscript = (role: "user" | "agent", text: string) => {
-    if (role === "user") {
-      // Forward to agent API — same path as Chat, gives identical Timeline / Flow.
-      sipAgentConsumedRef.current = true;
-      doSend(text, userId, "call");
-    } else {
-      // Unsolicited agent messages (welcome greeting, farewell) arrive before the
-      // user has spoken, so sipAgentConsumedRef is false — show them directly.
-      // Regular per-turn responses are already shown by doSend's streaming bot
-      // message, so we skip them (sipAgentConsumedRef is true).
-      if (!sipAgentConsumedRef.current) {
-        setMessages((prev) => [
-          ...prev,
-          { id: Date.now() + Math.random(), role: "bot", channel: "call", time: formatTime(), text } as Message,
-        ]);
-      }
-      sipAgentConsumedRef.current = false;
-    }
-  };
-
   const handleSavedAsScenario = (scenario: Scenario, action: "view" | "run") => {
     if (action === "view") {
       router.push(`/scenarios?highlight=${encodeURIComponent(scenario.id)}`);
@@ -1224,7 +1075,6 @@ export default function PlaygroundPage() {
     if (messages.length > 0) persistSession(messages, traceEntries, evaluation);
     sourceRef.current?.close();
     sourceRef.current = null;
-    stopRecording();
     setIsStreaming(false);
     const newId = generateSessionId();
     setSessionId(newId);
@@ -1290,21 +1140,6 @@ export default function PlaygroundPage() {
 
   return (
     <>
-      {livekitToken && (
-        <LiveKitRoom
-          token={livekitToken}
-          serverUrl={livekitUrl}
-          connect
-          audio
-          onDisconnected={stopRecording}
-          style={{ display: "none" }}
-        >
-          <RoomAudioRenderer />
-          <DataListener onData={handleDataEvent} />
-          <TranscriptionListener onSegment={handleTranscriptionSegment} />
-        </LiveKitRoom>
-      )}
-
       <InsightDrawer item={selectedStep} opened={drawerOpen} onClose={closeDrawer} />
 
       <SaveAsScenarioModal
@@ -1521,36 +1356,13 @@ export default function PlaygroundPage() {
 
             {channel === "voice" && (
               <Box p={12} style={{ borderTop: "1px solid #E5E6EB" }}>
-                {micError && (
-                  <Text size="xs" c="red" mb={6}>
-                    {micError}
-                  </Text>
-                )}
-                {isRecording && (
-                  <Group gap={6} mb={8}>
-                    <Loader size="xs" type="dots" color="blue" />
-                    <Text size="xs" c="#86909C">
-                      Listening…
-                    </Text>
-                  </Group>
-                )}
-                <Group justify="center">
-                  <Button
-                    radius="xl"
-                    color={isRecording ? "red" : "blue"}
-                    variant={isRecording ? "filled" : "light"}
-                    leftSection={
-                      <Image
-                        src={VoiceIcon}
-                        alt="mic"
-                        style={{ filter: isRecording ? "brightness(0) invert(1)" : undefined }}
-                      />
-                    }
-                    onClick={handleMicToggle}
-                  >
-                    {isRecording ? "Stop Voice Session" : "Start Voice Session"}
-                  </Button>
-                </Group>
+                <VoiceGatewaySession
+                  mode="voice"
+                  onTranscript={(role, text) => handleVoiceTranscript(role, text, "voice")}
+                  onCallStart={handleVoiceCallStart}
+                  onCallEnd={handleVoiceCallEnd}
+                  sessionId={sessionId}
+                />
               </Box>
             )}
 
