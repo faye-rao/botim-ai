@@ -10,8 +10,8 @@ import json
 from pathlib import Path
 import sys
 
-from config import (
-    CORE42_API_KEY,
+from .config import (
+    EVAL_API_KEY,
     DATA_DIR,
     RUNS_DIR,
     llm_call,
@@ -60,7 +60,9 @@ def render_conversation(skeleton: dict, persona: dict) -> dict:
 
     # Use fixed text if provided (guardrail test cases)
     if all("fixed_user_text" in t for t in turns):
-        rendered = [{"turn": t["turn"], "user_text": t["fixed_user_text"]} for t in turns]
+        rendered = [
+            {"turn": t["turn"], "user_text": t["fixed_user_text"]} for t in turns
+        ]
         return {**skeleton, "persona_id": persona["id"], "rendered_turns": rendered}
 
     # Mix: some turns have fixed text, others need generation
@@ -80,7 +82,9 @@ def render_conversation(skeleton: dict, persona: dict) -> dict:
         return {**skeleton, "persona_id": persona["id"], "rendered_turns": rendered}
 
     user_texts = _llm_render(skeleton, persona)
-    rendered = [{"turn": t["turn"], "user_text": user_texts[i]} for i, t in enumerate(turns)]
+    rendered = [
+        {"turn": t["turn"], "user_text": user_texts[i]} for i, t in enumerate(turns)
+    ]
     return {**skeleton, "persona_id": persona["id"], "rendered_turns": rendered}
 
 
@@ -99,7 +103,9 @@ def _llm_render(skeleton: dict, persona: dict) -> list[str]:
         if match:
             result = json.loads(match.group())
         else:
-            raise ValueError(f"Could not parse LLM response as JSON array:\n{raw}") from err
+            raise ValueError(
+                f"Could not parse LLM response as JSON array:\n{raw}"
+            ) from err
 
     if not isinstance(result, list):
         raise TypeError(f"Expected JSON array, got: {type(result)}")
@@ -121,7 +127,9 @@ _TARGET_AGENT_SKELETONS: dict[str, set[str]] = {
 }
 
 
-def _get_output_path(skeletons_path: Path | None, output_path: Path | None, run_id: str | None) -> Path:
+def _get_output_path(
+    skeletons_path: Path | None, output_path: Path | None, run_id: str | None
+) -> Path:
     if output_path is not None:
         return output_path
     if run_id:
@@ -141,8 +149,11 @@ def generate_all(
     progress_fn=None,
 ) -> list[dict]:
     """Generate rendered conversations for all skeleton+persona combinations."""
-    if not CORE42_API_KEY:
-        print("ERROR: CORE42_API_KEY is not set. Export it before running generate.", file=sys.stderr)
+    if not EVAL_API_KEY:
+        print(
+            "ERROR: EVAL_API_KEY is not set. Export it before running generate.",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
     if skeletons_data is not None:
@@ -166,7 +177,9 @@ def generate_all(
         for pid in sk["persona_ids"]:
             persona = personas.get(pid)
             if not persona:
-                print(f"  WARNING: persona '{pid}' not found, skipping", file=sys.stderr)
+                print(
+                    f"  WARNING: persona '{pid}' not found, skipping", file=sys.stderr
+                )
                 continue
             conv_id = f"{sk['id']}-{pid}"
             count += 1
@@ -188,7 +201,9 @@ def generate_all(
                 if progress_fn:
                     progress_fn(f"Failed {conv_id}", count, total)
 
-    output_path.write_text(json.dumps(conversations, indent=2, ensure_ascii=False), encoding="utf-8")
+    output_path.write_text(
+        json.dumps(conversations, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
     if verbose:
         print(f"\nSaved {len(conversations)} conversations → {output_path}")
     return conversations

@@ -34,7 +34,7 @@ export interface TracesResult {
 }
 
 const LIMIT = 10;
-const langfuseHost = process.env.LANGFUSE_BASE_URL ?? "http://localhost:3000";
+const langfuseHost = process.env.LANGFUSE_BASE_URL || "http://localhost:3000";
 
 export function channelFromTags(tags: string[]): string {
   for (const tag of tags) {

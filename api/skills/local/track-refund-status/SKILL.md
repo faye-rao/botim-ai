@@ -4,7 +4,7 @@ description: "Handle failed order refund tracking requests. Triggered when a use
 allowed-tools: list_customer_orders, get_transaction, get_failure_details, check_refund_status, add_ticket_note, create_botim_ticket, route_to_main
 metadata:
   author: botim-platform
-  version: "2.0"
+  version: "2.1"
   domain: remittance
 ---
 

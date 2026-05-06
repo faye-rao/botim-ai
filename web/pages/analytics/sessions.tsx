@@ -244,7 +244,7 @@ export default function SessionsPage() {
     setStatusLoading(true);
     setStatusError(null);
     try {
-      const res = await fetch("/api/sessions/status");
+      const res = await fetch("/api/v1/sessions/status");
       if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);
       setStatusData(await res.json());
     } catch (e) {
@@ -267,7 +267,7 @@ export default function SessionsPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/sessions/list?user_id=${encodeURIComponent(uid)}`);
+      const res = await fetch(`/api/v1/sessions/list?user_id=${encodeURIComponent(uid)}`);
       if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);
       const data = await res.json();
       setSessions(Array.isArray(data) ? data : (data.sessions ?? []));
@@ -314,7 +314,7 @@ export default function SessionsPage() {
     openDrawer();
     try {
       const res = await fetch(
-        `/api/sessions/detail?session_id=${encodeURIComponent(session.session_id)}&user_id=${encodeURIComponent(userId)}`
+        `/api/v1/sessions/detail?session_id=${encodeURIComponent(session.session_id)}&user_id=${encodeURIComponent(userId)}`
       );
       if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);
       const data = await res.json();

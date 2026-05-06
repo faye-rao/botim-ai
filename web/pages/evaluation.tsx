@@ -310,7 +310,9 @@ export default function EvaluationPage() {
 
     // Open SSE stream — direct connection bypasses Next.js proxy buffering
     const evalBase = (process.env.NEXT_PUBLIC_EVAL_SERVICE_URL ?? "").replace(/\/$/, "");
-    const es = new EventSource(evalBase ? `${evalBase}/stream/${newRunId}` : `/evaluation/stream/${newRunId}`);
+    const es = new EventSource(
+      evalBase ? `${evalBase}/api/v1/eval/stream/${newRunId}` : `/api/v1/eval/stream/${newRunId}`
+    );
     esRef.current = es;
 
     es.onmessage = (event) => {

@@ -1,32 +1,21 @@
-"""
-FastAPI server for the Botim AI Functional Evaluation Framework.
-Wraps the CLI pipeline as HTTP + SSE endpoints for frontend integration.
-
-Run:
-    cd eval && uvicorn server:app --port 8001 --reload
-"""
-
 import asyncio
-from datetime import UTC, datetime
 import json
 import threading
 import traceback
+from datetime import UTC, datetime
 from typing import Any
 
-from config import DATA_DIR, RUNS_DIR
-from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response, StreamingResponse
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-app = FastAPI(title="Botim AI Evaluation Service")
+from ..eval.config import DATA_DIR, RUNS_DIR
+from ..eval.generate import generate_all
+from ..eval.metrics import calculate_all
+from ..eval.report import generate_report
+from ..eval.runner import run_all
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+router = APIRouter(prefix="/eval", tags=["evaluation"])
 
 # run_id -> {"queue": asyncio.Queue, "result": dict | None}
 _runs: dict[str, dict[str, Any]] = {}
@@ -48,13 +37,15 @@ class RunRequest(BaseModel):
 
 
 def _make_run_id() -> str:
-    return "eval-" + datetime.utcnow().strftime("%Y%m%d-%H%M%S")
+    return "eval-" + datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
 
 
 def _strip_samples(metrics: dict) -> dict:
     """Remove large samples arrays — safe to omit from SSE/API responses."""
     return {
-        key: {k: v for k, v in val.items() if k != "samples"} if isinstance(val, dict) else val
+        key: {k: v for k, v in val.items() if k != "samples"}
+        if isinstance(val, dict)
+        else val
         for key, val in metrics.items()
     }
 
@@ -75,14 +66,27 @@ def _run_pipeline(
 
     try:
         # ── Step 1: Generate ──────────────────────────────────────────────────
-        emit({"type": "step", "step": "generate", "message": "Generating conversations..."})
-        from generate import generate_all
+        emit(
+            {
+                "type": "step",
+                "step": "generate",
+                "message": "Generating conversations...",
+            }
+        )
 
         total_generated = [0]
 
         def gen_progress(msg: str, current: int, total: int) -> None:
             total_generated[0] = total
-            emit({"type": "progress", "step": "generate", "current": current, "total": total, "message": msg})
+            emit(
+                {
+                    "type": "progress",
+                    "step": "generate",
+                    "current": current,
+                    "total": total,
+                    "message": msg,
+                }
+            )
 
         conversations = generate_all(
             run_id=run_id,
@@ -94,11 +98,24 @@ def _run_pipeline(
         emit({"type": "step_done", "step": "generate", "count": len(conversations)})
 
         # ── Step 2: Run ───────────────────────────────────────────────────────
-        emit({"type": "step", "step": "run", "message": "Running conversations against API..."})
-        from runner import run_all
+        emit(
+            {
+                "type": "step",
+                "step": "run",
+                "message": "Running conversations against API...",
+            }
+        )
 
         def run_progress(msg: str, current: int, total: int) -> None:
-            emit({"type": "progress", "step": "run", "current": current, "total": total, "message": msg})
+            emit(
+                {
+                    "type": "progress",
+                    "step": "run",
+                    "current": current,
+                    "total": total,
+                    "message": msg,
+                }
+            )
 
         results = run_all(
             conversations=conversations,
@@ -110,11 +127,16 @@ def _run_pipeline(
 
         # ── Step 3: Metrics ───────────────────────────────────────────────────
         emit({"type": "step", "step": "metrics", "message": "Computing metrics..."})
-        from metrics import calculate_all
-        from report import generate_report
 
         def metrics_progress(name: str, pct: float) -> None:
-            emit({"type": "progress", "step": "metrics", "metric": name, "percentage": pct})
+            emit(
+                {
+                    "type": "progress",
+                    "step": "metrics",
+                    "metric": name,
+                    "percentage": pct,
+                }
+            )
 
         skeletons = (
             request.custom_skeletons
@@ -151,12 +173,7 @@ def _run_pipeline(
 # ── Routes ────────────────────────────────────────────────────────────────────
 
 
-@app.get("/health")
-async def health() -> dict:
-    return {"status": "ok"}
-
-
-@app.post("/run")
+@router.post("/run")
 async def start_run(request: RunRequest) -> dict:
     run_id = _make_run_id()
     loop = asyncio.get_event_loop()
@@ -172,7 +189,7 @@ async def start_run(request: RunRequest) -> dict:
     return {"run_id": run_id}
 
 
-@app.get("/stream/{run_id}")
+@router.get("/stream/{run_id}")
 async def stream_run(run_id: str) -> StreamingResponse:
     run = _runs.get(run_id)
     if not run:
@@ -193,7 +210,7 @@ async def stream_run(run_id: str) -> StreamingResponse:
     )
 
 
-@app.get("/results/{run_id}")
+@router.get("/results/{run_id}")
 async def get_results(run_id: str) -> dict:
     run = _runs.get(run_id)
     if run and run.get("result"):
@@ -239,6 +256,8 @@ async def list_runs() -> list:
         except Exception:
             import logging
 
-            logging.getLogger("uvicorn.error").warning("Failed to load metrics for run %s", run_dir.name)
+            logging.getLogger("uvicorn.error").warning(
+                "Failed to load metrics for run %s", run_dir.name
+            )
             continue
     return runs

@@ -384,7 +384,7 @@ export default function TracesPage({
     if (activeFromDate) q.fromDate = activeFromDate;
     if (activeToDate) q.toDate = activeToDate;
     try {
-      const res = await fetch(`/api/traces/list?${new URLSearchParams(q)}`);
+      const res = await fetch(`/api/v1/traces/list?${new URLSearchParams(q)}`);
       if (!res.ok) return;
       const data = await res.json();
       const freshTraces: TraceRow[] = excludeIds
@@ -434,7 +434,7 @@ export default function TracesPage({
     if (selectedIds.size === 0) return;
     setIsDeleting(true);
     try {
-      const res = await fetch("/api/traces/delete", {
+      const res = await fetch("/api/v1/traces/delete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ids: [...selectedIds] }),

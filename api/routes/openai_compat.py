@@ -43,7 +43,7 @@ from ..tracing.langfuse_setup import get_langfuse_handler
 # Import the compiled-graph accessor and resolve_payload from agent.py (single source of truth).
 from .agent import _get_graph, _resolve_payload, log_guardrail_blocked
 
-router = APIRouter(prefix="/v1", tags=["openai-compat"])
+router = APIRouter(tags=["openai-compat"])
 logger = logging.getLogger(__name__)
 
 _MODEL_NAME = "botim-ai"

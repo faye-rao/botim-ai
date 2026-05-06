@@ -6,7 +6,7 @@ import asyncio
 import base64
 from typing import Any
 
-from config import LANGFUSE_BASE_URL, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY
+from .config import LANGFUSE_BASE_URL, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY
 import httpx
 
 

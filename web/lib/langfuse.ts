@@ -1,4 +1,4 @@
-const BASE_URL = process.env.LANGFUSE_BASE_URL ?? "http://localhost:3000";
+const BASE_URL = process.env.LANGFUSE_BASE_URL || "http://localhost:3000";
 
 function authHeader() {
   const creds = Buffer.from(`${process.env.LANGFUSE_PUBLIC_KEY}:${process.env.LANGFUSE_SECRET_KEY}`).toString(

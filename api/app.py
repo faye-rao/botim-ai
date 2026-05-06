@@ -3,9 +3,14 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 import logging
 import os
+import asyncio
+import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
+
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 load_dotenv(Path(__file__).parent / ".env")
 
@@ -21,11 +26,9 @@ from .routes.livekit import router as livekit_router  # noqa: E402
 from .routes.langfuse_traces import router as langfuse_traces_router  # noqa: E402
 from .routes.guardrail import router as guardrail_router  # noqa: E402
 from .routes.openai_compat import router as openai_compat_router  # noqa: E402
+from .routes.eval import router as eval_router  # noqa: E402
 
 logger = logging.getLogger(__name__)
-
-logging.basicConfig(level=logging.DEBUG)
-logging.getLogger("opentelemetry.context").setLevel(logging.CRITICAL)
 
 
 @asynccontextmanager
@@ -59,13 +62,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(history_router, prefix="/api")
-app.include_router(agent_router, prefix="/api")
-app.include_router(livekit_router, prefix="/api")
-app.include_router(gras_router, prefix="/api")
-app.include_router(langfuse_traces_router, prefix="/api")
-app.include_router(guardrail_router, prefix="/api")
-app.include_router(openai_compat_router, prefix="/api")
+app.include_router(history_router, prefix="/api/v1")
+app.include_router(agent_router, prefix="/api/v1")
+app.include_router(livekit_router, prefix="/api/v1")
+app.include_router(gras_router, prefix="/api/v1")
+app.include_router(langfuse_traces_router, prefix="/api/v1")
+app.include_router(guardrail_router, prefix="/api/v1")
+app.include_router(openai_compat_router, prefix="/api/v1")
+app.include_router(eval_router, prefix="/api/v1")
 
 
 @app.get("/")
