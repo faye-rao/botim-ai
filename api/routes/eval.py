@@ -5,7 +5,7 @@ import traceback
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Response, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
@@ -221,7 +221,7 @@ async def get_results(run_id: str) -> dict:
     raise HTTPException(status_code=404, detail="Results not found")
 
 
-@app.get("/summary/{run_id}")
+@router.get("/summary/{run_id}")
 async def get_summary(run_id: str) -> Response:
     summary_path = RUNS_DIR / run_id / "summary.md"
     if not summary_path.exists():
@@ -232,7 +232,7 @@ async def get_summary(run_id: str) -> Response:
     )
 
 
-@app.get("/runs")
+@router.get("/runs")
 async def list_runs() -> list:
     runs = []
     if not RUNS_DIR.exists():
