@@ -141,6 +141,7 @@ def _get_output_path(
 
 def generate_all(
     skeletons_path: Path | None = None,
+    skeletons_data: list[dict] | None = None,
     output_path: Path | None = None,
     run_id: str | None = None,
     target_agent: str | None = None,
@@ -155,12 +156,16 @@ def generate_all(
         )
         sys.exit(1)
 
-    skeletons = load_skeletons(skeletons_path)
-    personas = load_personas()
+    if skeletons_data is not None:
+        # Custom skeletons passed directly — target_agent filter intentionally skipped
+        skeletons = skeletons_data
+    else:
+        skeletons = load_skeletons(skeletons_path)
+        allowed_ids = _TARGET_AGENT_SKELETONS.get(target_agent or "")
+        if allowed_ids:
+            skeletons = [sk for sk in skeletons if sk.get("id") in allowed_ids]
 
-    allowed_ids = _TARGET_AGENT_SKELETONS.get(target_agent or "")
-    if allowed_ids:
-        skeletons = [sk for sk in skeletons if sk.get("id") in allowed_ids]
+    personas = load_personas()
 
     output_path = _get_output_path(skeletons_path, output_path, run_id)
 

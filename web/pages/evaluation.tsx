@@ -12,6 +12,13 @@ import VoiceOnlyIcon from "/public/voice-only-icon.svg";
 import BothIcon from "/public/both-icon.svg";
 import MetricsCheckIcon from "/public/metrics-check-icon.svg";
 
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+
+import { SkeletonUpload } from "../components/SkeletonUpload";
+import { fetchEvalRuns, fetchEvalSummary, startEvalRun } from "../lib/evaluation";
+import type { EvalMetrics, MetricResult, ParsedSkeleton, RunSummary } from "../lib/evaluation";
+
 // ── Constants ─────────────────────────────────────────────────────────────────
 
 const METRICS = [
@@ -67,28 +74,6 @@ const METRIC_DISPLAY: Record<string, { label: string; higherIsBetter: boolean }>
 };
 
 // ── Types ─────────────────────────────────────────────────────────────────────
-
-interface MetricResult {
-  value: number | null;
-  percentage: number | null;
-  numerator?: number;
-  denominator?: number;
-  method?: string;
-  raw_score_avg?: number;
-  false_positive_rate?: number;
-  false_negative_rate?: number;
-}
-
-interface EvalMetrics {
-  [key: string]: MetricResult;
-}
-
-interface RunSummary {
-  run_id: string;
-  generated_at: string;
-  total_conversations: number;
-  metrics: EvalMetrics;
-}
 
 interface ProgressState {
   step: EvalStep | null;
@@ -247,6 +232,7 @@ export default function EvaluationPage() {
   const [selectedAgent, setSelectedAgent] = useState<string | null>(null);
   const [selectedMode, setSelectedMode] = useState<string | null>(null);
   const [selectedMetrics, setSelectedMetrics] = useState<string[]>([]);
+  const [customSkeletons, setCustomSkeletons] = useState<ParsedSkeleton[] | null>(null);
 
   // Run state
   const [isRunning, setIsRunning] = useState(false);
@@ -260,7 +246,11 @@ export default function EvaluationPage() {
   const [runs, setRuns] = useState<RunSummary[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
 
+  // Report summary
+  const [summary, setSummary] = useState<string | null>(null);
+
   const esRef = useRef<EventSource | null>(null);
+  const activeRunIdRef = useRef<string | null>(null);
 
   // ── Config helpers ──────────────────────────────────────────────────────────
 
@@ -272,10 +262,8 @@ export default function EvaluationPage() {
   useEffect(() => {
     if (view !== "History") return;
     setHistoryLoading(true);
-    fetch("/api/v1/eval/runs")
-      .then((r) => r.json())
-      .then((data) => setRuns(Array.isArray(data) ? data : []))
-      .catch(() => setRuns([]))
+    fetchEvalRuns()
+      .then((data) => setRuns(data))
       .finally(() => setHistoryLoading(false));
   }, [view]);
 
@@ -293,28 +281,26 @@ export default function EvaluationPage() {
     setIsRunning(true);
     setMetrics(null);
     setRunError(null);
+    setSummary(null);
     setCompletedSteps(new Set());
     setProgress({ step: null, current: 0, total: 0, message: "Starting..." });
     setView("Results");
 
     let newRunId: string;
     try {
-      const res = await fetch("/api/v1/eval/run", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          target_agent: selectedAgent,
-          test_mode: selectedMode,
-          metrics: selectedMetrics,
-        }),
+      const data = await startEvalRun({
+        target_agent: selectedAgent,
+        test_mode: selectedMode,
+        metrics: selectedMetrics,
+        custom_skeletons: customSkeletons ?? null,
       });
-      const data = await res.json();
-      if (!res.ok || !data.run_id) {
+      if (!data.run_id) {
         setRunError(data.error ?? "Failed to start evaluation");
         setIsRunning(false);
         return;
       }
       newRunId = data.run_id;
+      activeRunIdRef.current = newRunId;
       setRunId(newRunId);
     } catch {
       setRunError("Evaluation service unavailable");
@@ -322,8 +308,11 @@ export default function EvaluationPage() {
       return;
     }
 
-    // Open SSE stream
-    const es = new EventSource(`/api/v1/eval/stream/${newRunId}`);
+    // Open SSE stream — direct connection bypasses Next.js proxy buffering
+    const evalBase = (process.env.NEXT_PUBLIC_EVAL_SERVICE_URL ?? "").replace(/\/$/, "");
+    const es = new EventSource(
+      evalBase ? `${evalBase}/api/v1/eval/stream/${newRunId}` : `/api/v1/eval/stream/${newRunId}`
+    );
     esRef.current = es;
 
     es.onmessage = (event) => {
@@ -366,6 +355,9 @@ export default function EvaluationPage() {
         setIsRunning(false);
         setCompletedSteps(new Set(EVAL_STEPS));
         esRef.current?.close();
+        if (activeRunIdRef.current) {
+          fetchEvalSummary(activeRunIdRef.current).then(setSummary);
+        }
         break;
 
       case "error":
@@ -403,9 +395,15 @@ export default function EvaluationPage() {
       </Group>
 
       {/* ── Config View ── */}
-      {view === "Config" && (
-        <>
-          {/* Target Agent-Tool */}
+      <Box style={{ display: view === "Config" ? undefined : "none" }}>
+        {/* Custom skeleton upload — choose between custom file or default skeleton set */}
+        <SkeletonUpload
+          onLoaded={(skeletons) => setCustomSkeletons(skeletons)}
+          onCleared={() => setCustomSkeletons(null)}
+        />
+
+        {/* Target Agent-Tool — hidden when custom skeletons are loaded */}
+        {!customSkeletons && (
           <Stack gap={12}>
             <Text fw={500} fz={14} c="#1D2129">
               Target Agent-Tool
@@ -432,8 +430,10 @@ export default function EvaluationPage() {
               ))}
             </Group>
           </Stack>
+        )}
 
-          {/* Test Mode */}
+        {/* Test Mode — hidden when custom skeletons are loaded */}
+        {!customSkeletons && (
           <Stack gap={12}>
             <Text fw={500} fz={14} c="#1D2129">
               Test Mode
@@ -455,82 +455,108 @@ export default function EvaluationPage() {
               ))}
             </Group>
           </Stack>
+        )}
 
-          {/* Conversation count — eval runs all skeletons in the selected group */}
-          <Stack gap={8}>
-            <Text fw={500} fz={14} c="#1D2129">
-              Conversations
-            </Text>
-            <Card withBorder radius={10} px={16} py={12} style={{ borderColor: "#E5E6EB", background: "#F7F8FA" }}>
-              <Group justify="space-between" align="center">
-                <Stack gap={2}>
-                  <Text fz={13} fw={500} c="#1D2129">
-                    {selectedAgent === "Track Remittance Status"
-                      ? "4 conversations · SK-01 – SK-03"
-                      : selectedAgent === "FAQ"
-                        ? "2 conversations · SK-08 – SK-09"
-                        : selectedAgent === "Guardrail"
-                          ? "2 conversations · SK-12 – SK-13"
-                          : "13 conversations · SK-01 – SK-13"}
-                  </Text>
-                  <Text fz={11} c="#86909C">
-                    {selectedAgent === "Track Remittance Status"
-                      ? "3 skeletons × up to 2 personas each"
-                      : selectedAgent === "FAQ"
-                        ? "2 skeletons × 1 persona each"
-                        : selectedAgent === "Guardrail"
-                          ? "2 guardrail test skeletons"
-                          : "11 functional + 2 guardrail skeletons"}
-                  </Text>
-                </Stack>
-                <Badge color="blue" variant="light" size="sm">
-                  Fixed by skeleton set
-                </Badge>
-              </Group>
-            </Card>
-          </Stack>
+        {/* Conversation count */}
+        <Stack gap={8}>
+          <Text fw={500} fz={14} c="#1D2129">
+            Conversations
+          </Text>
+          <Card withBorder radius={10} px={16} py={12} style={{ borderColor: "#E5E6EB", background: "#F7F8FA" }}>
+            <Group justify="space-between" align="center">
+              {customSkeletons ? (
+                <>
+                  <Stack gap={2}>
+                    <Text fz={13} fw={500} c="#1D2129">
+                      {customSkeletons.reduce((acc, s) => acc + s.turns.length * s.persona_ids.length, 0)}{" "}
+                      conversations · {customSkeletons.length} custom{" "}
+                      {customSkeletons.length === 1 ? "scenario" : "scenarios"}
+                    </Text>
+                    <Text fz={11} c="#86909C">
+                      {customSkeletons.filter((s) => s.test_type === "functional").length} functional ·{" "}
+                      {customSkeletons.filter((s) => s.test_type === "guardrail").length} guardrail
+                    </Text>
+                  </Stack>
+                  <Badge color="green" variant="light" size="sm">
+                    Custom upload
+                  </Badge>
+                </>
+              ) : (
+                <>
+                  <Stack gap={2}>
+                    <Text fz={13} fw={500} c="#1D2129">
+                      {selectedAgent === "Track Remittance Status"
+                        ? "4 conversations · SK-01 – SK-03"
+                        : selectedAgent === "FAQ"
+                          ? "2 conversations · SK-08 – SK-09"
+                          : selectedAgent === "Guardrail"
+                            ? "2 conversations · SK-12 – SK-13"
+                            : "13 conversations · SK-01 – SK-13"}
+                    </Text>
+                    <Text fz={11} c="#86909C">
+                      {selectedAgent === "Track Remittance Status"
+                        ? "3 skeletons × up to 2 personas each"
+                        : selectedAgent === "FAQ"
+                          ? "2 skeletons × 1 persona each"
+                          : selectedAgent === "Guardrail"
+                            ? "2 guardrail test skeletons"
+                            : "11 functional + 2 guardrail skeletons"}
+                    </Text>
+                  </Stack>
+                  <Badge color="blue" variant="light" size="sm">
+                    Fixed by skeleton set
+                  </Badge>
+                </>
+              )}
+            </Group>
+          </Card>
+        </Stack>
 
-          {/* Metrics to Measure */}
-          <Stack gap={12}>
+        {/* Metrics to Measure */}
+        <Stack gap={12}>
+          <Group gap={8} align="center">
             <Text fw={500} fz={14} c="#1D2129">
               Metrics to Measure
             </Text>
-            <Box
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(4, 1fr)",
-                gap: 12,
-              }}
-            >
-              {METRICS.map((metric) => (
-                <SelectableCard
-                  key={metric.key}
-                  selected={selectedMetrics.includes(metric.key)}
-                  onClick={() => toggleMetric(metric.key)}
-                >
-                  <Group gap={10} wrap="nowrap" align="flex-start">
-                    <Image
-                      src={MetricsCheckIcon}
-                      alt="icon"
-                      width={18}
-                      height={18}
-                      style={{ flexShrink: 0, marginTop: 2 }}
-                    />
-                    <Stack gap={2} style={{ minWidth: 0 }}>
-                      <Text fw={500} fz={13} c="#1D2129">
-                        {metric.label}
-                      </Text>
-                      <Text fw={400} fz={11} c="#86909C">
-                        {metric.sublabel}
-                      </Text>
-                    </Stack>
-                  </Group>
-                </SelectableCard>
-              ))}
-            </Box>
-          </Stack>
-        </>
-      )}
+            <Text fz={11} c="#86909C">
+              Leave empty to run all
+            </Text>
+          </Group>
+          <Box
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(4, 1fr)",
+              gap: 12,
+            }}
+          >
+            {METRICS.map((metric) => (
+              <SelectableCard
+                key={metric.key}
+                selected={selectedMetrics.includes(metric.key)}
+                onClick={() => toggleMetric(metric.key)}
+              >
+                <Group gap={10} wrap="nowrap" align="flex-start">
+                  <Image
+                    src={MetricsCheckIcon}
+                    alt="icon"
+                    width={18}
+                    height={18}
+                    style={{ flexShrink: 0, marginTop: 2 }}
+                  />
+                  <Stack gap={2} style={{ minWidth: 0 }}>
+                    <Text fw={500} fz={13} c="#1D2129">
+                      {metric.label}
+                    </Text>
+                    <Text fw={400} fz={11} c="#86909C">
+                      {metric.sublabel}
+                    </Text>
+                  </Stack>
+                </Group>
+              </SelectableCard>
+            ))}
+          </Box>
+        </Stack>
+      </Box>
 
       {/* ── Results View ── */}
       {view === "Results" && (
@@ -665,6 +691,18 @@ export default function EvaluationPage() {
               </Box>
             </Stack>
           )}
+
+          {/* Full report */}
+          {summary && (
+            <Stack gap={0}>
+              <Divider />
+              <Card withBorder={false} px={0} py={16}>
+                <div className="eval-report">
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{summary}</ReactMarkdown>
+                </div>
+              </Card>
+            </Stack>
+          )}
         </Stack>
       )}
 
@@ -690,9 +728,11 @@ export default function EvaluationPage() {
               onClick={() => {
                 setRunId(run.run_id);
                 setMetrics(run.metrics);
+                setSummary(null);
                 setCompletedSteps(new Set(EVAL_STEPS));
                 setRunError(null);
                 setView("Results");
+                fetchEvalSummary(run.run_id).then(setSummary);
               }}
             />
           ))}
@@ -700,20 +740,19 @@ export default function EvaluationPage() {
       )}
 
       {/* ── Footer Button ── */}
-      {view === "Config" && (
-        <Button
-          pos="fixed"
-          bottom="5%"
-          right="2%"
-          color="#011EE6"
-          size="md"
-          radius={8}
-          loading={isRunning}
-          onClick={startEvaluation}
-        >
-          Start Evaluation
-        </Button>
-      )}
+      <Button
+        style={{ display: view === "Config" ? undefined : "none" }}
+        pos="fixed"
+        bottom="5%"
+        right="2%"
+        color="#011EE6"
+        size="md"
+        radius={8}
+        loading={isRunning}
+        onClick={startEvaluation}
+      >
+        Start Evaluation
+      </Button>
     </Stack>
   );
 }
