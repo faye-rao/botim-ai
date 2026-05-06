@@ -36,7 +36,7 @@ import SendIcon from "/public/send-icon.svg";
 import ChatIcon from "/public/chat-icon.svg";
 
 // ── Config ──────────────────────────────────────────────────────────────────
-const AGENT_URL = "/api/agent/chat/stream";
+const AGENT_URL = "/api/v1/agent/chat/stream";
 const MOCK_TICKET_ID = "t1";
 const IS_ADMIN = true;
 

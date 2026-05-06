@@ -218,7 +218,7 @@ export interface ListRulesParams {
 
 // ── Internal helpers ─────────────────────────────────────────────────────────
 
-const BASE = "/api/gras";
+const BASE = "/api/v1/gras";
 
 function buildQuery(params: Record<string, string | number | undefined | null>): string {
   const entries = Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== "");

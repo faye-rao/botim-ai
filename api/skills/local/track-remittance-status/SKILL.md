@@ -4,7 +4,7 @@ description: "Handle transfer status tracking and expedite requests. Triggered w
 allowed-tools: list_customer_orders, get_transaction, get_delivery_estimate, add_ticket_note, create_botim_ticket, log_resolved_botim_ticket, route_to_main
 metadata:
   author: botim-platform
-  version: "2.0"
+  version: "2.1"
   domain: remittance
 ---
 
@@ -64,10 +64,26 @@ When you receive `orderStatus` from `get_transaction`, translate it using this t
 - If `orderStatus` is `P` (In Progress) and within standard SLA window: reassure the customer this is a normal stage — strictly prohibited to escalate as a complaint
 - Use `get_delivery_estimate` if customer asks specifically when the money will arrive
 
-## AML Compliance Hold Routing (amlHoldFlag field)
+## AML Compliance Hold Routing
 
-- If `amlHoldFlag` is not `NORMAL` **and** `channelCode` is `MG`: guide customer to open the Botim App, tap "Proceed", and self-complete the compliance questionnaire. Do NOT escalate.
-- If `amlHoldFlag` is not `NORMAL` **and** `channelCode` is `BDO` or `IME`: immediately create a ticket via `create_botim_ticket` for human escalation.
+After calling `get_transaction`, check the response for AML-related fields and apply this logic:
+
+**Case 1: `amlActionUrl` is present in the response**
+
+- The customer must submit additional AML information to release the transfer.
+- ALWAYS surface the URL to the user as a clickable link with a brief instruction.
+- Use this exact phrasing: "Your transfer is on hold pending AML verification. Please tap this link to add the missing information so we can release your transfer: <amlActionUrl>"
+- Do NOT escalate. Do NOT call create_botim_ticket.
+
+**Case 2: `orderSubStatus` is `CRA` (or `amlHoldFlag` is `AML_HOLD`) but `amlActionUrl` is absent**
+
+- Compliance review is already in progress and no customer action is possible right now.
+- Tell the user: "The compliance review is already in progress — no action needed from you, please wait."
+- Do NOT escalate.
+
+**Case 3: `amlHoldFlag` is not `NORMAL` and `channelCode` is `BDO` or `IME`**
+
+- Immediately escalate via `create_botim_ticket` for human review.
 
 ## Trajectory (FOLLOW IN ORDER — DO NOT SKIP STEPS)
 
@@ -96,7 +112,7 @@ When you receive `orderStatus` from `get_transaction`, translate it using this t
 | `F` or `SF`  | Transfer has failed. Inform that a refund is triggered automatically. Do NOT escalate unless Mandatory Escalation conditions are met.     |
 | `WF` or `WC` | Transfer is pending refund. Inform that refund is being processed and advise on timeline (Wallet: instant; Bank/Card: 3–5 business days). |
 | `C`          | Transfer was cancelled. Ask if they need help with anything else.                                                                         |
-| `RS`         | Transfer is suspended — apply AML Compliance Hold Routing above.                                                                          |
+| `RS`         | Transfer is suspended — apply AML Compliance Hold Routing above (check amlActionUrl first).                                               |
 | `I`          | Transfer is initializing — advise customer to wait and check again shortly.                                                               |
 
 **Step 6 [ACTION]**: If any Mandatory Escalation condition is met:

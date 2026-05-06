@@ -272,7 +272,7 @@ export default function EvaluationPage() {
   useEffect(() => {
     if (view !== "History") return;
     setHistoryLoading(true);
-    fetch("/evaluation/runs")
+    fetch("/api/v1/eval/runs")
       .then((r) => r.json())
       .then((data) => setRuns(Array.isArray(data) ? data : []))
       .catch(() => setRuns([]))
@@ -299,7 +299,7 @@ export default function EvaluationPage() {
 
     let newRunId: string;
     try {
-      const res = await fetch("/evaluation/start", {
+      const res = await fetch("/api/v1/eval/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -323,7 +323,7 @@ export default function EvaluationPage() {
     }
 
     // Open SSE stream
-    const es = new EventSource(`/evaluation/stream/${newRunId}`);
+    const es = new EventSource(`/api/v1/eval/stream/${newRunId}`);
     esRef.current = es;
 
     es.onmessage = (event) => {

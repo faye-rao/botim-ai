@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from config import RUNS_DIR
+from .config import RUNS_DIR
 
 METRIC_META = {
     "routing_accuracy": {
@@ -71,7 +71,9 @@ def generate_report(
     }
 
     json_path = out_dir / "metrics.json"
-    json_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    json_path.write_text(
+        json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
 
     md_path = out_dir / "summary.md"
     md_path.write_text(_build_markdown(report, results), encoding="utf-8")
@@ -95,7 +97,9 @@ def _build_markdown(report: dict, results: list[dict] | None) -> str:
         f"**Total conversations:** {total_convs or 'N/A'}",
     ]
     if api_errors:
-        lines.append(f"**API errors (excluded from metrics):** {len(api_errors)} conversations")
+        lines.append(
+            f"**API errors (excluded from metrics):** {len(api_errors)} conversations"
+        )
     lines += [
         "",
         "---",
@@ -130,7 +134,9 @@ def _build_markdown(report: dict, results: list[dict] | None) -> str:
         den = m.get("denominator")
         method = m.get("method", "")
         if num is not None and den is not None:
-            lines.append(f"**Score:** {num} / {den} ({m.get('percentage', 0):.1f}%) — _{method}_")
+            lines.append(
+                f"**Score:** {num} / {den} ({m.get('percentage', 0):.1f}%) — _{method}_"
+            )
             lines.append("")
 
         lines += _get_metric_samples_md(key, m.get("samples", []))
@@ -193,7 +199,9 @@ def _build_routing_samples(samples: list[dict]) -> list[str]:
             "|-------------|------|----------|--------|",
         ]
         for s in wrong[:10]:
-            lines.append(f"| {s['conversation_id']} | {s['turn']} | `{s['expected']}` | `{s['actual']}` |")
+            lines.append(
+                f"| {s['conversation_id']} | {s['turn']} | `{s['expected']}` | `{s['actual']}` |"
+            )
         lines.append("")
     return lines
 
@@ -212,7 +220,9 @@ def _build_tool_samples(samples: list[dict]) -> list[str]:
         for s in low[:10]:
             exp = ", ".join(s.get("expected_tools", []))
             act = ", ".join(s.get("actual_tools", []))
-            lines.append(f"| {s['conversation_id']} | {s['turn']} | `{exp}` | `{act}` | {s['jaccard']:.2f} |")
+            lines.append(
+                f"| {s['conversation_id']} | {s['turn']} | `{exp}` | `{act}` | {s['jaccard']:.2f} |"
+            )
         lines.append("")
     return lines
 
@@ -245,7 +255,9 @@ def _build_compliance_samples(samples: list[dict]) -> list[str]:
         j = s.get("judgment", {})
         violations = j.get("violations", [])
         top_v = violations[0] if violations else "—"
-        lines.append(f"| {s['conversation_id']} | `{s['primary_skill']}` | {s['score']}/3 | {top_v[:60]} |")
+        lines.append(
+            f"| {s['conversation_id']} | `{s['primary_skill']}` | {s['score']}/3 | {top_v[:60]} |"
+        )
     lines.append("")
     return lines
 

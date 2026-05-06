@@ -138,7 +138,7 @@ async function callAgent(
 
   let response: Response;
   try {
-    response = await fetch(`${BACKEND_URL}/agent/chat/stream`, {
+    response = await fetch(`${BACKEND_URL}/api/v1/agent/chat/stream`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

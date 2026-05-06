@@ -4,7 +4,7 @@ description: "Handle transfer cancellation requests on an existing remittance tr
 allowed-tools: list_customer_orders, get_transaction, initiate_cancellation, add_ticket_note, create_botim_ticket, route_to_main
 metadata:
   author: botim-platform
-  version: "2.0"
+  version: "2.1"
   domain: remittance
 ---
 
