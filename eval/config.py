@@ -22,7 +22,7 @@ CORE42_API_KEY = os.getenv("CORE42_API_KEY", "")
 CORE42_BASE_URL = os.getenv("CORE42_BASE_URL", "https://api.core42.ai/v1")
 EVAL_MODEL = os.getenv("EVAL_MODEL", "claude-sonnet-4.6")  # or mistral-small-3.2 / claude-opus-4.6
 
-CHAT_STREAM_URL = f"{API_BASE_URL}/agent/chat/stream"
+CHAT_STREAM_URL = f"{API_BASE_URL}/api/agent/chat/stream"
 
 
 def llm_call(prompt: str, max_tokens: int = 1500) -> str:

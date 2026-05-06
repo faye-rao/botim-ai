@@ -35,3 +35,69 @@
   color: #ffffff;
   font-weight: 500;
 }
+
+/* Evaluation report markdown */
+.eval-report {
+  font-size: 13px;
+  line-height: 1.6;
+  color: #1d2129;
+}
+.eval-report h1 {
+  font-size: 18px;
+  font-weight: 600;
+  margin: 0 0 12px;
+}
+.eval-report h2 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 20px 0 8px;
+  color: #1d2129;
+}
+.eval-report h3 {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 16px 0 6px;
+  color: #1d2129;
+}
+.eval-report p {
+  margin: 0 0 8px;
+}
+.eval-report hr {
+  border: none;
+  border-top: 1px solid #e5e6eb;
+  margin: 16px 0;
+}
+.eval-report code {
+  font-family: monospace;
+  font-size: 12px;
+  background: #f1f3f5;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.eval-report table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  margin-bottom: 12px;
+}
+.eval-report th,
+.eval-report td {
+  text-align: left;
+  padding: 6px 10px;
+  border: 1px solid #e5e6eb;
+}
+.eval-report th {
+  background: #f7f8fa;
+  font-weight: 600;
+  color: #4b5563;
+}
+.eval-report tr:hover td {
+  background: #f7f8fa;
+}
+.eval-report ul {
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+.eval-report li {
+  margin-bottom: 2px;
+}

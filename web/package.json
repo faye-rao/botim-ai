@@ -25,7 +25,9 @@
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "react-markdown": "^10.1.0",
-    "sse.js": "^2.8.0"
+    "remark-gfm": "^4.0.1",
+    "sse.js": "^2.8.0",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@types/node": "24.3.3",

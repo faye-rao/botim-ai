@@ -16,7 +16,7 @@ from typing import Any
 from config import DATA_DIR, RUNS_DIR
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
 
 app = FastAPI(title="Botim AI Evaluation Service")
@@ -41,6 +41,7 @@ class RunRequest(BaseModel):
     sample_size: int = 100
     metrics: list[str] = []
     skip_llm: bool = False
+    custom_skeletons: list[dict] | None = None
 
 
 # ── Pipeline ──────────────────────────────────────────────────────────────────
@@ -84,7 +85,11 @@ def _run_pipeline(
             emit({"type": "progress", "step": "generate", "current": current, "total": total, "message": msg})
 
         conversations = generate_all(
-            run_id=run_id, target_agent=request.target_agent, verbose=False, progress_fn=gen_progress
+            run_id=run_id,
+            target_agent=request.target_agent,
+            skeletons_data=request.custom_skeletons,
+            verbose=False,
+            progress_fn=gen_progress,
         )
         emit({"type": "step_done", "step": "generate", "count": len(conversations)})
 
@@ -111,7 +116,11 @@ def _run_pipeline(
         def metrics_progress(name: str, pct: float) -> None:
             emit({"type": "progress", "step": "metrics", "metric": name, "percentage": pct})
 
-        skeletons = json.loads((DATA_DIR / "skeletons.json").read_text(encoding="utf-8"))
+        skeletons = (
+            request.custom_skeletons
+            if request.custom_skeletons is not None
+            else json.loads((DATA_DIR / "skeletons.json").read_text(encoding="utf-8"))
+        )
         all_metrics = calculate_all(
             results=results,
             skeletons=skeletons,
@@ -193,6 +202,17 @@ async def get_results(run_id: str) -> dict:
     if metrics_path.exists():
         return json.loads(metrics_path.read_text(encoding="utf-8"))
     raise HTTPException(status_code=404, detail="Results not found")
+
+
+@app.get("/summary/{run_id}")
+async def get_summary(run_id: str) -> Response:
+    summary_path = RUNS_DIR / run_id / "summary.md"
+    if not summary_path.exists():
+        raise HTTPException(status_code=404, detail="Summary not found")
+    return Response(
+        content=summary_path.read_text(encoding="utf-8"),
+        media_type="text/plain; charset=utf-8",
+    )
 
 
 @app.get("/runs")
