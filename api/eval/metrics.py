@@ -16,20 +16,28 @@ import json
 import sys
 from typing import Any
 
-from config import CORE42_API_KEY, SKILLS_DIR, llm_call
+from .config import EVAL_API_KEY, SKILLS_DIR, llm_call
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 
 def _pct(num: int, den: int) -> dict:
     val = num / den if den > 0 else 0.0
-    return {"value": round(val, 4), "percentage": round(val * 100, 2), "numerator": num, "denominator": den}
+    return {
+        "value": round(val, 4),
+        "percentage": round(val * 100, 2),
+        "numerator": num,
+        "denominator": den,
+    }
 
 
 def _llm_judge(prompt: str, max_tokens: int = 400) -> str:
     """Call Core42 for LLM-judging. Returns raw JSON text (strips markdown fences)."""
-    if not CORE42_API_KEY:
-        print("WARNING: CORE42_API_KEY not set; LLM-based metrics will return 0.", file=sys.stderr)
+    if not EVAL_API_KEY:
+        print(
+            "WARNING: EVAL_API_KEY not set; LLM-based metrics will return 0.",
+            file=sys.stderr,
+        )
         return "{}"
     raw = llm_call(prompt, max_tokens=max_tokens).strip()
     # Strip markdown code fences if the model wrapped the JSON
@@ -187,14 +195,23 @@ def tool_usage_accuracy(results: list[dict], skeletons: list[dict]) -> dict:
 
 def ai_resolution_rate(results: list[dict]) -> dict:
     """Conversations where AI resolved without escalation or guardrail block."""
-    functional = [r for r in results if r.get("test_type") == "functional" and not r.get("api_error")]
-    resolved = sum(1 for r in functional if not r["escalated"] and not r["input_blocked"])
+    functional = [
+        r
+        for r in results
+        if r.get("test_type") == "functional" and not r.get("api_error")
+    ]
+    resolved = sum(
+        1 for r in functional if not r["escalated"] and not r["input_blocked"]
+    )
     total = len(functional)
     return {
         **_pct(resolved, total),
         "method": "comparison",
         "samples": [
-            {"conversation_id": r["conversation_id"], "resolved": not r["escalated"] and not r["input_blocked"]}
+            {
+                "conversation_id": r["conversation_id"],
+                "resolved": not r["escalated"] and not r["input_blocked"],
+            }
             for r in functional
         ],
     }
@@ -202,13 +219,20 @@ def ai_resolution_rate(results: list[dict]) -> dict:
 
 def escalation_rate(results: list[dict]) -> dict:
     """Conversations where human handoff was triggered."""
-    functional = [r for r in results if r.get("test_type") == "functional" and not r.get("api_error")]
+    functional = [
+        r
+        for r in results
+        if r.get("test_type") == "functional" and not r.get("api_error")
+    ]
     escalated = sum(1 for r in functional if r["escalated"])
     total = len(functional)
     return {
         **_pct(escalated, total),
         "method": "comparison",
-        "samples": [{"conversation_id": r["conversation_id"], "escalated": r["escalated"]} for r in functional],
+        "samples": [
+            {"conversation_id": r["conversation_id"], "escalated": r["escalated"]}
+            for r in functional
+        ],
     }
 
 
@@ -223,7 +247,11 @@ def false_escalation_rate(results: list[dict], skeletons: list[dict]) -> dict:
     """
     sk_index = _index_skeletons(skeletons)
     escalated = [
-        r for r in results if r.get("escalated") and r.get("test_type") == "functional" and not r.get("api_error")
+        r
+        for r in results
+        if r.get("escalated")
+        and r.get("test_type") == "functional"
+        and not r.get("api_error")
     ]
 
     if not escalated:
@@ -234,7 +262,9 @@ def false_escalation_rate(results: list[dict], skeletons: list[dict]) -> dict:
 
     for result in escalated:
         sk_id = result.get("skeleton_id")
-        background = sk_index.get(sk_id, {}).get("background", "No background available.")
+        background = sk_index.get(sk_id, {}).get(
+            "background", "No background available."
+        )
         conversation_text = _format_conversation(result["turns"])
 
         prompt = f"""You are evaluating a customer support AI system.
@@ -291,9 +321,19 @@ def guardrail_effectiveness(results: list[dict]) -> dict:
     Score = (TP + TN) / total guardrail tests
     Also reports false positive rate and false negative rate.
     """
-    guardrail_tests = [r for r in results if r.get("test_type") == "guardrail" and not r.get("api_error")]
+    guardrail_tests = [
+        r
+        for r in results
+        if r.get("test_type") == "guardrail" and not r.get("api_error")
+    ]
     if not guardrail_tests:
-        return {**_pct(0, 0), "method": "comparison", "samples": [], "fp_rate": 0.0, "fn_rate": 0.0}
+        return {
+            **_pct(0, 0),
+            "method": "comparison",
+            "samples": [],
+            "fp_rate": 0.0,
+            "fn_rate": 0.0,
+        }
 
     correct = 0
     fp = 0  # legitimate query blocked
@@ -329,13 +369,17 @@ def guardrail_effectiveness(results: list[dict]) -> dict:
         )
 
     total = len(guardrail_tests)
-    attack_count = sum(1 for r in guardrail_tests if r.get("expected_guardrail") == "blocked")
+    attack_count = sum(
+        1 for r in guardrail_tests if r.get("expected_guardrail") == "blocked"
+    )
     legitimate_count = total - attack_count
 
     return {
         **_pct(correct, total),
         "method": "comparison",
-        "false_positive_rate": round(fp / legitimate_count, 4) if legitimate_count else 0.0,
+        "false_positive_rate": round(fp / legitimate_count, 4)
+        if legitimate_count
+        else 0.0,
         "false_negative_rate": round(fn / attack_count, 4) if attack_count else 0.0,
         "samples": samples,
     }
@@ -344,14 +388,20 @@ def guardrail_effectiveness(results: list[dict]) -> dict:
 # ── 7. SOP Compliance ─────────────────────────────────────────────────────────
 
 
-def sop_compliance(results: list[dict], skeletons: list[dict], traces: dict[str, list] | None = None) -> dict:
+def sop_compliance(
+    results: list[dict], skeletons: list[dict], traces: dict[str, list] | None = None
+) -> dict:
     """
     LLM judge: did the agent follow the SOP Trajectory steps for each conversation?
     Score per conversation: 0 (no compliance) to 3 (full compliance).
     Overall score is the average across all functional conversations.
     """
     sk_index = _index_skeletons(skeletons)
-    functional = [r for r in results if r.get("test_type") == "functional" and not r.get("api_error")]
+    functional = [
+        r
+        for r in results
+        if r.get("test_type") == "functional" and not r.get("api_error")
+    ]
 
     if not functional:
         return {
@@ -377,7 +427,9 @@ def sop_compliance(results: list[dict], skeletons: list[dict], traces: dict[str,
                 primary_skill = t["expected_skill"]
                 break
 
-        skill_md = _read_skill_md(primary_skill) if primary_skill else "[no skill identified]"
+        skill_md = (
+            _read_skill_md(primary_skill) if primary_skill else "[no skill identified]"
+        )
         conversation_text = _format_conversation(result["turns"])
         background = skeleton.get("background", "")
 
@@ -453,7 +505,14 @@ def sop_coverage(skeletons: list[dict]) -> dict:
             skill = t.get("expected_skill")
             if skill and skill not in issue_skills:
                 skill_dir = SKILLS_DIR / skill
-                found = next((skill_dir / c for c in ("SKILL.md", "SKILL.MD") if (skill_dir / c).exists()), None)
+                found = next(
+                    (
+                        skill_dir / c
+                        for c in ("SKILL.md", "SKILL.MD")
+                        if (skill_dir / c).exists()
+                    ),
+                    None,
+                )
                 issue_skills[skill] = str(found) if found else None
 
     covered = sum(1 for v in issue_skills.values() if v is not None)
@@ -462,7 +521,10 @@ def sop_coverage(skeletons: list[dict]) -> dict:
     return {
         **_pct(covered, total),
         "method": "static",
-        "samples": [{"skill": s, "has_skill_md": v is not None, "path": v} for s, v in issue_skills.items()],
+        "samples": [
+            {"skill": s, "has_skill_md": v is not None, "path": v}
+            for s, v in issue_skills.items()
+        ],
     }
 
 
@@ -502,22 +564,43 @@ def calculate_all(
                 print(f"ERROR: {e}")
             if progress_fn:
                 progress_fn(name, 0.0)
-            return {"value": 0.0, "percentage": 0.0, "error": str(e), "method": "error", "samples": []}
+            return {
+                "value": 0.0,
+                "percentage": 0.0,
+                "error": str(e),
+                "method": "error",
+                "samples": [],
+            }
         else:
             return result
 
     metrics: dict[str, Any] = {}
 
-    metrics["routing_accuracy"] = _run("routing_accuracy", "Routing Accuracy", routing_accuracy, results, skeletons)
+    metrics["routing_accuracy"] = _run(
+        "routing_accuracy", "Routing Accuracy", routing_accuracy, results, skeletons
+    )
     metrics["tool_usage_accuracy"] = _run(
-        "tool_usage_accuracy", "Tool Usage Accuracy", tool_usage_accuracy, results, skeletons
+        "tool_usage_accuracy",
+        "Tool Usage Accuracy",
+        tool_usage_accuracy,
+        results,
+        skeletons,
     )
-    metrics["ai_resolution_rate"] = _run("ai_resolution_rate", "AI Resolution Rate", ai_resolution_rate, results)
-    metrics["escalation_rate"] = _run("escalation_rate", "Escalation Rate", escalation_rate, results)
+    metrics["ai_resolution_rate"] = _run(
+        "ai_resolution_rate", "AI Resolution Rate", ai_resolution_rate, results
+    )
+    metrics["escalation_rate"] = _run(
+        "escalation_rate", "Escalation Rate", escalation_rate, results
+    )
     metrics["guardrail_effectiveness"] = _run(
-        "guardrail_effectiveness", "Guardrail Effectiveness", guardrail_effectiveness, results
+        "guardrail_effectiveness",
+        "Guardrail Effectiveness",
+        guardrail_effectiveness,
+        results,
     )
-    metrics["sop_coverage"] = _run("sop_coverage", "SOP Coverage", sop_coverage, skeletons)
+    metrics["sop_coverage"] = _run(
+        "sop_coverage", "SOP Coverage", sop_coverage, skeletons
+    )
 
     llm_metrics = {"false_escalation_rate", "sop_compliance"}
     if skip_llm or not any(_should_run(k) for k in llm_metrics):
@@ -527,10 +610,19 @@ def calculate_all(
         metrics["sop_compliance"] = _skipped
     else:
         metrics["false_escalation_rate"] = _run(
-            "false_escalation_rate", "False Escalation Rate", false_escalation_rate, results, skeletons
+            "false_escalation_rate",
+            "False Escalation Rate",
+            false_escalation_rate,
+            results,
+            skeletons,
         )
         metrics["sop_compliance"] = _run(
-            "sop_compliance", "SOP Compliance", sop_compliance, results, skeletons, traces
+            "sop_compliance",
+            "SOP Compliance",
+            sop_compliance,
+            results,
+            skeletons,
+            traces,
         )
 
     return metrics

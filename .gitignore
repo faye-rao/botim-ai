@@ -103,3 +103,5 @@ mcp_tools
 resources/
 eval/data/runs/
 docs/
+
+/db-design

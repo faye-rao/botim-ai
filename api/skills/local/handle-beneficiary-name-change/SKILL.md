@@ -4,7 +4,7 @@ description: "Handle recipient name change requests on existing remittance. Exec
 allowed-tools: list_customer_orders, get_transaction, request_name_change, add_ticket_note, create_botim_ticket, log_resolved_botim_ticket, route_to_main
 metadata:
   author: botim-platform
-  version: "3.0"
+  version: "3.1"
   domain: remittance
 ---
 

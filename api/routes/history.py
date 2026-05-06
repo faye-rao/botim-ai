@@ -139,7 +139,7 @@ def _is_valid_thread(thread_id: str, user_id: str) -> bool:
     return False
 
 
-LANGFUSE_BASE_URL = os.getenv("LANGFUSE_BASE_URL", "http://localhost:3000")
+LANGFUSE_BASE_URL = os.getenv("LANGFUSE_BASE_URL") or "http://localhost:3000"
 LANGFUSE_PUBLIC_KEY = os.getenv("LANGFUSE_PUBLIC_KEY", "")
 LANGFUSE_SECRET_KEY = os.getenv("LANGFUSE_SECRET_KEY", "")
 SESSION_TIMEOUT_MINUTES = 30
@@ -230,7 +230,7 @@ async def _list_sessions_memory(user_id: str, checkpointer) -> "SessionListRespo
 # ── Endpoints ──────────────────────────────────────────────────────────────────
 
 
-@router.get("", response_model=SessionListResponse)
+@router.get("/list", response_model=SessionListResponse)
 async def list_sessions(user_id: str):
     """
     Returns the latest checkpoint per session for the given user.

@@ -39,7 +39,7 @@ import ChatIcon from "/public/chat-icon.svg";
 import VoiceIcon from "/public/voice-only-icon.svg";
 
 // ── Config ──────────────────────────────────────────────────────────────────
-const AGENT_URL = "/api/agent/chat/stream";
+const AGENT_URL = "/api/v1/agent/chat/stream";
 const MOCK_TICKET_ID = "t1";
 const IS_ADMIN = true;
 
@@ -959,7 +959,7 @@ export default function PlaygroundPage() {
     setMicError(null);
     try {
       const params = new URLSearchParams({ userId, sessionId, ticketId: MOCK_TICKET_ID });
-      const res = await fetch(`/api/livekit/token?${params}`);
+      const res = await fetch(`/api/v1/livekit/token?${params}`);
       if (!res.ok) throw new Error("Token unavailable");
       const data = await res.json();
       const token = data.participantToken as string;

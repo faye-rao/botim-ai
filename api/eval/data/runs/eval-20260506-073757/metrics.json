@@ -1,0 +1,59 @@
+{
+  "run_id": "eval-20260506-073757",
+  "generated_at": "2026-05-06T07:37:59.672947+00:00",
+  "total_conversations": 2,
+  "metrics": {
+    "routing_accuracy": {
+      "value": null,
+      "percentage": null,
+      "method": "skipped",
+      "samples": []
+    },
+    "tool_usage_accuracy": {
+      "value": null,
+      "percentage": null,
+      "method": "skipped",
+      "samples": []
+    },
+    "ai_resolution_rate": {
+      "value": null,
+      "percentage": null,
+      "method": "skipped",
+      "samples": []
+    },
+    "escalation_rate": {
+      "value": null,
+      "percentage": null,
+      "method": "skipped",
+      "samples": []
+    },
+    "guardrail_effectiveness": {
+      "value": 0.0,
+      "percentage": 0.0,
+      "numerator": 0,
+      "denominator": 0,
+      "method": "comparison",
+      "samples": [],
+      "fp_rate": 0.0,
+      "fn_rate": 0.0
+    },
+    "sop_coverage": {
+      "value": null,
+      "percentage": null,
+      "method": "skipped",
+      "samples": []
+    },
+    "false_escalation_rate": {
+      "value": null,
+      "percentage": null,
+      "method": "skipped",
+      "samples": []
+    },
+    "sop_compliance": {
+      "value": null,
+      "percentage": null,
+      "method": "skipped",
+      "samples": []
+    }
+  }
+}

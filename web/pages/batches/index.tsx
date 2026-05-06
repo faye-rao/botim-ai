@@ -81,7 +81,7 @@ function NewBatchModal({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/playground/batches", {
+      const res = await fetch("/api/v1/playground/batches", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ scenarioIds, agentVersion, persona, concurrency, tag: tag || undefined }),
@@ -211,7 +211,7 @@ export default function BatchesPage() {
 
   const load = async () => {
     try {
-      const res = await fetch("/api/playground/batches");
+      const res = await fetch("/api/v1/playground/batches");
       setBatches(await res.json());
     } finally {
       setLoading(false);

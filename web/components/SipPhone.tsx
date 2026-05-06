@@ -110,7 +110,7 @@ export default function SipPhone({ onCallStart, onCallEnd, onTranscript, onTrace
   useEffect(() => {
     let cancelled = false;
 
-    fetch("/api/sip/credentials")
+    fetch("/api/v1/sip/credentials")
       .then((r) => r.json() as Promise<SipCredentialsResponse>)
       .then((data) => {
         if (cancelled) return;
@@ -358,7 +358,7 @@ export default function SipPhone({ onCallStart, onCallEnd, onTranscript, onTrace
     closeSSE();
     const params = new URLSearchParams({ sip_call_id: callId });
     if (sessionId) params.set("session_id", sessionId);
-    const es = new EventSource(`/api/sip/stream?${params}`);
+    const es = new EventSource(`/api/v1/sip/stream?${params}`);
     sseRef.current = es;
 
     es.onmessage = (e) => {

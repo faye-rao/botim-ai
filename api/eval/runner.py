@@ -12,7 +12,7 @@ from pathlib import Path
 import sys
 import uuid
 
-from config import API_BASE_URL, CHAT_STREAM_URL, RUNS_DIR
+from .config import API_BASE_URL, CHAT_STREAM_URL, RUNS_DIR
 import httpx
 
 
@@ -20,7 +20,7 @@ async def check_api_health() -> bool:
     """Return True if the AOP API is reachable."""
     try:
         async with httpx.AsyncClient(timeout=5.0) as client:
-            r = await client.get(f"{API_BASE_URL}/health")
+            r = await client.get(f"{API_BASE_URL}/")
             return r.status_code < httpx.codes.INTERNAL_SERVER_ERROR
     except Exception:
         return False
@@ -67,12 +67,18 @@ async def _parse_sse_stream(response: httpx.Response, turn_result: dict) -> dict
 
             _handle_sse_event(event_type, data, turn_result, full_response)
 
-    turn_result["agent_response"] = turn_result["agent_response"] or "".join(full_response)
-    turn_result["duration_ms"] = round(asyncio.get_event_loop().time() * 1000 - start_ms)
+    turn_result["agent_response"] = turn_result["agent_response"] or "".join(
+        full_response
+    )
+    turn_result["duration_ms"] = round(
+        asyncio.get_event_loop().time() * 1000 - start_ms
+    )
     return turn_result
 
 
-def _handle_sse_event(event_type: str, data: dict, turn_result: dict, full_response: list[str]) -> None:
+def _handle_sse_event(
+    event_type: str, data: dict, turn_result: dict, full_response: list[str]
+) -> None:
     if event_type == "token":
         full_response.append(data.get("token", ""))
 
@@ -83,9 +89,13 @@ def _handle_sse_event(event_type: str, data: dict, turn_result: dict, full_respo
 
     elif event_type == "node_end":
         for tc in data.get("tool_calls", []):
-            turn_result["tool_calls"].append({"tool": tc.get("tool"), "args": tc.get("args", {})})
+            turn_result["tool_calls"].append(
+                {"tool": tc.get("tool"), "args": tc.get("args", {})}
+            )
         for tr in data.get("tools", []):
-            turn_result["tool_results"].append({"tool": tr.get("tool"), "result": tr.get("result", "")})
+            turn_result["tool_results"].append(
+                {"tool": tr.get("tool"), "result": tr.get("result", "")}
+            )
 
     elif event_type == "interrupt":
         turn_result["escalated"] = True
@@ -136,7 +146,9 @@ async def run_conversation(conversation: dict, timeout: float = 60.0) -> dict:
             }
 
             try:
-                async with client.stream("POST", CHAT_STREAM_URL, json=payload) as response:
+                async with client.stream(
+                    "POST", CHAT_STREAM_URL, json=payload
+                ) as response:
                     response.raise_for_status()
                     await _parse_sse_stream(response, tr)
             except httpx.HTTPStatusError as e:
@@ -217,7 +229,9 @@ async def run_all_async(
 
     if output_path:
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
+        output_path.write_text(
+            json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
         if verbose:
             print(f"\nSaved {len(results)} results → {output_path}")
 
@@ -238,5 +252,10 @@ def run_all(
         output_path = out_dir / "raw_results.json"
 
     return asyncio.run(
-        run_all_async(conversations, output_path=output_path, verbose=verbose, progress_fn=progress_fn)
+        run_all_async(
+            conversations,
+            output_path=output_path,
+            verbose=verbose,
+            progress_fn=progress_fn,
+        )
     )

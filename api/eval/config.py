@@ -2,27 +2,29 @@ import os
 from pathlib import Path
 import sys
 
-from dotenv import load_dotenv
-
-load_dotenv(Path(__file__).parent / ".env")
-
 EVAL_DIR = Path(__file__).parent
 DATA_DIR = EVAL_DIR / "data"
 RUNS_DIR = DATA_DIR / "runs"
-SKILLS_DIR = EVAL_DIR.parent / "api" / "skills" / "local"
+SKILLS_DIR = EVAL_DIR.parent / "skills" / "local"
 
 API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:5000")
 
-LANGFUSE_BASE_URL = os.getenv("LANGFUSE_BASE_URL", os.getenv("LANGFUSE_HOST", "http://localhost:3000"))
+LANGFUSE_BASE_URL = (
+    os.getenv("LANGFUSE_BASE_URL")
+    or os.getenv("LANGFUSE_HOST")
+    or "http://localhost:3000"
+)
 LANGFUSE_PUBLIC_KEY = os.getenv("LANGFUSE_PUBLIC_KEY", "")
 LANGFUSE_SECRET_KEY = os.getenv("LANGFUSE_SECRET_KEY", "")
 
 # Core42 LLM — returns Anthropic-format responses for Claude models
-CORE42_API_KEY = os.getenv("CORE42_API_KEY", "")
-CORE42_BASE_URL = os.getenv("CORE42_BASE_URL", "https://api.core42.ai/v1")
-EVAL_MODEL = os.getenv("EVAL_MODEL", "claude-sonnet-4.6")  # or mistral-small-3.2 / claude-opus-4.6
+EVAL_API_KEY = os.getenv("EVAL_API_KEY", "")
+CORE42_BASE_URL = os.getenv("CORE42_BASE_URL", "https://api.core42.ai/v1").rstrip("/")
+EVAL_MODEL = os.getenv(
+    "EVAL_MODEL", "claude-sonnet-4.6"
+)  # or mistral-small-3.2 / claude-opus-4.6
 
-CHAT_STREAM_URL = f"{API_BASE_URL}/agent/chat/stream"
+CHAT_STREAM_URL = f"{API_BASE_URL}/api/v1/agent/chat/stream"
 
 
 def llm_call(prompt: str, max_tokens: int = 1500) -> str:
@@ -36,13 +38,13 @@ def llm_call(prompt: str, max_tokens: int = 1500) -> str:
     """
     import httpx  # imported here to keep config importable without httpx in all contexts
 
-    if not CORE42_API_KEY:
-        print("ERROR: CORE42_API_KEY is not set.", file=sys.stderr)
+    if not EVAL_API_KEY:
+        print("ERROR: EVAL_API_KEY is not set.", file=sys.stderr)
         sys.exit(1)
 
     url = f"{CORE42_BASE_URL}/chat/completions"
     headers = {
-        "Authorization": f"Bearer {CORE42_API_KEY}",
+        "Authorization": f"Bearer {EVAL_API_KEY}",
         "Content-Type": "application/json",
     }
     body = {
