@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Badge, Button, Card, Group, Stack, Text } from "@mantine/core";
-import * as XLSX from "xlsx";
+import type ExcelJS from "exceljs";
 
 import type { ParsedSkeleton } from "../lib/evaluation";
 
@@ -41,7 +41,7 @@ interface ValidationError {
 
 // ── Template generation ───────────────────────────────────────────────────────
 
-function downloadTemplate() {
+async function downloadTemplate() {
   const headers = [
     "scenario_id",
     "title",
@@ -103,27 +103,86 @@ function downloadTemplate() {
     ],
   ];
 
-  const wb = XLSX.utils.book_new();
-  const ws = XLSX.utils.aoa_to_sheet([headers, ...examples]);
+  const { default: ExcelJS } = await import("exceljs");
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Skeletons");
 
-  // Set reasonable column widths
-  ws["!cols"] = [
-    { wch: 14 }, // scenario_id
-    { wch: 28 }, // title
-    { wch: 12 }, // test_type
-    { wch: 16 }, // user_id
-    { wch: 40 }, // background
-    { wch: 40 }, // persona_ids
-    { wch: 6 }, // turn
-    { wch: 42 }, // intent
-    { wch: 30 }, // expected_skill
-    { wch: 30 }, // expected_tools
-    { wch: 50 }, // expected_sop_action
-    { wch: 50 }, // fixed_user_text
+  ws.columns = [
+    { width: 14 },
+    { width: 28 },
+    { width: 12 },
+    { width: 16 },
+    { width: 40 },
+    { width: 40 },
+    { width: 6 },
+    { width: 42 },
+    { width: 30 },
+    { width: 30 },
+    { width: 50 },
+    { width: 50 },
   ];
 
-  XLSX.utils.book_append_sheet(wb, ws, "Skeletons");
-  XLSX.writeFile(wb, "skeletons_template.xlsx");
+  ws.addRow(headers);
+  examples.forEach((row) => ws.addRow(row));
+
+  const buffer = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "skeletons_template.xlsx";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+function parseCSVText(text: string): string[][] {
+  const rows: string[][] = [];
+  const lines = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+  for (const line of lines) {
+    const row: string[] = [];
+    let field = "";
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else inQuotes = !inQuotes;
+      } else if (ch === "," && !inQuotes) {
+        row.push(field.trim());
+        field = "";
+      } else {
+        field += ch;
+      }
+    }
+    row.push(field.trim());
+    if (row.some((c) => c !== "")) rows.push(row);
+  }
+  return rows;
+}
+
+function excelCellToString(v: unknown): string {
+  if (v === null || v === undefined) return "";
+  if (typeof v === "string") return v;
+  if (typeof v === "number") return String(v);
+  if (typeof v === "boolean") return String(v);
+  if (v instanceof Date) return v.toISOString();
+  if (typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    if (Array.isArray(o["richText"])) return (o["richText"] as Array<{ text: string }>).map((r) => r.text).join("");
+    if ("result" in o) {
+      const r = o["result"];
+      if (r === null || r === undefined || typeof r === "object") return "";
+      return String(r);
+    }
+    if ("text" in o) return String(o["text"] ?? "");
+  }
+  return String(v);
 }
 
 // ── Validation ────────────────────────────────────────────────────────────────
@@ -451,20 +510,27 @@ export function SkeletonUpload({ onLoaded, onCleared }: SkeletonUploadProps) {
 
     try {
       const buffer = await file.arrayBuffer();
-      const wb = XLSX.read(buffer, { type: "array" });
 
-      if (wb.SheetNames.length === 0) {
-        setErrors([{ row: null, field: "file", message: "Workbook contains no sheets" }]);
-        setIsLoading(false);
-        return;
+      let rows: string[][];
+      if (ext === "csv") {
+        rows = parseCSVText(new TextDecoder().decode(buffer));
+      } else {
+        const { default: ExcelJS } = await import("exceljs");
+        const wb = new ExcelJS.Workbook();
+        await wb.xlsx.load(buffer);
+
+        if (wb.worksheets.length === 0) {
+          setErrors([{ row: null, field: "file", message: "Workbook contains no sheets" }]);
+          setIsLoading(false);
+          return;
+        }
+
+        rows = [];
+        wb.worksheets[0].eachRow({ includeEmpty: false }, (row: ExcelJS.Row) => {
+          const values = (row.values as unknown[]).slice(1);
+          (rows as string[][]).push(values.map(excelCellToString));
+        });
       }
-
-      const ws = wb.Sheets[wb.SheetNames[0]];
-      const rows: string[][] = XLSX.utils.sheet_to_json(ws, {
-        header: 1,
-        defval: "",
-        raw: false, // stringify all cell values so numbers become "1" not 1
-      });
 
       const { skeletons, errors: valErrors } = parseAndValidate(rows);
 
