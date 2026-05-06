@@ -49,7 +49,7 @@ export interface StartEvalPayload {
 }
 
 export async function startEvalRun(payload: StartEvalPayload): Promise<{ run_id?: string; error?: string }> {
-  const res = await fetch("/evaluation/start", {
+  const res = await fetch("/api/v1/eval/start", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -71,7 +71,7 @@ export async function fetchEvalSummary(runId: string): Promise<string | null> {
 
 export async function fetchEvalRuns(): Promise<RunSummary[]> {
   try {
-    const res = await fetch("/evaluation/runs");
+    const res = await fetch("/api/v1/eval/runs");
     if (!res.ok) return [];
     const data = await res.json();
     return Array.isArray(data) ? data : [];
