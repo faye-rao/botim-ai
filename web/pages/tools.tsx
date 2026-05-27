@@ -124,9 +124,7 @@ export default function ToolsPage() {
     }
   };
 
-  const filteredTools = tools
-    ? tools.filter((t) => t.toLowerCase().includes(toolFilter.toLowerCase()))
-    : [];
+  const filteredTools = tools ? tools.filter((t) => t.toLowerCase().includes(toolFilter.toLowerCase())) : [];
   const skillEntries = skills ? Object.entries(skills) : [];
 
   return (
@@ -146,8 +144,8 @@ export default function ToolsPage() {
           Tools & Skills
         </Text>
         <Text fw={400} fz={14} c="#86909C">
-          Hot-reload the agent without restarting. Reloading MCP reconnects every configured server and rebuilds
-          the tool map; reloading skills re-scans the skills directory.
+          Hot-reload the agent without restarting. Reloading MCP reconnects every configured server and rebuilds the
+          tool map; reloading skills re-scans the skills directory.
         </Text>
       </Stack>
 
